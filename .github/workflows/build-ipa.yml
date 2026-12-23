@@ -45,3 +45,18 @@ jobs:
           name: Dark-Pact-unsigned-ipa
           path: Dark-Pact-unsigned.ipa
           if-no-files-found: error
+
+      - name: Publish GitHub release (when VERSION is new)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(tr -d ' \n' < VERSION)
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v$VERSION already exists — skipping"
+          else
+            gh release create "v$VERSION" "Dark-Pact-unsigned.ipa" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Dark Pact $VERSION" \
+              --notes-file RELEASE_NOTES.md
+          fi
