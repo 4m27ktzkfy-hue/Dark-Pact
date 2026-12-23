@@ -159,6 +159,82 @@ struct RegionDef: Identifiable {
     ]
 }
 
+// MARK: - Реликвии
+
+enum RelicID: String, CaseIterable, Identifiable {
+    case skulls, chalice, seal, shard, tooth, crown, heart, eye
+    var id: String { rawValue }
+}
+
+enum RelicKind {
+    case taps, influence, followers
+}
+
+struct RelicDef: Identifiable {
+    let id: RelicID
+    let name: String
+    let flavor: String
+    let symbol: String
+    let bonus: Double
+    let kind: RelicKind
+    let threshold: Double
+
+    func milestoneText() -> String {
+        switch kind {
+        case .taps: return "Веха: \(Fmt.n(threshold)) проповедей"
+        case .influence: return "Веха: \(Fmt.n(threshold)) влияния собрано"
+        case .followers: return "Веха: \(Fmt.n(threshold)) учеников"
+        }
+    }
+
+    func progressText(taps: Int, influence: Double, followers: Double) -> String {
+        switch kind {
+        case .taps: return "\(Fmt.n(Double(taps))) / \(Fmt.n(threshold))"
+        case .influence: return "\(Fmt.n(influence)) / \(Fmt.n(threshold))"
+        case .followers: return "\(Fmt.n(followers)) / \(Fmt.n(threshold))"
+        }
+    }
+
+    func isMet(taps: Int, influence: Double, followers: Double) -> Bool {
+        switch kind {
+        case .taps: return Double(taps) >= threshold
+        case .influence: return influence >= threshold
+        case .followers: return followers >= threshold
+        }
+    }
+
+    static let all: [RelicDef] = [
+        RelicDef(id: .skulls, name: "Черепа предков",
+                 flavor: "Первые, кто поверил без доказательств.",
+                 symbol: "skull.fill", bonus: 0.05, kind: .taps, threshold: 100),
+        RelicDef(id: .chalice, name: "Кровавый потир",
+                 flavor: "Не пустеет никогда.",
+                 symbol: "drop.circle.fill", bonus: 0.10, kind: .influence, threshold: 10000),
+        RelicDef(id: .seal, name: "Печать стража",
+                 flavor: "Сотня душ — и замок поддался.",
+                 symbol: "shield.fill", bonus: 0.15, kind: .followers, threshold: 100),
+        RelicDef(id: .shard, name: "Осколок бездны",
+                 flavor: "Он тёплый на ощупь. Это неправильно.",
+                 symbol: "diamond.fill", bonus: 0.20, kind: .influence, threshold: 1e6),
+        RelicDef(id: .tooth, name: "Зуб левиафана",
+                 flavor: "Найден в том, что выловили сетью.",
+                 symbol: "water.waves", bonus: 0.25, kind: .taps, threshold: 500),
+        RelicDef(id: .crown, name: "Корона ереси",
+                 flavor: "Десять тысяч голов под одним культом.",
+                 symbol: "crown.fill", bonus: 0.30, kind: .followers, threshold: 10000),
+        RelicDef(id: .heart, name: "Сердце пустоши",
+                 flavor: "Бьётся раз в столетие. Сегодня его очередь.",
+                 symbol: "heart.circle.fill", bonus: 0.40, kind: .influence, threshold: 1e8),
+        RelicDef(id: .eye, name: "Око бездны",
+                 flavor: "Смотрит в ответ.",
+                 symbol: "eye.circle.fill", bonus: 0.50, kind: .followers, threshold: 100000),
+    ]
+
+    static func def(_ id: RelicID) -> RelicDef? {
+        all.first(where: { $0.id == id })
+    }
+}
+
 // MARK: - Оффлайн-доход
 
 struct OfflineGains: Identifiable {
@@ -180,6 +256,7 @@ private struct SaveData: Codable {
     var cooldownEnds: [String: Date]?
     var ownedRegions: [String]?
     var branches: [String: Int]?
+    var collectedRelics: [String]?
     var hapticsOn: Bool
     var startedAt: Date
     var lastSaved: Date
@@ -200,6 +277,7 @@ final class GameState: ObservableObject {
     @Published private(set) var cooldownEnds: [RitualID: Date] = [:]
     @Published private(set) var ownedRegions: Set<RegionID> = []
     @Published private(set) var branches: [RegionID: Int] = [:]
+    @Published private(set) var collectedRelics: Set<RelicID> = []
 
     private(set) var startedAt = Date()
     private var lastSaved = Date()
@@ -244,6 +322,11 @@ final class GameState: ObservableObject {
                 if let id = RegionID(rawValue: key) { br[id] = value }
             }
             branches = br
+            var relics: Set<RelicID> = []
+            for key in data.collectedRelics ?? [] {
+                if let id = RelicID(rawValue: key) { relics.insert(id) }
+            }
+            collectedRelics = relics
             pruneExpired()
             hapticsOn = data.hapticsOn
             startedAt = data.startedAt
@@ -256,7 +339,11 @@ final class GameState: ObservableObject {
 
     func level(_ id: UpgradeID) -> Int { levels[id] ?? 0 }
 
-    var multiplier: Double { pow(1.15, Double(level(.candle))) }
+    /// Реликвии: каждый собранный артефакт прибавляет свой процент.
+    var relicMultiplier: Double {
+        collectedRelics.reduce(1.0) { $0 * (1 + (RelicDef.def($1)?.bonus ?? 0)) }
+    }
+    var multiplier: Double { pow(1.15, Double(level(.candle))) * relicMultiplier }
     var tapBoost: Double { ritualActive(.bloodMoon) ? 2 : 1 }
     var incomeBoost: Double { ritualActive(.blackMass) ? 3 : 1 }
     var tapValue: Double { Double(1 + level(.sermon)) * multiplier * tapBoost }
@@ -370,6 +457,22 @@ final class GameState: ObservableObject {
         return true
     }
 
+    // MARK: Реликвии
+
+    func relicCollected(_ id: RelicID) -> Bool { collectedRelics.contains(id) }
+
+    @discardableResult
+    func collectRelic(_ id: RelicID) -> Bool {
+        guard let def = RelicDef.def(id),
+              !collectedRelics.contains(id),
+              def.isMet(taps: totalTaps, influence: totalInfluence, followers: followers)
+        else { return false }
+        collectedRelics.insert(id)
+        needsSave = true
+        if hapticsOn { Haptics.success() }
+        return true
+    }
+
     // MARK: Действия
 
     func tap() {
@@ -424,6 +527,7 @@ final class GameState: ObservableObject {
         cooldownEnds = [:]
         ownedRegions = []
         branches = [:]
+        collectedRelics = []
         offlineGains = nil
         startedAt = Date()
         needsSave = true
@@ -475,6 +579,7 @@ final class GameState: ObservableObject {
             cooldownEnds: cd,
             ownedRegions: ownedRegions.map(\.rawValue),
             branches: br,
+            collectedRelics: collectedRelics.map(\.rawValue),
             hapticsOn: hapticsOn,
             startedAt: startedAt,
             lastSaved: Date()

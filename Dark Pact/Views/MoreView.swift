@@ -50,7 +50,7 @@ struct MoreView: View {
                 statRow("Всего проповедей", Fmt.n(Double(game.totalTaps)))
                 statRow("Учеников сейчас", Fmt.n(game.followers))
                 statRow("Доход в секунду", "+\(Fmt.rate(game.incomePerSecond))")
-                statRow("Множитель реликвий", "×\(Fmt.rate(game.multiplier))")
+                statRow("Множитель артефактов", "×\(Fmt.rate(game.multiplier))")
                 statRow("В секте уже", Fmt.duration(Date().timeIntervalSince(game.startedAt)))
             }
             .padding(12)
