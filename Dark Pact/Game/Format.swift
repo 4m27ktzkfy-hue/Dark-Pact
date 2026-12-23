@@ -54,4 +54,14 @@ enum Fmt {
         let s = Int(max(0, seconds.rounded(.up)))
         return String(format: "%d:%02d", s / 60, s % 60)
     }
+
+    private static let logFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "dd.MM HH:mm"
+        return f
+    }()
+
+    static func logDate(_ date: Date) -> String {
+        logFormatter.string(from: date)
+    }
 }

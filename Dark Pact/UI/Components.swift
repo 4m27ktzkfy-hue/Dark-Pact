@@ -53,6 +53,75 @@ struct FloatLabel: View {
     }
 }
 
+// MARK: - Модал вирального всплеска
+
+struct EventModalView: View {
+    let event: PendingEvent
+    let onChoose: (Int) -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.78).ignoresSafeArea()
+            VStack(spacing: 12) {
+                Image(systemName: event.symbol)
+                    .font(.pixel(28))
+                    .foregroundColor(.inkAmber)
+                Text("ВИРАЛЬНЫЙ ВСПЛЕСК")
+                    .font(.pixel(10))
+                    .tracking(3)
+                    .foregroundColor(.inkDim)
+                Text(event.title)
+                    .font(.pixel(17, weight: .heavy))
+                    .foregroundColor(.inkBone)
+                Text(event.body)
+                    .font(.pixel(11))
+                    .foregroundColor(.inkDim)
+                    .multilineTextAlignment(.center)
+                ForEach(event.choices.indices, id: \.self) { index in
+                    Button {
+                        onChoose(index)
+                    } label: {
+                        VStack(spacing: 4) {
+                            Text(event.choices[index].label)
+                                .font(.pixel(13, weight: .heavy))
+                                .foregroundColor(.inkBone)
+                            HStack(spacing: 8) {
+                                effectChips(event.choices[index])
+                            }
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity)
+                        .background(Color.inkRed)
+                        .cornerRadius(4)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black.opacity(0.55), lineWidth: 2))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PixelPressStyle())
+                }
+            }
+            .padding(16)
+            .background(Color.inkPanel)
+            .cornerRadius(4)
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.inkAmber.opacity(0.7), lineWidth: 2))
+            .padding(.horizontal, 32)
+        }
+    }
+
+    @ViewBuilder
+    private func effectChips(_ choice: EventChoice) -> some View {
+        if choice.influence != 0 {
+            Text("\(choice.influence > 0 ? "+" : "−")\(Fmt.n(abs(choice.influence))) влияния")
+                .font(.pixel(10, weight: .heavy))
+                .foregroundColor(choice.influence > 0 ? .inkAmberHi : .inkBone.opacity(0.7))
+        }
+        if choice.followersDelta != 0 {
+            Text("\(choice.followersDelta > 0 ? "+" : "−")\(Fmt.n(abs(choice.followersDelta), decimals: 1)) учеников")
+                .font(.pixel(10, weight: .heavy))
+                .foregroundColor(choice.followersDelta > 0 ? .inkAmberHi : .inkBone.opacity(0.7))
+        }
+    }
+}
+
 // MARK: - Модал оффлайн-дохода
 
 struct OfflineGainsView: View {

@@ -12,6 +12,8 @@ struct MoreView: View {
                 VStack(spacing: 14) {
                     ledgerSection
                     prestigeSection
+                    chronicleSection
+                    achievementsSection
                     settingsSection
                     dangerSection
                     footer
@@ -100,6 +102,50 @@ struct MoreView: View {
             }
             .buttonStyle(PixelButtonStyle(base: .inkRed))
             .disabled(earned == 0)
+        }
+    }
+
+    private var chronicleSection: some View {
+        VStack(spacing: 10) {
+            Text("ХРОНИКА")
+                .font(.pixel(11))
+                .tracking(3)
+                .foregroundColor(.inkDim)
+            if game.chronicle.isEmpty {
+                Text("Пока тихо. Виральные всплески начнутся, когда проповедь уйдёт в интернет, а перерождения — когда секта окрепнет.")
+                    .font(.pixel(10))
+                    .foregroundColor(.inkDim.opacity(0.85))
+                    .multilineTextAlignment(.center)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(Array(game.chronicle.prefix(20))) { entry in
+                        HStack(alignment: .top, spacing: 8) {
+                            Text(Fmt.logDate(entry.date))
+                                .font(.pixel(8))
+                                .foregroundColor(.inkDim)
+                                .frame(width: 62, alignment: .leading)
+                            Text(entry.text)
+                                .font(.pixel(10))
+                                .foregroundColor(.inkBone.opacity(0.9))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(12)
+                .pixelPanel()
+            }
+        }
+    }
+
+    private var achievementsSection: some View {
+        VStack(spacing: 10) {
+            Text("ДОСТИЖЕНИЯ")
+                .font(.pixel(11))
+                .tracking(3)
+                .foregroundColor(.inkDim)
+            ForEach(AchievementDef.all) { def in
+                AchievementRow(def: def)
+            }
         }
     }
 
@@ -246,5 +292,101 @@ struct PrestigeRow: View {
         }
         .buttonStyle(PixelPressStyle())
         .disabled(!affordable)
+    }
+}
+
+struct AchievementRow: View {
+    @EnvironmentObject private var game: GameState
+    let def: AchievementDef
+
+    @State private var flash = false
+
+    private var claimed: Bool { game.achievementClaimed(def.id) }
+    private var met: Bool { def.isMet(game) }
+    private var revealed: Bool { claimed || met }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 4).fill(Color.inkPanelHi)
+                Image(systemName: revealed ? def.symbol : "questionmark")
+                    .font(.pixel(18))
+                    .foregroundColor(claimed ? .inkAmberHi : met ? .inkAmber : .inkDim)
+            }
+            .frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(revealed ? def.name : "?????")
+                        .font(.pixel(12, weight: .heavy))
+                        .foregroundColor(revealed ? .inkBone : .inkDim)
+                    statusBadge
+                }
+                Text(def.desc)
+                    .font(.pixel(10))
+                    .foregroundColor(.inkDim)
+                Text(met || claimed ? "Награда: влияние по текущему доходу" : "Прогресс: \(def.progressText(game))")
+                    .font(.pixel(9))
+                    .foregroundColor(claimed ? .inkAmberHi : .inkDim)
+            }
+            Spacer()
+            if claimed {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.pixel(15))
+                    .foregroundColor(.inkAmberHi)
+            } else if met {
+                Image(systemName: "hand.tap.fill")
+                    .font(.pixel(15))
+                    .foregroundColor(.inkRedBright)
+            } else {
+                Image(systemName: "lock.fill")
+                    .font(.pixel(13))
+                    .foregroundColor(.inkRedBright.opacity(0.6))
+            }
+        }
+        .padding(10)
+        .background(Color.inkPanel)
+        .cornerRadius(4)
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(claimed ? Color.inkAmber.opacity(0.8) : met ? Color.inkRed.opacity(0.9) : Color.inkPurple.opacity(0.45), lineWidth: 2)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Color.inkAmberHi.opacity(flash ? 0.28 : 0))
+                .allowsHitTesting(false)
+        )
+        .contentShape(Rectangle())
+        .animation(.easeInOut(duration: 0.3), value: flash)
+        .onTapGesture {
+            guard met, !claimed else { return }
+            if game.claimAchievement(def.id) {
+                withAnimation(.easeOut(duration: 0.25)) { flash = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    withAnimation(.easeOut(duration: 0.35)) { flash = false }
+                }
+            }
+        }
+        .accessibilityLabel(revealed ? "Достижение \(def.name)" : "Запечатанное достижение")
+    }
+
+    @ViewBuilder
+    private var statusBadge: some View {
+        if claimed {
+            badge("ВЗЯТО", .inkAmberHi)
+        } else if met {
+            badge("ГОТОВО", .inkRedBright)
+        } else {
+            badge("ЗАПЕЧАТАНО", .inkDim)
+        }
+    }
+
+    private func badge(_ text: String, _ color: Color) -> some View {
+        Text(text)
+            .font(.pixel(9, weight: .heavy))
+            .foregroundColor(color)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Color.inkPurple.opacity(0.6))
+            .cornerRadius(2)
     }
 }

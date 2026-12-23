@@ -276,6 +276,129 @@ struct PrestigeDef: Identifiable {
     ]
 }
 
+// MARK: - События, летопись и достижения
+
+struct ChronicleEntry: Codable, Identifiable, Equatable {
+    let id: UUID
+    let date: Date
+    let text: String
+}
+
+struct EventChoice: Identifiable {
+    let id = UUID()
+    let label: String
+    let influence: Double
+    let followersDelta: Double
+}
+
+struct PendingEvent: Identifiable {
+    let id = UUID()
+    let title: String
+    let body: String
+    let symbol: String
+    let choices: [EventChoice]
+}
+
+enum AchievementID: String, CaseIterable, Identifiable {
+    case flock50, taps1000, firstRegion, runMillion, relics4, firstRebirth
+    var id: String { rawValue }
+}
+
+struct AchievementDef: Identifiable {
+    let id: AchievementID
+    let name: String
+    let desc: String
+    let symbol: String
+
+    @MainActor
+    func isMet(_ game: GameState) -> Bool {
+        switch id {
+        case .flock50: return game.followers >= 50
+        case .taps1000: return game.totalTaps >= 1000
+        case .firstRegion: return game.ownedRegions.count >= 1
+        case .runMillion: return game.runInfluence >= 1e6
+        case .relics4: return game.collectedRelics.count >= 4
+        case .firstRebirth: return game.rebirths >= 1
+        }
+    }
+
+    @MainActor
+    func progressText(_ game: GameState) -> String {
+        switch id {
+        case .flock50: return "\(Fmt.n(game.followers)) / 50"
+        case .taps1000: return "\(Fmt.n(Double(game.totalTaps))) / 1К"
+        case .firstRegion: return "\(game.ownedRegions.count) / 1"
+        case .runMillion: return "\(Fmt.n(game.runInfluence)) / 1М"
+        case .relics4: return "\(game.collectedRelics.count) / 4"
+        case .firstRebirth: return "\(game.rebirths) / 1"
+        }
+    }
+
+    static let all: [AchievementDef] = [
+        AchievementDef(id: .flock50, name: "Паства собрана",
+                       desc: "Иметь 50 учеников одновременно.",
+                       symbol: "person.2.fill"),
+        AchievementDef(id: .taps1000, name: "Голос не дрогнул",
+                       desc: "Провести 1000 проповедей.",
+                       symbol: "flame.fill"),
+        AchievementDef(id: .firstRegion, name: "Первый город за нами",
+                       desc: "Обратить первый регион мира.",
+                       symbol: "map.fill"),
+        AchievementDef(id: .runMillion, name: "Миллион за забег",
+                       desc: "Собрать 1М влияния за один забег.",
+                       symbol: "banknote.fill"),
+        AchievementDef(id: .relics4, name: "Хранитель крипты",
+                       desc: "Собрать 4 реликвии.",
+                       symbol: "diamond.fill"),
+        AchievementDef(id: .firstRebirth, name: "Круг завершён",
+                       desc: "Переродиться впервые.",
+                       symbol: "arrow.triangle.2.circlepath"),
+    ]
+}
+
+// MARK: - Каналы интернет-проповеди
+
+enum ChannelID: String, CaseIterable, Identifiable {
+    case blog, podcast, stream, tv
+    var id: String { rawValue }
+}
+
+struct ChannelDef: Identifiable {
+    let id: ChannelID
+    let name: String
+    let flavor: String
+    let symbol: String
+    let baseCost: Double
+    let growth: Double
+    let maxLevel: Int
+
+    func cost(_ level: Int) -> Double {
+        ceil(baseCost * pow(growth, Double(level)))
+    }
+
+    static let all: [ChannelDef] = [
+        ChannelDef(id: .blog, name: "Текстовый блог",
+                   flavor: "Сотни глаз на каждую проповедь.",
+                   symbol: "doc.richtext.fill", baseCost: 3000, growth: 2.2, maxLevel: 10),
+        ChannelDef(id: .podcast, name: "Подкаст «Глас ночи»",
+                   flavor: "Голос в наушниках — всё равно что шёпот в ухо.",
+                   symbol: "mic.fill", baseCost: 15000, growth: 2.3, maxLevel: 10),
+        ChannelDef(id: .stream, name: "Ночной стрим",
+                   flavor: "Паства в чате молится в реальном времени.",
+                   symbol: "dot.radiowaves.left.and.right", baseCost: 80000, growth: 2.4, maxLevel: 10),
+        ChannelDef(id: .tv, name: "Телеканал «Пакт-ТВ»",
+                   flavor: "Эфир круглосуточный, совесть выключена.",
+                   symbol: "video.fill", baseCost: 400000, growth: 2.5, maxLevel: 10),
+    ]
+}
+
+// MARK: - Служки
+
+struct AcolyteInfo {
+    static let baseCost: Double = 500
+    static let growth: Double = 1.6
+}
+
 // MARK: - Оффлайн-доход
 
 struct OfflineGains: Identifiable {
@@ -302,6 +425,10 @@ private struct SaveData: Codable {
     var prestigeLevels: [String: Int]?
     var rebirths: Int?
     var runInfluence: Double?
+    var chronicle: [ChronicleEntry]?
+    var claimedAchievements: [String]?
+    var channelLevels: [String: Int]?
+    var acolytes: Int?
     var hapticsOn: Bool
     var startedAt: Date
     var lastSaved: Date
@@ -327,6 +454,13 @@ final class GameState: ObservableObject {
     @Published private(set) var prestigeLevels: [PrestigeID: Int] = [:]
     @Published private(set) var rebirths: Int = 0
     @Published private(set) var runInfluence: Double = 0
+    @Published private(set) var pendingEvent: PendingEvent?
+    @Published private(set) var chronicle: [ChronicleEntry] = []
+    @Published private(set) var claimedAchievements: Set<AchievementID> = []
+    @Published private(set) var channelLevels: [ChannelID: Int] = [:]
+    @Published private(set) var acolytes: Int = 0
+
+    private var nextEventAt = Date().addingTimeInterval(180)
 
     private(set) var startedAt = Date()
     private var lastSaved = Date()
@@ -384,6 +518,21 @@ final class GameState: ObservableObject {
             prestigeLevels = pl
             rebirths = data.rebirths ?? 0
             runInfluence = data.runInfluence ?? 0
+            chronicle = data.chronicle ?? []
+            var ach: Set<AchievementID> = []
+            for key in data.claimedAchievements ?? [] {
+                if let id = AchievementID(rawValue: key) { ach.insert(id) }
+            }
+            claimedAchievements = ach
+            var cl: [ChannelID: Int] = [:]
+            for (key, value) in data.channelLevels ?? [:] {
+                if let id = ChannelID(rawValue: key) { cl[id] = value }
+            }
+            channelLevels = cl
+            acolytes = data.acolytes ?? 0
+            if followersPerSecond > 0 {
+                nextEventAt = Date().addingTimeInterval(Double.random(in: 60...180) * eventIntervalMultiplier)
+            }
             pruneExpired()
             hapticsOn = data.hapticsOn
             startedAt = data.startedAt
@@ -581,10 +730,209 @@ final class GameState: ObservableObject {
         ownedRegions = []
         branches = [:]
         runInfluence = 0
+        channelLevels = [:]
+        acolytes = 0
         offlineGains = nil
         needsSave = true
         save()
+        addChronicle("Перерождение №\(rebirths): +\(earned) печатей")
         if hapticsOn { Haptics.success() }
+    }
+
+    // MARK: Каналы
+
+    func channelLevel(_ id: ChannelID) -> Int { channelLevels[id] ?? 0 }
+
+    var channelTotalLevels: Int {
+        ChannelID.allCases.reduce(0) { $0 + channelLevel($1) }
+    }
+
+    /// Всплески приходят чаще: интервал сокращается за каждый уровень каналов.
+    var eventIntervalMultiplier: Double {
+        max(0.25, pow(0.92, Double(channelTotalLevels)))
+    }
+
+    /// Награды всплесков крупнее: +12% за каждый уровень каналов.
+    var eventRewardMultiplier: Double {
+        1 + 0.12 * Double(channelTotalLevels)
+    }
+
+    @discardableResult
+    func buyChannel(_ id: ChannelID) -> Bool {
+        guard let def = ChannelDef.all.first(where: { $0.id == id }),
+              level(.internet) > 0,
+              channelLevel(id) < def.maxLevel,
+              influence >= def.cost(channelLevel(id))
+        else { return false }
+        influence -= def.cost(channelLevel(id))
+        channelLevels[id, default: 0] += 1
+        needsSave = true
+        if hapticsOn { Haptics.purchase() }
+        return true
+    }
+
+    // MARK: Служки
+
+    func acolyteCost() -> Double {
+        ceil(AcolyteInfo.baseCost * pow(AcolyteInfo.growth, Double(acolytes)))
+    }
+
+    /// Служки сами проводят проповедь раз в секунду — с текущей силой тапа.
+    var acolyteIncomePerSecond: Double {
+        Double(acolytes) * tapValue
+    }
+
+    @discardableResult
+    func hireAcolyte() -> Bool {
+        let cost = acolyteCost()
+        guard influence >= cost else { return false }
+        influence -= cost
+        acolytes += 1
+        needsSave = true
+        if hapticsOn { Haptics.purchase() }
+        return true
+    }
+
+    // MARK: События и летопись
+
+    private func influenceGain(_ seconds: Double) -> Double {
+        max(incomePerSecond * seconds, tapValue * seconds * 0.25)
+    }
+
+    private func choice(_ label: String, _ influence: Double, _ followers: Double) -> EventChoice {
+        EventChoice(
+            label: label,
+            influence: influence * eventRewardMultiplier,
+            followersDelta: followers * eventRewardMultiplier
+        )
+    }
+
+    private func makeEvent() -> PendingEvent {
+        switch Int.random(in: 0..<6) {
+        case 0:
+            return PendingEvent(title: "Набег просмотров",
+                                body: "Ролик ночной проповеди разлетелся по сети.",
+                                symbol: "play.rectangle.fill",
+                                choices: [
+                                    choice("Закрепить пост",
+                                           influenceGain(90),
+                                           max(followersPerSecond * 60, followers * 0.05)),
+                                    choice("Продать рекламное место",
+                                           influenceGain(200),
+                                           -followers * 0.08),
+                                ])
+        case 1:
+            return PendingEvent(title: "Псарня скептиков",
+                                body: "Интернет-скептики роются в прошлом секты.",
+                                symbol: "eye.slash.fill",
+                                choices: [
+                                    choice("Выступить с ответом",
+                                           influenceGain(120),
+                                           -followers * 0.05),
+                                    choice("Сделать вид, что не слышали",
+                                           -influenceGain(30),
+                                           max(followersPerSecond * 90, followers * 0.06)),
+                                ])
+        case 2:
+            return PendingEvent(title: "Буйство толпы",
+                                body: "Толпа любопытных собралась у храма.",
+                                symbol: "person.3.fill",
+                                choices: [
+                                    choice("Открыть двери",
+                                           -influenceGain(45),
+                                           max(followersPerSecond * 120, followers * 0.10)),
+                                    choice("Запереться и молиться",
+                                           influenceGain(75),
+                                           max(followersPerSecond * 30, followers * 0.02)),
+                                ])
+        case 3:
+            return PendingEvent(title: "Репортаж с телеканала",
+                                body: "Телеканал снимает репортаж о «странной общине».",
+                                symbol: "video.fill",
+                                choices: [
+                                    choice("Дать интервью",
+                                           influenceGain(240),
+                                           -followers * 0.06),
+                                    choice("Откупиться от эфира",
+                                           -influenceGain(90),
+                                           max(followersPerSecond * 60, followers * 0.08)),
+                                ])
+        case 4:
+            return PendingEvent(title: "Чужой культ рядом",
+                                body: "По соседству завёлся конкурирующий культ.",
+                                symbol: "flame.circle.fill",
+                                choices: [
+                                    choice("Предать их алтарь огню",
+                                           influenceGain(150),
+                                           -followers * 0.04),
+                                    choice("Переманить паству",
+                                           -influenceGain(60),
+                                           max(followersPerSecond * 100, followers * 0.09)),
+                                ])
+        default:
+            return PendingEvent(title: "Утечка архива",
+                                body: "Кто-то выложил внутренние документы секты.",
+                                symbol: "doc.text.fill",
+                                choices: [
+                                    choice("Отрицать всё",
+                                           influenceGain(100),
+                                           -followers * 0.05),
+                                    choice("Покаяться публично",
+                                           -influenceGain(40),
+                                           max(followersPerSecond * 80, followers * 0.07)),
+                                ])
+        }
+    }
+
+    func resolveEvent(_ index: Int) {
+        guard let event = pendingEvent, event.choices.indices.contains(index) else { return }
+        let choice = event.choices[index]
+        influence += choice.influence
+        totalInfluence += choice.influence
+        runInfluence += choice.influence
+        followers = max(0, followers + choice.followersDelta)
+        pendingEvent = nil
+        needsSave = true
+
+        var parts: [String] = []
+        if choice.influence != 0 {
+            parts.append("\(choice.influence > 0 ? "+" : "−")\(Fmt.n(abs(choice.influence))) влияния")
+        }
+        if choice.followersDelta != 0 {
+            parts.append("\(choice.followersDelta > 0 ? "+" : "−")\(Fmt.n(abs(choice.followersDelta), decimals: 1)) учеников")
+        }
+        let result = parts.isEmpty ? "без последствий" : parts.joined(separator: ", ")
+        addChronicle("Всплеск: \(event.title) — «\(choice.label)»: \(result)")
+        if hapticsOn { Haptics.tapBeat() }
+    }
+
+    func addChronicle(_ text: String) {
+        chronicle.insert(ChronicleEntry(id: UUID(), date: Date(), text: text), at: 0)
+        if chronicle.count > 40 {
+            chronicle.removeLast(chronicle.count - 40)
+        }
+        needsSave = true
+    }
+
+    // MARK: Достижения
+
+    func achievementClaimed(_ id: AchievementID) -> Bool { claimedAchievements.contains(id) }
+
+    @discardableResult
+    func claimAchievement(_ id: AchievementID) -> Bool {
+        guard let def = AchievementDef.all.first(where: { $0.id == id }),
+              !claimedAchievements.contains(id),
+              def.isMet(self)
+        else { return false }
+        let reward = max(incomePerSecond * 60, tapValue * 15)
+        influence += reward
+        totalInfluence += reward
+        runInfluence += reward
+        claimedAchievements.insert(id)
+        needsSave = true
+        addChronicle("Достижение: \(def.name) — +\(Fmt.n(reward)) влияния")
+        if hapticsOn { Haptics.success() }
+        return true
     }
 
     // MARK: Действия
@@ -622,10 +970,28 @@ final class GameState: ObservableObject {
             followers += f
             needsSave = true
         }
+        let auto = acolyteIncomePerSecond * dt
+        if auto > 0 {
+            influence += auto
+            totalInfluence += auto
+            runInfluence += auto
+            needsSave = true
+        }
         ticksSinceSave += 1
         if needsSave && ticksSinceSave >= 20 {
             ticksSinceSave = 0
             save()
+        }
+
+        // Виральные всплески: только когда проповедь идёт в интернете.
+        let now = Date()
+        if followersPerSecond > 0 {
+            if pendingEvent == nil && now >= nextEventAt {
+                pendingEvent = makeEvent()
+                nextEventAt = now + Double.random(in: 150...300) * eventIntervalMultiplier
+            }
+        } else {
+            nextEventAt = now + 180
         }
     }
 
@@ -648,7 +1014,12 @@ final class GameState: ObservableObject {
         prestigeLevels = [:]
         rebirths = 0
         runInfluence = 0
+        channelLevels = [:]
+        acolytes = 0
         offlineGains = nil
+        pendingEvent = nil
+        chronicle = []
+        claimedAchievements = []
         startedAt = Date()
         needsSave = true
         save()
@@ -704,6 +1075,10 @@ final class GameState: ObservableObject {
             prestigeLevels: prestigeLevels.reduce(into: [:]) { $0[$1.key.rawValue] = $1.value },
             rebirths: rebirths,
             runInfluence: runInfluence,
+            chronicle: chronicle,
+            claimedAchievements: claimedAchievements.map(\.rawValue),
+            channelLevels: channelLevels.reduce(into: [:]) { $0[$1.key.rawValue] = $1.value },
+            acolytes: acolytes,
             hapticsOn: hapticsOn,
             startedAt: startedAt,
             lastSaved: Date()

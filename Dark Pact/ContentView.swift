@@ -25,6 +25,11 @@ struct ContentView: View {
                     game.offlineGains = nil
                 }
             }
+            if let event = game.pendingEvent {
+                EventModalView(event: event) { index in
+                    game.resolveEvent(index)
+                }
+            }
         }
         .onReceive(tick) { _ in
             game.tick(0.25)

@@ -28,6 +28,11 @@ struct TempleView: View {
                 Text("За проповедь: +\(Fmt.rate(game.tapValue)) влияния\(game.followersPerTap > 0 ? "  ·  +\(Fmt.rate(game.followersPerTap)) учеников" : "")")
                     .font(.pixel(10))
                     .foregroundColor(.inkDim)
+                if game.acolytes > 0 {
+                    Text("Служки: \(game.acolytes)  ·  +\(Fmt.rate(game.acolyteIncomePerSecond)) /с")
+                        .font(.pixel(10, weight: .heavy))
+                        .foregroundColor(.inkAmberHi.opacity(0.9))
+                }
                 Spacer()
                 Button {
                     preach()
