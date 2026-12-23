@@ -235,6 +235,47 @@ struct RelicDef: Identifiable {
     }
 }
 
+// MARK: - Престиж: Печати Пакта
+
+enum PrestigeID: String, CaseIterable, Identifiable {
+    case flesh, souls, capital
+    var id: String { rawValue }
+}
+
+struct PrestigeDef: Identifiable {
+    let id: PrestigeID
+    let name: String
+    let flavor: String
+    let symbol: String
+    let maxLevel: Int
+
+    /// Стоимость следующего уровня в печатях.
+    func cost(_ level: Int) -> Int { level + 1 }
+
+    func effectText(_ level: Int) -> String {
+        switch id {
+        case .flesh:
+            return "Сила проповеди ×\(Fmt.n(pow(2, Double(level))))"
+        case .souls:
+            return "Доход учеников ×\(Fmt.rate(pow(1.5, Double(level))))"
+        case .capital:
+            return level == 0 ? "Старт: без влияния" : "Старт: \(Fmt.n(pow(10, 2 * Double(level) + 1))) влияния"
+        }
+    }
+
+    static let all: [PrestigeDef] = [
+        PrestigeDef(id: .flesh, name: "Власть над плотью",
+                    flavor: "Каждое слово вдвое тяжелее.",
+                    symbol: "hand.raised.fill", maxLevel: 10),
+        PrestigeDef(id: .souls, name: "Власть над душами",
+                    flavor: "Ученики молятся усерднее.",
+                    symbol: "person.3.fill", maxLevel: 10),
+        PrestigeDef(id: .capital, name: "Стартовый капитал",
+                    flavor: "Начинать новый забег — не с нуля.",
+                    symbol: "banknote.fill", maxLevel: 3),
+    ]
+}
+
 // MARK: - Оффлайн-доход
 
 struct OfflineGains: Identifiable {
@@ -257,6 +298,10 @@ private struct SaveData: Codable {
     var ownedRegions: [String]?
     var branches: [String: Int]?
     var collectedRelics: [String]?
+    var seals: Int?
+    var prestigeLevels: [String: Int]?
+    var rebirths: Int?
+    var runInfluence: Double?
     var hapticsOn: Bool
     var startedAt: Date
     var lastSaved: Date
@@ -278,6 +323,10 @@ final class GameState: ObservableObject {
     @Published private(set) var ownedRegions: Set<RegionID> = []
     @Published private(set) var branches: [RegionID: Int] = [:]
     @Published private(set) var collectedRelics: Set<RelicID> = []
+    @Published private(set) var seals: Int = 0
+    @Published private(set) var prestigeLevels: [PrestigeID: Int] = [:]
+    @Published private(set) var rebirths: Int = 0
+    @Published private(set) var runInfluence: Double = 0
 
     private(set) var startedAt = Date()
     private var lastSaved = Date()
@@ -327,6 +376,14 @@ final class GameState: ObservableObject {
                 if let id = RelicID(rawValue: key) { relics.insert(id) }
             }
             collectedRelics = relics
+            seals = data.seals ?? 0
+            var pl: [PrestigeID: Int] = [:]
+            for (key, value) in data.prestigeLevels ?? [:] {
+                if let id = PrestigeID(rawValue: key) { pl[id] = value }
+            }
+            prestigeLevels = pl
+            rebirths = data.rebirths ?? 0
+            runInfluence = data.runInfluence ?? 0
             pruneExpired()
             hapticsOn = data.hapticsOn
             startedAt = data.startedAt
@@ -346,10 +403,15 @@ final class GameState: ObservableObject {
     var multiplier: Double { pow(1.15, Double(level(.candle))) * relicMultiplier }
     var tapBoost: Double { ritualActive(.bloodMoon) ? 2 : 1 }
     var incomeBoost: Double { ritualActive(.blackMass) ? 3 : 1 }
-    var tapValue: Double { Double(1 + level(.sermon)) * multiplier * tapBoost }
+    var prestigeTapMultiplier: Double { pow(2, Double(prestigeLevel(.flesh))) }
+    var prestigeFollowerMultiplier: Double { pow(1.5, Double(prestigeLevel(.souls))) }
+    var startCapital: Double {
+        prestigeLevel(.capital) == 0 ? 0 : pow(10, 2 * Double(prestigeLevel(.capital)) + 1)
+    }
+    var tapValue: Double { Double(1 + level(.sermon)) * multiplier * tapBoost * prestigeTapMultiplier }
     var followersPerTap: Double { 0.4 * Double(level(.recruit)) }
     var followersPerSecond: Double { 0.3 * Double(level(.internet)) }
-    var influencePerFollower: Double { (0.5 + 0.2 * Double(level(.doctrine))) * multiplier }
+    var influencePerFollower: Double { (0.5 + 0.2 * Double(level(.doctrine))) * multiplier * prestigeFollowerMultiplier }
     var regionIncomePerSecond: Double {
         ownedRegions.reduce(0.0) { $0 + (RegionDef.def($1)?.income ?? 0) * branchMultiplier($1) }
     }
@@ -473,12 +535,65 @@ final class GameState: ObservableObject {
         return true
     }
 
+    // MARK: Престиж: Печати Пакта
+
+    func prestigeLevel(_ id: PrestigeID) -> Int { prestigeLevels[id] ?? 0 }
+
+    func canBuyPrestige(_ id: PrestigeID) -> Bool {
+        guard let def = PrestigeDef.all.first(where: { $0.id == id }) else { return false }
+        let lvl = prestigeLevel(id)
+        return lvl < def.maxLevel && seals >= def.cost(lvl)
+    }
+
+    @discardableResult
+    func buyPrestige(_ id: PrestigeID) -> Bool {
+        guard canBuyPrestige(id) else { return false }
+        let cost = PrestigeDef.all.first(where: { $0.id == id })!.cost(prestigeLevel(id))
+        seals -= cost
+        prestigeLevels[id, default: 0] += 1
+        needsSave = true
+        if hapticsOn { Haptics.purchase() }
+        return true
+    }
+
+    /// Печатей за перерождение: одна за каждый порядок величины от 1М влияния за забег.
+    func sealsForRebirth() -> Int {
+        let magnitude = log10(max(runInfluence, 1))
+        return magnitude >= 6 ? Int(floor(magnitude)) - 5 : 0
+    }
+
+    /// Влияния за забег до следующей печати.
+    func nextSealThreshold() -> Double {
+        let magnitude = log10(max(runInfluence, 1))
+        return pow(10, max(6, floor(magnitude) + 1))
+    }
+
+    func rebirth() {
+        let earned = sealsForRebirth()
+        guard earned > 0 else { return }
+        seals += earned
+        rebirths += 1
+        influence = startCapital
+        followers = 0
+        levels = [:]
+        ritualEnds = [:]
+        cooldownEnds = [:]
+        ownedRegions = []
+        branches = [:]
+        runInfluence = 0
+        offlineGains = nil
+        needsSave = true
+        save()
+        if hapticsOn { Haptics.success() }
+    }
+
     // MARK: Действия
 
     func tap() {
         let gained = tapValue
         influence += gained
         totalInfluence += gained
+        runInfluence += gained
         followers += followersPerTap
         totalTaps += 1
         needsSave = true
@@ -499,6 +614,7 @@ final class GameState: ObservableObject {
         if inc > 0 {
             influence += inc
             totalInfluence += inc
+            runInfluence += inc
             needsSave = true
         }
         let f = followersPerSecond * dt
@@ -528,6 +644,10 @@ final class GameState: ObservableObject {
         ownedRegions = []
         branches = [:]
         collectedRelics = []
+        seals = 0
+        prestigeLevels = [:]
+        rebirths = 0
+        runInfluence = 0
         offlineGains = nil
         startedAt = Date()
         needsSave = true
@@ -580,6 +700,10 @@ final class GameState: ObservableObject {
             ownedRegions: ownedRegions.map(\.rawValue),
             branches: br,
             collectedRelics: collectedRelics.map(\.rawValue),
+            seals: seals,
+            prestigeLevels: prestigeLevels.reduce(into: [:]) { $0[$1.key.rawValue] = $1.value },
+            rebirths: rebirths,
+            runInfluence: runInfluence,
             hapticsOn: hapticsOn,
             startedAt: startedAt,
             lastSaved: Date()
