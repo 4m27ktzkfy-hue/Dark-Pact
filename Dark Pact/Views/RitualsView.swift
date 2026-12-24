@@ -8,17 +8,16 @@ struct RitualsView: View {
             TopBar()
             ScrollView {
                 VStack(spacing: 10) {
-                    Text("ОБРЯДЫ")
-                        .font(.pixel(11))
-                        .tracking(3)
-                        .foregroundColor(.inkDim)
-                    Text("Тьма отвечает тем, кто платит. После обряда — откат.")
-                        .font(.pixel(10))
-                        .foregroundColor(.inkDim.opacity(0.85))
-                        .multilineTextAlignment(.center)
+                    SectionHeader(title: "ОБРЯДЫ",
+                                  subtitle: "Тьма отвечает тем, кто платит. Сила обрядов ×\(Fmt.rate(game.ritualPower)) · проведено: \(game.totalRituals)")
                     ForEach(RitualDef.all) { def in
                         RitualRow(def: def)
                     }
+                    Text("Тайные обряды и апокрифы усиливают каждый ритуал. Обряды не требуют перерождения, но у каждого свой откат.")
+                        .font(.pixel(10))
+                        .foregroundColor(.inkDim.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 4)
                 }
                 .padding(14)
             }
@@ -45,7 +44,7 @@ struct RitualRow: View {
 
             HStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 4).fill(Color.inkPanelHi)
+                    RoundedRectangle(cornerRadius: UIStyle.smallRadius).fill(Color.inkPanelHi)
                     Image(systemName: def.symbol)
                         .font(.pixel(19))
                         .foregroundColor(active ? .inkAmberHi : .inkAmber.opacity(0.7))
@@ -77,13 +76,13 @@ struct RitualRow: View {
             }
             .padding(10)
             .background(Color.inkPanel)
-            .cornerRadius(4)
+            .cornerRadius(UIStyle.smallRadius)
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: UIStyle.smallRadius)
                     .stroke(active ? Color.inkAmber.opacity(0.9) : canAct ? Color.inkRed.opacity(0.9) : Color.inkPurple.opacity(0.45), lineWidth: 2)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: UIStyle.smallRadius)
                     .fill(Color.inkRedBright.opacity(flash ? 0.30 : 0))
                     .allowsHitTesting(false)
             )
@@ -145,8 +144,8 @@ struct RitualRow: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(canAct ? Color.inkRed : Color.inkPanelHi)
-            .cornerRadius(4)
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black.opacity(0.5), lineWidth: 1))
+            .cornerRadius(UIStyle.smallRadius)
+            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.black.opacity(0.5), lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())

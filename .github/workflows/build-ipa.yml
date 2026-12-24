@@ -56,7 +56,8 @@ jobs:
           set -euo pipefail
           VERSION=$(tr -d ' \n' < VERSION)
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release v$VERSION already exists — skipping"
+            echo "Release v$VERSION already exists — uploading IPA asset"
+            gh release upload "v$VERSION" "Dark-Pact-unsigned.ipa" --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "v$VERSION" "Dark-Pact-unsigned.ipa" \
               --repo "$GITHUB_REPOSITORY" \

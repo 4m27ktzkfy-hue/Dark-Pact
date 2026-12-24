@@ -55,6 +55,12 @@ enum Fmt {
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 
+    /// Таймер с часами: 3661 -> "1:01:01"
+    static func hms(_ seconds: TimeInterval) -> String {
+        let s = Int(max(0, seconds.rounded(.down)))
+        return String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+    }
+
     private static let logFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "dd.MM HH:mm"

@@ -2,3 +2,5 @@
 xcuserdata/
 build/
 DerivedData/
+windows/node_modules/
+windows/dist/

@@ -1,0 +1,45 @@
+{
+  "name": "dark-pact",
+  "version": "2.0.0",
+  "description": "Dark Pact — Тёмный Пакт. Windows-порт idle-игры про сатанинскую секту.",
+  "main": "main.cjs",
+  "author": "4m27ktzkfy-hue",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/smoke.mjs",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "jsdom": "^25.0.1"
+  },
+  "build": {
+    "appId": "com.organizationName.DarkPact",
+    "productName": "Dark Pact",
+    "copyright": "Dark Pact",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "src/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png",
+      "artifactName": "Dark-Pact-${version}-win-x64.exe"
+    },
+    "portable": {
+      "artifactName": "Dark-Pact-${version}-win-x64.exe"
+    }
+  }
+}

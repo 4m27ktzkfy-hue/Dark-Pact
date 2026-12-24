@@ -1,0 +1,65 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/build-windows.yml'
+      - 'VERSION'
+      - 'RELEASE_NOTES.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Smoke tests (engine + UI)
+        run: node tests/smoke.mjs
+
+      - name: Build portable Windows exe
+        run: npx electron-builder --win portable --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Upload exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dark-Pact-Windows
+          path: windows/dist/*.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(tr -d ' \r\n' < ../VERSION)
+          EXE=$(ls dist/*.exe | head -n 1)
+          ls -lh "$EXE"
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" "$EXE" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "v$VERSION" "$EXE" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Dark Pact $VERSION" \
+              --notes-file ../RELEASE_NOTES.md
+          fi
