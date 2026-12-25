@@ -43,7 +43,7 @@ struct MediaStarsView: View {
         VStack(spacing: 9) {
             StatRow(label: "Медиа-охват", value: Fmt.n(game.mediaReach), valueColor: .inkAmberHi)
             StatRow(label: "Бонус медиа", value: "×\(Fmt.rate(game.mediaBoost))", valueColor: .inkAmberHi)
-            StatRow(label: "Доход СМИ", value: "+\(Fmt.rate(game.mediaIncomePerSecond)) /с")
+            StatRow(label: "Доход СМИ", value: "+\(Fmt.rate(game.mediaIncomePerSecond)) USDT/с", valueColor: .inkUsdt)
             Divider().background(Color.inkPurple.opacity(0.5))
             StatRow(label: "Звёзд завербовано", value: "\(game.starsTotalLevels)")
             StatRow(label: "Сила звёзд", value: Fmt.rate(game.starPower), valueColor: .inkAmberHi)
@@ -66,7 +66,7 @@ struct MediaOutletRow: View {
     private var unlocked: Bool { game.isMediaOutletUnlocked(def) }
     private var maxed: Bool { lvl >= def.maxLevel }
     private var cost: Double { def.cost(lvl) }
-    private var affordable: Bool { unlocked && !maxed && game.influence >= cost }
+    private var affordable: Bool { unlocked && !maxed && game.usdt >= cost }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -88,10 +88,10 @@ struct MediaOutletRow: View {
                     }
                 }
                 if unlocked {
-                    Text("За ур.: охват +\(Fmt.n(def.reachPerLevel)) · доход +\(Fmt.rate(def.incomePerLevel))/с · бонус медиа +\(Fmt.rate(def.boostPerLevel * 100))%")
+                    Text("За ур.: охват +\(Fmt.n(def.reachPerLevel)) · доход +\(Fmt.rate(def.incomePerLevel)) USDT/с · бонус медиа +\(Fmt.rate(def.boostPerLevel * 100))%")
                         .font(.pixel(9))
                         .foregroundColor(.inkAmberHi.opacity(0.85))
-                    Text("Сейчас: охват +\(Fmt.n(def.reachPerLevel * Double(lvl))) · доход +\(Fmt.rate(def.incomePerLevel * Double(lvl)))/с")
+                    Text("Сейчас: охват +\(Fmt.n(def.reachPerLevel * Double(lvl))) · доход +\(Fmt.rate(def.incomePerLevel * Double(lvl))) USDT/с")
                         .font(.pixel(9))
                         .foregroundColor(.inkDim)
                     Text(def.flavor)
@@ -112,7 +112,7 @@ struct MediaOutletRow: View {
                     .font(.pixel(15))
                     .foregroundColor(.inkAmberHi)
             } else if unlocked {
-                PixelBuyButton(title: lvl == 0 ? "ОТКРЫТЬ" : "УЛУЧШИТЬ", caption: Fmt.n(cost), affordable: affordable) {
+                PixelBuyButton(title: lvl == 0 ? "ОТКРЫТЬ" : "УЛУЧШИТЬ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
                     if game.buyMediaOutlet(def.id) { pulseFlash() }
                 }
             } else {
@@ -159,7 +159,7 @@ struct StarRow: View {
     private var unlocked: Bool { game.isStarUnlocked(def) }
     private var maxed: Bool { lvl >= def.maxLevel }
     private var cost: Double { def.cost(lvl) }
-    private var affordable: Bool { unlocked && !maxed && game.influence >= cost }
+    private var affordable: Bool { unlocked && !maxed && game.usdt >= cost }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -202,7 +202,7 @@ struct StarRow: View {
                     .font(.pixel(15))
                     .foregroundColor(.inkAmberHi)
             } else if unlocked {
-                PixelBuyButton(title: lvl == 0 ? "НАНЯТЬ" : "УЛУЧШИТЬ", caption: Fmt.n(cost), affordable: affordable) {
+                PixelBuyButton(title: lvl == 0 ? "НАНЯТЬ" : "УЛУЧШИТЬ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
                     if game.buyStar(def.id) { pulseFlash() }
                 }
             } else {

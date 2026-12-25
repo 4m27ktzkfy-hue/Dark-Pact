@@ -24,9 +24,9 @@ enum AppDesignStyle: String, CaseIterable, Identifiable {
 
 enum UIStyle {
     static var isModern: Bool { ThemeManager.style == .modern }
-    static var cardRadius: CGFloat { isModern ? 18 : 4 }
-    static var smallRadius: CGFloat { isModern ? 12 : 4 }
-    static var buttonRadius: CGFloat { isModern ? 16 : 4 }
+    static var cardRadius: CGFloat { isModern ? 18 : 8 }
+    static var smallRadius: CGFloat { isModern ? 12 : 8 }
+    static var buttonRadius: CGFloat { isModern ? 16 : 8 }
 }
 
 // MARK: - Живой фон для модерн-версии
@@ -107,8 +107,9 @@ struct ModernTabBar: View {
                     if game.hapticsOn { Haptics.tapBeat() }
                 } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: tab.symbol)
-                            .font(.system(size: 17, weight: .semibold))
+                        PixelGlyph(symbol: tab.symbol,
+                                   tint: selection == tab ? .inkAmberHi : .inkDim,
+                                   size: 18)
                         Text(tab.title)
                             .font(.pixel(8, weight: .heavy))
                             .lineLimit(1)

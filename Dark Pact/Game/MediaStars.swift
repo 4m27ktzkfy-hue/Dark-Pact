@@ -16,7 +16,9 @@ struct MediaOutletDef: Identifiable {
     let unlockAt: Double
 
     func cost(_ level: Int) -> Double {
-        ProgressionBalance.cost(base: baseCost, growth: growth, level: level)
+        // Базовая цена — 100 секунд эталонного дохода этапа открытия.
+        let balancedBase = ProgressionBalance.baseCost(unlockAt: unlockAt, seconds: 100)
+        return ProgressionBalance.cost(base: balancedBase, growth: growth, level: level)
     }
 
     static let all: [MediaOutletDef] = [
@@ -69,7 +71,9 @@ struct StarDef: Identifiable {
     let unlockAt: Double
 
     func cost(_ level: Int) -> Double {
-        ProgressionBalance.cost(base: baseCost, growth: growth, level: level)
+        // Базовая цена — 110 секунд эталонного дохода этапа открытия.
+        let balancedBase = ProgressionBalance.baseCost(unlockAt: unlockAt, seconds: 110)
+        return ProgressionBalance.cost(base: balancedBase, growth: growth, level: level)
     }
 
     static let all: [StarDef] = [

@@ -61,7 +61,10 @@ struct SectRankDef: Identifiable {
 // MARK: - Люди секты
 
 enum PersonBonusKind: String, CaseIterable, Codable {
-    case income, tap, country, raid, events
+    case income, tap, country, raid, events, inquisition, missions, templeDefense
+
+    /// Сферы, к которым новый человек получает личный бонус.
+    static let sphereKinds: [PersonBonusKind] = [.income, .raid, .inquisition, .missions, .templeDefense]
 
     var title: String {
         switch self {
@@ -70,6 +73,9 @@ enum PersonBonusKind: String, CaseIterable, Codable {
         case .country: return "Страны"
         case .raid: return "Рейды"
         case .events: return "События"
+        case .inquisition: return "Инквизиция"
+        case .missions: return "Миссии"
+        case .templeDefense: return "Защита храма"
         }
     }
 
@@ -80,6 +86,9 @@ enum PersonBonusKind: String, CaseIterable, Codable {
         case .country: return "к доходу стран"
         case .raid: return "к силе рейдов"
         case .events: return "к наградам событий"
+        case .inquisition: return "к шансу инквизиции"
+        case .missions: return "к шансу миссий"
+        case .templeDefense: return "к защите храма"
         }
     }
 
@@ -90,6 +99,9 @@ enum PersonBonusKind: String, CaseIterable, Codable {
         case .country: return "map.fill"
         case .raid: return "shield.fill"
         case .events: return "megaphone.fill"
+        case .inquisition: return "magnifyingglass"
+        case .missions: return "paperplane.fill"
+        case .templeDefense: return "lock.shield.fill"
         }
     }
 
@@ -100,6 +112,9 @@ enum PersonBonusKind: String, CaseIterable, Codable {
         case .country: return .inkAmberHi
         case .raid: return .inkRedBright
         case .events: return .inkBone
+        case .inquisition: return .inkAmber
+        case .missions: return .inkAmberHi
+        case .templeDefense: return .inkRed
         }
     }
 }
@@ -177,9 +192,31 @@ struct PersonTraitDef: Identifiable {
         }
         return nil
     }
+
+    /// Набор из 2–3 разных черт характера для карточки человека.
+    static func randomSet() -> [PersonTraitDef] {
+        let count = Int.random(in: 2...3)
+        var pool = all
+        var picked: [PersonTraitDef] = []
+        while picked.count < count && !pool.isEmpty {
+            let total = pool.reduce(0.0) { $0 + $1.weight }
+            var roll = Double.random(in: 0..<total)
+            var chosen = pool[0]
+            for trait in pool {
+                roll -= trait.weight
+                if roll < 0 {
+                    chosen = trait
+                    break
+                }
+            }
+            picked.append(chosen)
+            pool.removeAll { $0.id == chosen.id }
+        }
+        return picked
+    }
 }
 
-/// Случайный человек в секте: имя, роль, дар и вера.
+/// Человек в секте: имя, роль, дар, вера и подробная карточка.
 struct SectPerson: Codable, Equatable, Identifiable {
     let id: UUID
     let name: String
@@ -188,16 +225,77 @@ struct SectPerson: Codable, Equatable, Identifiable {
     var faith: Double
     let joinedAt: Date
     var traitID: String?
+    // Поля подробной карточки; у старых сохранений их может не быть.
+    var age: Int?
+    var originCity: String?
+    var originCraft: String?
+    var traitIDs: [String]?
+    var weakness: String?
+    var story: String?
+    var loyalty: Double?
+    var affairHistory: [PersonAffairRecord]?
+    var stage: Int?
+    var skillIDs: [String]?
+    var skillLevels: [String: Int]?
+
+    init(id: UUID, name: String, roleTier: Int, kind: PersonBonusKind, faith: Double,
+         joinedAt: Date, traitID: String?, age: Int? = nil, originCity: String? = nil,
+         originCraft: String? = nil, traitIDs: [String]? = nil, weakness: String? = nil,
+         story: String? = nil, loyalty: Double? = nil,
+         affairHistory: [PersonAffairRecord]? = nil, stage: Int? = 0,
+         skillIDs: [String]? = nil, skillLevels: [String: Int]? = nil) {
+        self.id = id
+        self.name = name
+        self.roleTier = roleTier
+        self.kind = kind
+        self.faith = faith
+        self.joinedAt = joinedAt
+        self.traitID = traitID
+        self.age = age
+        self.originCity = originCity
+        self.originCraft = originCraft
+        self.traitIDs = traitIDs
+        self.weakness = weakness
+        self.story = story
+        self.loyalty = loyalty
+        self.affairHistory = affairHistory
+        self.stage = stage
+        self.skillIDs = skillIDs
+        self.skillLevels = skillLevels
+    }
+
+    var cardAge: Int { age ?? 30 }
+    var cardCity: String { originCity ?? "неизвестно" }
+    var cardCraft: String { originCraft ?? "неизвестно" }
+    var cardWeakness: String { weakness ?? "не раскрыта" }
+    var cardStory: String { story ?? "История этого человека покрыта тайной." }
+    var cardLoyalty: Double { loyalty ?? 60 }
+    var cardStage: Int { min(PersonStageDef.maxTier, max(0, stage ?? 0)) }
+    var cardSkillIDs: [String] { skillIDs ?? [] }
+
+    func cardSkillLevel(_ skillID: String) -> Int {
+        min(PersonSkillDef.maxLevel, max(0, skillLevels?[skillID] ?? 0))
+    }
+
+    var cardTraits: [PersonTraitDef] {
+        if let traitIDs, !traitIDs.isEmpty {
+            let defs = traitIDs.compactMap { PersonTraitDef.def($0) }
+            if !defs.isEmpty { return defs }
+        }
+        if let trait = PersonTraitDef.def(traitID) { return [trait] }
+        return []
+    }
 }
 
 enum SectPeopleInfo {
-    static let maxPeople = 100
+    static let maxPeople = 200
     static let faithDecayPerSecond: Double = 0.012
     static let lowestFaithTaskCount = 10
 
     /// Сколько учеников нужно, чтобы в секту пришёл следующий человек.
+    /// Плавный рост ×1,10 за человека позволяет дойти до всех 200 людей.
     static func joinThreshold(count: Int) -> Double {
-        ceil(40 * pow(1.12, Double(max(0, count))))
+        ceil(50 * pow(1.10, Double(max(0, count))))
     }
 
     static func peopleWord(_ n: Int) -> String {
@@ -222,21 +320,116 @@ enum SectPeopleInfo {
         "Опальный", "Дымный", "Лунный", "Сумрачный",
     ]
 
+    private static let originCities: [String] = [
+        "Пепельный Посад", "Чёрный Яр", "Соляной Брод", "Тихая Гать",
+        "Дымная Слобода", "Волчий Лог", "Костяная Пустошь", "Свечной Холм",
+        "Глухая Заводь", "Кривой Мост", "Могильный Брод", "Полуночная Сторона",
+        "Серый Острог", "Красная Горка",
+    ]
+
+    private static let crafts: [String] = [
+        "кузнечное дело", "пекарское дело", "ткачество", "рыбный промысел",
+        "плотничество", "свечное дело", "каменная кладка", "лекарское дело",
+        "писарское дело", "сапожное дело", "мельничное дело", "стеклодувное дело",
+        "кожевенное дело", "переплётное дело", "часовое дело", "гончарное дело",
+        "пастушество", "скорняжное дело",
+    ]
+
+    private static let weaknesses: [String] = [
+        "боится темноты", "не выносит тишины", "слишком доверяет людям",
+        "панически боится крыс", "любит вино сильнее молитвы",
+        "заикается при чужих", "верит в дурные приметы", "боится зеркал",
+        "не умеет отказывать", "страдает от бессонницы", "боится крови",
+        "хвастается тем, чего не было", "тайком носит старый оберег",
+        "боится оставаться один в храме",
+    ]
+
+    private static let storyTemplates: [String] = [
+        "Родом из города {city}. До секты — {craft}. Ночная проповедь Пакта перевернула жизнь.",
+        "Детство прошло в городе {city}, где {craft} кормило всю семью. Теперь всё это осталось за стенами храма.",
+        "В городе {city} о нём шептались соседи: слишком часто его видели у старого алтаря. Прежнее ремесло — {craft}.",
+        "Из города {city}, где ночами слышали странный гул. С прежним ремеслом ({craft}) покончено — Пакт позвал громче.",
+        "До секты — {craft} в городе {city}. Однажды свеча на алтаре вспыхнула сама, и сомнений не осталось.",
+        "Город {city}, прежнее ремесло — {craft}. Соседи считали этого человека странным; в секте странности пригодились.",
+        "В городе {city} жилось тихо, пока на площади не заговорили о Пакте. С тех пор {craft} заброшено.",
+        "Уроженец города {city}; раньше — {craft}. Слабость «{weakness}» долго мешала, но в секте к ней отнеслись с пониманием.",
+        "В городе {city} не любили чужаков, поэтому путь к алтарю Пакта оказался коротким. Прежнее ремесло — {craft}.",
+        "Среди соседей в городе {city} слыл человеком с чертой «{trait}». После встречи с проповедником Пакта {craft} осталось в прошлом.",
+    ]
+
     static func generateName() -> String {
         "\(firstNames.randomElement() ?? "Иван") \(lastNames.randomElement() ?? "Тёмный")"
     }
 
+    static func generateStory(city: String, craft: String, weakness: String, traitName: String?) -> String {
+        var text = storyTemplates.randomElement() ?? "Родом из города {city}. Прежнее ремесло — {craft}."
+        text = text.replacingOccurrences(of: "{city}", with: city)
+        text = text.replacingOccurrences(of: "{craft}", with: craft)
+        text = text.replacingOccurrences(of: "{weakness}", with: weakness)
+        text = text.replacingOccurrences(of: "{trait}", with: traitName ?? "странность")
+        return text
+    }
+
     static func generate(now: Date = Date()) -> SectPerson {
         let role = PersonRoleDef.random()
-        let kind = PersonBonusKind.allCases.randomElement() ?? .income
-        let trait = PersonTraitDef.random()
+        let kind = PersonBonusKind.sphereKinds.randomElement() ?? .income
+        let traits = PersonTraitDef.randomSet()
+        let city = originCities.randomElement() ?? "Пепельный Посад"
+        let craft = crafts.randomElement() ?? "кузнечное дело"
+        let weakness = weaknesses.randomElement() ?? "боится темноты"
+        let traitsList = traits.map(\.id)
+        let skills = Array(PersonSkillDef.all.shuffled().prefix(Int.random(in: 2...3))).map(\.id)
         return SectPerson(id: UUID(),
                           name: generateName(),
                           roleTier: role.tier,
                           kind: kind,
                           faith: Double.random(in: 70...95),
                           joinedAt: now,
-                          traitID: trait?.id)
+                          traitID: traitsList.first,
+                          age: Int.random(in: 18...74),
+                          originCity: city,
+                          originCraft: craft,
+                          traitIDs: traitsList,
+                          weakness: weakness,
+                          story: generateStory(city: city, craft: craft, weakness: weakness,
+                                               traitName: traits.first?.name),
+                          loyalty: Double.random(in: 45...80),
+                          stage: 0,
+                          skillIDs: skills,
+                          skillLevels: [:])
+    }
+
+    /// Заполняет недостающие поля подробной карточки у людей из старых сохранений.
+    static func backfilled(_ person: SectPerson) -> SectPerson {
+        var p = person
+        if p.age == nil { p.age = Int.random(in: 18...74) }
+        if p.originCity == nil { p.originCity = originCities.randomElement() ?? "Пепельный Посад" }
+        if p.originCraft == nil { p.originCraft = crafts.randomElement() ?? "кузнечное дело" }
+        if p.loyalty == nil { p.loyalty = 60 }
+        if p.stage == nil { p.stage = 0 }
+        if p.skillIDs == nil || p.skillIDs?.isEmpty == true {
+            p.skillIDs = Array(PersonSkillDef.all.shuffled().prefix(Int.random(in: 2...3))).map(\.id)
+        }
+        if p.skillLevels == nil {
+            p.skillLevels = Dictionary(uniqueKeysWithValues: (p.skillIDs ?? []).map { ($0, 0) })
+        }
+        if p.traitIDs == nil || p.traitIDs?.isEmpty == true {
+            var ids: [String] = []
+            if let old = p.traitID, PersonTraitDef.def(old) != nil { ids.append(old) }
+            let wanted = Int.random(in: 2...3)
+            for trait in PersonTraitDef.randomSet() where ids.count < wanted {
+                if !ids.contains(trait.id) { ids.append(trait.id) }
+            }
+            p.traitIDs = ids
+            if p.traitID == nil { p.traitID = ids.first }
+        }
+        if p.weakness == nil { p.weakness = weaknesses.randomElement() ?? "боится темноты" }
+        if p.story == nil {
+            p.story = generateStory(city: p.cardCity, craft: p.cardCraft,
+                                    weakness: p.cardWeakness,
+                                    traitName: p.cardTraits.first?.name)
+        }
+        return p
     }
 }
 

@@ -27,7 +27,7 @@ struct BlackMarketLotDef: Identifiable {
 
     static let all: [BlackMarketLotDef] = [
         BlackMarketLotDef(id: .bloodCandle, name: "Кровавая свеча",
-                          desc: "×2 ко всему доходу на 15 минут.",
+                          desc: "Разовый приток влияния: фиксированная награда и 45 секунд дохода.",
                           symbol: "flame.fill", priceKind: .trophies, price: 4,
                           tint: .inkRedBright),
         BlackMarketLotDef(id: .terrorSeal, name: "Печать террора",

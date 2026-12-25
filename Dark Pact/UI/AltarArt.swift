@@ -21,6 +21,16 @@ struct AltarArt: View {
                     Self.drawFrostObelisk(&context, size: size, t: t)
                 case .goldenHorde:
                     Self.drawGoldenHorde(&context, size: size, t: t)
+                case .bloodMoon:
+                    Self.drawBloodMoon(&context, size: size, t: t)
+                case .emberForge:
+                    Self.drawEmberForge(&context, size: size, t: t)
+                case .abyssVoid:
+                    Self.drawAbyssVoid(&context, size: size, t: t)
+                case .plagueGarden:
+                    Self.drawPlagueGarden(&context, size: size, t: t)
+                case .sunkenTemple:
+                    Self.drawSunkenTemple(&context, size: size, t: t)
                 }
             }
         }
@@ -720,6 +730,620 @@ struct AltarArt: View {
             let sx = CGFloat(5.0 + Double((i * 5) % 17)) + CGFloat(sin(t + Double(i)) * 0.6)
             let sy = CGFloat(18.0 - phase * 11.0)
             px(sx, sy, 0.5, 0.5, goldHi.opacity(0.7 * (1 - phase)))
+        }
+    }
+
+    // MARK: - Кровавая Луна: алтарь под багровым затмением
+
+    private static func drawBloodMoon(_ context: inout GraphicsContext, size: CGSize, t: Double) {
+        let g = layout(size)
+        let ox = g.ox, oy = g.oy, cell = g.cell
+        func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat = 1, _ h: CGFloat = 1, _ color: Color) {
+            context.fill(
+                Path(CGRect(x: ox + x * cell, y: oy + y * cell, width: w * cell, height: h * cell)),
+                with: .color(color)
+            )
+        }
+        let dark = Color.inkPanel
+        let panel = Color.inkPanelHi
+        let stone = Color.inkPurple
+        let bone = Color.inkBone
+        let red = Color.inkRed
+        let redHi = Color.inkRedBright
+        let silver = Color.inkAmber
+        let silverHi = Color.inkAmberHi
+        let pulse = 0.5 + 0.5 * sin(t * 1.4)
+
+        // Ночное небо
+        for y in 0..<18 {
+            for x in 0..<27 {
+                px(CGFloat(x), CGFloat(y), 1, 1,
+                   (x * 7 + y * 13) % 11 == 0 ? panel.opacity(0.35) : dark.opacity(0.88))
+            }
+        }
+        for i in 0..<18 {
+            let sx = CGFloat((i * 7 + 3) % 26)
+            let sy = CGFloat((i * 5 + 1) % 12)
+            let tw = 0.4 + 0.6 * (0.5 + 0.5 * sin(t * 1.7 + Double(i)))
+            px(sx, sy, 0.4, 0.4, bone.opacity(0.35 * tw))
+        }
+
+        // Кровавая луна с затмением
+        let cx = 13.5, cy = 6.0, r = 4.6
+        for gy in 1..<12 {
+            for gx in 8..<20 {
+                let dx = Double(gx) + 0.5 - cx
+                let dy = Double(gy) + 0.5 - cy
+                let dist = hypot(dx, dy)
+                if dist < r {
+                    px(CGFloat(gx), CGFloat(gy), 1, 1,
+                       dist < r - 1.0 ? red.opacity(0.65 + 0.2 * pulse) : redHi.opacity(0.85))
+                } else if dist < r + 1.2 && (gx + gy) % 2 == 0 {
+                    px(CGFloat(gx), CGFloat(gy), 1, 1, red.opacity(0.22 + 0.14 * pulse))
+                }
+            }
+        }
+        for gy in 2..<10 {
+            for gx in 9..<18 {
+                let dx = Double(gx) + 0.5 - (cx - 1.5)
+                let dy = Double(gy) + 0.5 - (cy - 0.7)
+                if hypot(dx, dy) < 3.2 {
+                    px(CGFloat(gx), CGFloat(gy), 1, 1, dark.opacity(0.84))
+                }
+            }
+        }
+
+        // Колонны со знамёнами
+        for side in 0..<2 {
+            let bx: CGFloat = side == 0 ? 1.4 : 23.6
+            for y in 7..<18 {
+                px(bx, CGFloat(y), 2, 1, y % 4 == 0 ? stone : panel)
+            }
+            px(bx - 0.6, 6.4, 3.2, 0.8, silver.opacity(0.8))
+            px(bx - 0.4, 17.6, 2.8, 0.7, dark)
+            let fx = side == 0 ? bx + 2.1 : bx - 1.6
+            px(fx, 7.6, 1.5, 7, red.opacity(0.8))
+            px(fx + 0.35, 7.6, 0.4, 7, redHi.opacity(0.45))
+            px(fx, 14.4, 1.5, 0.4, silver)
+            px(fx + 0.55, 8.9, 0.7, 0.7, silverHi)
+            px(fx + 0.75, 8.5, 0.35, 2.0, silverHi)
+            px(fx + 0.25, 9.5, 0.5, 0.7, silverHi)
+        }
+
+        // Алтарь
+        px(4, 17, 19, 2, panel)
+        px(4, 17, 19, 0.6, silver.opacity(0.75))
+        px(4, 18.6, 19, 0.7, dark)
+        px(5, 19.6, 17, 2.6, dark)
+        for i in 0..<5 {
+            let fx = CGFloat(7.0 + Double(i) * 3.1)
+            px(fx, 20.5, 1.3, 1.3, i < 3 ? silver.opacity(0.55) : stone)
+            if i == 2 { px(fx, 20.5, 0.5, 1.3, dark) }
+        }
+
+        // Чаша и череп
+        px(12.6, 16.3, 2.0, 0.8, silverHi)
+        px(13.0, 17.1, 1.0, 0.6, silver)
+        px(12.2, 17.6, 2.6, 0.5, silver.opacity(0.8))
+        px(12.75, 16.0, 0.35, 0.4, redHi.opacity(0.7 + 0.3 * pulse))
+        px(6.2, 16.2, 2.2, 1.5, bone.opacity(0.9))
+        px(6.6, 16.5, 0.4, 0.4, dark)
+        px(7.6, 16.5, 0.4, 0.4, dark)
+        px(7.0, 17.0, 0.6, 0.3, dark.opacity(0.7))
+
+        // Свечи
+        for (cx, base, phase) in [(4.0, 17.0, 0.4), (9.0, 17.0, 1.6),
+                                  (18.2, 17.0, 2.8), (22.6, 17.0, 4.0)] as [(CGFloat, CGFloat, Double)] {
+            let flick = sin(t * 8 + phase) * 0.5 + 0.5
+            px(cx, base - 2.4, 1.8, 2.4, bone.opacity(0.85))
+            px(cx, base - 2.4, 1.8, 0.4, silver.opacity(0.6))
+            px(cx + 0.5, base - 3.4 - CGFloat(flick) * 0.7, 0.8, 1.2 + CGFloat(flick) * 0.7, redHi)
+            px(cx + 0.7, base - 3.7 - CGFloat(flick) * 0.7, 0.4, 0.6, silverHi)
+        }
+
+        // Кровавые потёки и ступени
+        px(11.0, 19.0, 0.5, 2.2, red.opacity(0.6))
+        px(15.6, 19.0, 0.4, 1.6, red.opacity(0.5))
+        px(2, 22.2, 23, 1, panel)
+        px(0.5, 23.2, 26, 2, dark)
+        px(9.5, 22.3, 8, 0.5, red.opacity(0.35))
+
+        // Парящие лепестки и искры
+        for i in 0..<8 {
+            let phase = (t * 0.22 + Double(i) * 0.31).truncatingRemainder(dividingBy: 1.0)
+            let sx = CGFloat(6.0 + Double((i * 5) % 15)) + CGFloat(sin(t + Double(i)) * 0.7)
+            let sy = CGFloat(16.5 - phase * 9.0)
+            px(sx, sy, 0.45, 0.45, (i % 2 == 0 ? redHi : silverHi).opacity(0.55 * (1 - phase)))
+        }
+    }
+
+    // MARK: - Пламенная Кузня: алтарь-горн с наковальней
+
+    private static func drawEmberForge(_ context: inout GraphicsContext, size: CGSize, t: Double) {
+        let g = layout(size)
+        let ox = g.ox, oy = g.oy, cell = g.cell
+        func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat = 1, _ h: CGFloat = 1, _ color: Color) {
+            context.fill(
+                Path(CGRect(x: ox + x * cell, y: oy + y * cell, width: w * cell, height: h * cell)),
+                with: .color(color)
+            )
+        }
+        let dark = Color.inkPanel
+        let panel = Color.inkPanelHi
+        let brick = Color.inkPurple
+        let ember = Color.inkRed
+        let hot = Color.inkRedBright
+        let gold = Color.inkAmber
+        let goldHi = Color.inkAmberHi
+        let bone = Color.inkBone
+        let pulse = 0.5 + 0.5 * sin(t * 1.8)
+
+        // Кирпичная стена кузни
+        for y in 3..<18 {
+            for x in 2..<25 {
+                let mortar = y % 3 == 0 || (x + (y % 2) * 2) % 5 == 0
+                px(CGFloat(x), CGFloat(y), 1, 1, mortar ? dark : panel)
+            }
+        }
+
+        // Топка-арка с углями
+        for y in 7..<18 {
+            for x in 8..<19 {
+                let dx = abs(Double(x) + 0.5 - 13.5)
+                let inside = y >= 11 || (y >= 9 && dx <= 3.2) || (y == 8 && dx <= 2.0)
+                if inside {
+                    let d = dx / 5.5 + abs(Double(y) - 15.5) / 9.0
+                    let color: Color = d < 0.36 ? goldHi.opacity(0.85 + 0.15 * pulse)
+                        : d < 0.62 ? gold : d < 0.84 ? hot : ember
+                    px(CGFloat(x), CGFloat(y), 1, 1, color.opacity(d < 0.5 ? 0.9 : 0.72))
+                }
+            }
+        }
+        // Языки пламени в горне
+        for i in 0..<6 {
+            let fx = 9.6 + Double(i) * 1.5
+            let flick = sin(t * 7.5 + Double(i) * 1.3) * 0.5 + 0.5
+            let fh = CGFloat(1.6 + flick * 2.4)
+            px(CGFloat(fx), 16.4 - fh, 0.8, fh, goldHi.opacity(0.75))
+            px(CGFloat(fx) + 0.2, 16.6 - fh * 0.6, 0.4, fh * 0.6, bone.opacity(0.65))
+        }
+        // Рогатая железная личина над горном
+        px(11.4, 5.4, 4.2, 2.0, brick)
+        px(10.2, 5.0, 1.4, 1.6, brick)
+        px(15.4, 5.0, 1.4, 1.6, brick)
+        px(9.0, 4.2, 1.6, 1.2, brick)
+        px(16.4, 4.2, 1.6, 1.2, brick)
+        px(12.0, 6.0, 0.9, 0.7, hot.opacity(0.65 + 0.35 * pulse))
+        px(14.1, 6.0, 0.9, 0.7, hot.opacity(0.65 + 0.35 * pulse))
+        px(13.1, 7.0, 0.9, 0.4, gold)
+
+        // Цепи по бокам горна
+        for side in 0..<2 {
+            let cx: CGFloat = side == 0 ? 6.3 : 20.2
+            for y in 4..<17 {
+                let off: CGFloat = y % 2 == 0 ? 0 : 0.4
+                px(side == 0 ? cx + off : cx - off, CGFloat(y), 0.7, 0.7, Color.inkDim.opacity(0.8))
+            }
+        }
+
+        // Наковальня и раскалённая заготовка
+        px(10.6, 16.9, 5.6, 0.7, bone.opacity(0.7))
+        px(10.2, 17.6, 6.2, 1.1, Color.inkBone.opacity(0.55))
+        px(11.2, 18.7, 4.2, 1.6, brick)
+        px(12.0, 20.3, 2.6, 0.8, dark)
+        px(11.0, 16.1, 4.6, 0.7, gold.opacity(0.85 + 0.15 * pulse))
+        px(12.0, 15.8, 2.6, 0.4, goldHi.opacity(0.9))
+        // Молот у наковальни
+        px(18.8, 13.8, 0.7, 5.4, Color.inkDim.opacity(0.9))
+        px(17.6, 13.2, 3.0, 1.4, bone.opacity(0.75))
+        px(17.6, 13.2, 3.0, 0.4, bone.opacity(0.9))
+
+        // Стол-подставка и угли
+        px(2.4, 18.2, 3.6, 2.4, panel)
+        px(2.4, 18.2, 3.6, 0.5, brick)
+        for i in 0..<5 {
+            px(2.8 + Double(i) * 0.6, 17.4 - Double(i % 2) * 0.4, 0.7, 0.6, i % 2 == 0 ? ember : hot.opacity(0.85))
+        }
+        px(20.4, 18.2, 3.6, 2.4, panel)
+        px(20.4, 18.4, 3.6, 0.5, hot.opacity(0.65))
+
+        // Бразиры-свечи по краям
+        for (x, phase) in [(3.0, 0.7), (22.8, 2.5)] as [(CGFloat, Double)] {
+            let flick = sin(t * 9 + phase) * 0.5 + 0.5
+            px(x, 14.8, 1.6, 2.2, dark)
+            px(x, 14.8, 1.6, 0.4, gold)
+            px(x + 0.4, 13.2 - CGFloat(flick) * 0.8, 0.8, 1.6 + CGFloat(flick) * 0.8, hot)
+            px(x + 0.6, 12.8 - CGFloat(flick) * 0.8, 0.35, 0.8, goldHi)
+        }
+
+        // Ступени и расплавленный металл
+        px(1.4, 22.4, 24.2, 0.9, panel)
+        px(0.4, 23.4, 26.2, 1.8, dark)
+        for x in 3..<24 where (x * 5 + 3) % 7 == 0 {
+            px(CGFloat(x), 23.7, 1.6, 0.35, hot.opacity(0.55 + 0.25 * pulse))
+        }
+
+        // Искры
+        for i in 0..<12 {
+            let phase = (t * 0.35 + Double(i) * 0.23).truncatingRemainder(dividingBy: 1.0)
+            let sx = CGFloat(8.0 + Double((i * 7) % 12)) + CGFloat(sin(t * 1.2 + Double(i)) * 0.8)
+            let sy = CGFloat(16.8 - phase * 13.0)
+            px(sx, sy, 0.4, 0.4, (i % 3 == 0 ? goldHi : hot).opacity(0.7 * (1 - phase)))
+        }
+    }
+
+    // MARK: - Бездна: алтарь с порталом-глазом
+
+    private static func drawAbyssVoid(_ context: inout GraphicsContext, size: CGSize, t: Double) {
+        let g = layout(size)
+        let ox = g.ox, oy = g.oy, cell = g.cell
+        func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat = 1, _ h: CGFloat = 1, _ color: Color) {
+            context.fill(
+                Path(CGRect(x: ox + x * cell, y: oy + y * cell, width: w * cell, height: h * cell)),
+                with: .color(color)
+            )
+        }
+        let dark = Color.inkPanel
+        let panel = Color.inkPanelHi
+        let void = Color.inkPurple
+        let magenta = Color.inkRed
+        let violet = Color.inkRedBright
+        let cyan = Color.inkAmber
+        let cyanHi = Color.inkAmberHi
+        let bone = Color.inkBone
+        let pulse = 0.5 + 0.5 * sin(t * 1.3)
+
+        // Космическая пустота
+        for y in 0..<18 {
+            for x in 0..<27 {
+                let band = (x + y) % 9
+                px(CGFloat(x), CGFloat(y), 1, 1,
+                   band == 0 ? void.opacity(0.30) : dark.opacity(0.92))
+            }
+        }
+        for i in 0..<20 {
+            let sx = CGFloat((i * 11 + 3) % 26)
+            let sy = CGFloat((i * 7 + 2) % 17)
+            let tw = 0.35 + 0.65 * (0.5 + 0.5 * sin(t * 1.5 + Double(i)))
+            px(sx, sy, 0.35, 0.35, bone.opacity(0.35 * tw))
+        }
+
+        // Огромный глаз-портал
+        let cx = 13.5, cy = 8.0
+        for gy in 2..<15 {
+            for gx in 7..<20 {
+                let dx = (Double(gx) + 0.5 - cx) / 6.2
+                let dy = (Double(gy) + 0.5 - cy) / 4.0
+                let d = sqrt(dx * dx + dy * dy)
+                if d < 1.0 {
+                    if d > 0.86 {
+                        px(CGFloat(gx), CGFloat(gy), 1, 1, violet.opacity(0.85))
+                    } else if d > 0.66 {
+                        px(CGFloat(gx), CGFloat(gy), 1, 1, void.opacity(0.85))
+                    } else if d > 0.46 {
+                        px(CGFloat(gx), CGFloat(gy), 1, 1, magenta.opacity(0.55 + 0.15 * pulse))
+                    } else {
+                        px(CGFloat(gx), CGFloat(gy), 1, 1, bone.opacity(0.85))
+                    }
+                } else if d < 1.16 && (gx + gy) % 2 == 0 {
+                    px(CGFloat(gx), CGFloat(gy), 1, 1, violet.opacity(0.22 + 0.16 * pulse))
+                }
+            }
+        }
+        // Зрачок-щель и блик
+        for y in 5..<11 {
+            let w = 0.9 - abs(Double(y) - 8.0) * 0.14
+            px(cx - CGFloat(w) / 2, CGFloat(y), CGFloat(max(0.15, w)), 1, dark.opacity(0.95))
+        }
+        px(11.6, 6.2, 1.0, 0.8, cyanHi.opacity(0.85))
+
+        // Щупальца из углов
+        for side in 0..<2 {
+            for i in 0..<22 {
+                let fi = CGFloat(i)
+                let sway = CGFloat(sin(t * 0.8 + Double(i) * 0.35 + Double(side) * 2.0)) * 1.2
+                let baseX: CGFloat = side == 0 ? 0.5 : 25.5
+                let x = baseX + (side == 0 ? fi * 0.33 : -fi * 0.33) + sway
+                let y = 23.0 - fi * 0.72 - CGFloat(sin(Double(i) * 0.4)) * 0.5
+                px(x, y, 1.1, 0.85, i % 3 == 0 ? magenta : void)
+                if i % 5 == 0 {
+                    px(x + 0.3, y + 0.2, 0.45, 0.45, violet.opacity(0.8))
+                }
+            }
+        }
+
+        // Парящие обелиски
+        for (bx, by) in [(3.4, 6.0), (21.4, 5.4)] as [(CGFloat, CGFloat)] {
+            let bob = CGFloat(sin(t * 1.1 + Double(bx))) * 0.3
+            px(bx, by + bob, 2.2, 5.4, panel)
+            px(bx + 0.4, by + bob + 0.3, 0.5, 4.8, void.opacity(0.85))
+            px(bx + 0.8, by + bob + 1.6, 0.5, 0.5, cyan.opacity(0.8 + 0.2 * pulse))
+            px(bx, by + bob + 2.6, 2.2, 0.35, violet.opacity(0.6))
+        }
+
+        // Алтарный стол с глазом-сферой
+        px(4, 17.2, 19, 2.0, panel)
+        px(4, 17.2, 19, 0.55, violet.opacity(0.75))
+        px(4, 18.8, 19, 0.65, dark)
+        px(5.2, 19.8, 16.6, 2.4, dark)
+        for i in 0..<5 {
+            px(6.2 + Double(i) * 3.2, 20.5, 1.4, 0.55, cyan.opacity(0.45 + 0.25 * pulse))
+        }
+        // Сфера-глаз на алтаре
+        px(11.6, 15.2, 3.8, 2.0, void)
+        px(12.0, 15.0, 3.0, 0.5, violet)
+        px(12.4, 15.6, 2.2, 1.2, bone.opacity(0.9))
+        px(13.2, 15.6, 0.8, 1.2, dark)
+        px(12.6, 15.7, 0.4, 0.4, cyanHi)
+        // Свечи с фиолетовым пламенем
+        for (cx, base, phase) in [(4.0, 17.0, 0.3), (8.4, 17.0, 1.9),
+                                  (18.6, 17.0, 3.1), (22.6, 17.0, 4.5)] as [(CGFloat, CGFloat, Double)] {
+            let flick = sin(t * 8 + phase) * 0.5 + 0.5
+            px(cx, base - 2.2, 1.7, 2.2, bone.opacity(0.8))
+            px(cx + 0.45, base - 3.3 - CGFloat(flick) * 0.7, 0.8, 1.2 + CGFloat(flick) * 0.7, violet)
+            px(cx + 0.65, base - 3.6 - CGFloat(flick) * 0.7, 0.35, 0.6, cyanHi)
+        }
+
+        // Ступени с рябью пустоты
+        px(2, 22.2, 23, 0.9, panel)
+        px(0.5, 23.2, 26, 2, dark)
+        for r in 0..<3 {
+            let w = CGFloat(4 + r * 3) + CGFloat(sin(t * 1.6 + Double(r)) * 0.6)
+            px(13.5 - w / 2, 23.9 + CGFloat(r) * 0.4, w, 0.28, void.opacity(0.55 - Double(r) * 0.12))
+        }
+
+        // Парящие осколки
+        for i in 0..<9 {
+            let phase = (t * 0.2 + Double(i) * 0.29).truncatingRemainder(dividingBy: 1.0)
+            let sx = CGFloat(4.0 + Double((i * 7) % 19)) + CGFloat(sin(t + Double(i)) * 1.0)
+            let sy = CGFloat(17.0 - phase * 10.0)
+            px(sx, sy, 0.35, 0.8, (i % 2 == 0 ? violet : cyan).opacity(0.5 * (1 - phase)))
+        }
+    }
+
+    // MARK: - Чумной Сад: заросший алтарь с маской-клювом
+
+    private static func drawPlagueGarden(_ context: inout GraphicsContext, size: CGSize, t: Double) {
+        let g = layout(size)
+        let ox = g.ox, oy = g.oy, cell = g.cell
+        func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat = 1, _ h: CGFloat = 1, _ color: Color) {
+            context.fill(
+                Path(CGRect(x: ox + x * cell, y: oy + y * cell, width: w * cell, height: h * cell)),
+                with: .color(color)
+            )
+        }
+        let dark = Color.inkPanel
+        let panel = Color.inkPanelHi
+        let moss = Color.inkPurple
+        let bile = Color.inkRedBright
+        let yellow = Color.inkAmber
+        let pale = Color.inkAmberHi
+        let bone = Color.inkBone
+        let pulse = 0.5 + 0.5 * sin(t * 1.3)
+
+        // Каменная стена руин
+        for y in 2..<18 {
+            for x in 1..<26 {
+                let crack = (x * 7 + y * 13) % 17 == 0
+                let mossy = (x * 3 + y * 5) % 13 == 0
+                let color: Color = crack ? dark : mossy ? moss.opacity(0.55) : panel
+                px(CGFloat(x), CGFloat(y), 1, 1, color)
+            }
+        }
+
+        // Готическая арка с окном
+        for y in 6..<18 {
+            let half = max(0, 5.0 - abs(Double(y) - 11.0) * 0.45)
+            for x in 8..<19 {
+                let dx = abs(Double(x) + 0.5 - 13.5)
+                if dx > half && dx < half + 1.4 {
+                    px(CGFloat(x), CGFloat(y), 1, 1, dx > half + 0.8 ? dark : moss.opacity(0.7))
+                } else if dx <= half {
+                    px(CGFloat(x), CGFloat(y), 1, 1, dark.opacity(0.75))
+                }
+            }
+        }
+        // Тусклое окно за алтарём
+        px(11.2, 8.6, 4.6, 5.0, bile.opacity(0.12 + 0.06 * pulse))
+        px(12.9, 9.2, 1.2, 4.0, pale.opacity(0.35 + 0.15 * pulse))
+        px(11.8, 10.2, 3.4, 1.0, pale.opacity(0.25))
+
+        // Свисающие корни и лианы
+        for i in 0..<10 {
+            let vx = CGFloat(2.0 + Double(i) * 2.5)
+            let sway = CGFloat(sin(t * 0.7 + Double(i) * 0.8)) * 0.35
+            let len = CGFloat(2.0 + Double((i * 3) % 4) * 0.8)
+            for j in 0..<Int(len * 2) {
+                px(vx + sway * CGFloat(j) / 8.0, CGFloat(j) * 0.5, 0.45, 0.5,
+                   (i % 3 == 0 ? bile : moss).opacity(0.7))
+            }
+        }
+
+        // Каменный алтарь, поросший мхом
+        px(4, 17, 19, 2, panel)
+        px(4, 17, 19, 0.6, moss.opacity(0.75))
+        px(4, 18.6, 19, 0.7, dark)
+        px(5, 19.5, 17, 2.6, dark)
+        for i in 0..<9 {
+            px(CGFloat(5.0 + Double(i) * 1.9), 18.8, 1.2, 0.35, bile.opacity(0.55))
+        }
+
+        // Маска чумного доктора с клювом
+        px(11.8, 14.4, 3.6, 2.4, pale.opacity(0.85))
+        px(12.2, 14.0, 2.8, 0.6, pale.opacity(0.9))
+        px(14.4, 15.2, 1.8, 0.9, pale.opacity(0.8))
+        px(15.6, 15.6, 0.9, 0.6, pale.opacity(0.7))
+        px(12.6, 15.0, 0.8, 0.8, dark)
+        px(13.0, 15.2, 0.35, 0.35, bile.opacity(0.75 + 0.25 * pulse))
+        px(11.4, 14.0, 2.2, 0.5, dark.opacity(0.7))
+        px(15.2, 15.4, 1.1, 0.25, dark.opacity(0.6))
+
+        // Свечи с чахлым пламенем
+        for (cx, base, phase) in [(4.2, 17.0, 0.6), (8.4, 17.0, 2.0),
+                                  (18.3, 17.0, 3.4), (22.4, 17.0, 4.7)] as [(CGFloat, CGFloat, Double)] {
+            let flick = sin(t * 7 + phase) * 0.5 + 0.5
+            px(cx, base - 2.0, 1.6, 2.0, bone.opacity(0.75))
+            px(cx + 0.2, base - 1.8, 0.4, 1.2, yellow.opacity(0.5))
+            px(cx + 0.4, base - 2.9 - CGFloat(flick) * 0.5, 0.8, 1.0 + CGFloat(flick) * 0.5, bile)
+            px(cx + 0.6, base - 3.1 - CGFloat(flick) * 0.5, 0.35, 0.5, pale)
+        }
+
+        // Грибы и споры у подножия
+        for (mx, my) in [(6.0, 17.2), (8.7, 17.4), (19.0, 17.3), (21.0, 17.2)] as [(CGFloat, CGFloat)] {
+            px(mx, my - 0.9, 0.45, 0.9, bone.opacity(0.65))
+            px(mx - 0.35, my - 1.25, 1.15, 0.45, bile.opacity(0.75))
+            px(mx - 0.05, my - 1.45, 0.55, 0.25, pale.opacity(0.6))
+        }
+
+        // Подвесная клетка-кадило справа
+        px(21.8, 8.2, 0.35, 2.8, Color.inkDim.opacity(0.8))
+        px(20.9, 10.8, 2.3, 2.0, dark)
+        for x in 0..<3 {
+            px(21.0 + CGFloat(x) * 0.8, 10.9, 0.25, 1.8, bone.opacity(0.45))
+        }
+        px(21.4, 12.4, 1.2, 0.5, bile.opacity(0.55 + 0.3 * pulse))
+
+        // Пол и ступени, заросшие мхом
+        px(1.8, 22.2, 23.4, 0.9, panel)
+        px(0.5, 23.2, 26, 2, dark)
+        for x in stride(from: 2.0, to: 25.0, by: 2.6) {
+            px(CGFloat(x), 22.7, 1.2, 0.3, bile.opacity(0.4))
+        }
+
+        // Споры в воздухе
+        for i in 0..<12 {
+            let phase = (t * 0.18 + Double(i) * 0.27).truncatingRemainder(dividingBy: 1.0)
+            let sx = CGFloat(3.0 + Double((i * 7) % 21)) + CGFloat(sin(t * 0.8 + Double(i)) * 1.1)
+            let sy = CGFloat(18.0 - phase * 13.0)
+            px(sx, sy, 0.35, 0.35, (i % 2 == 0 ? bile : pale).opacity(0.5 * (1 - phase)))
+        }
+    }
+
+    // MARK: - Затонувший Храм: подводный алтарь с жемчужиной
+
+    private static func drawSunkenTemple(_ context: inout GraphicsContext, size: CGSize, t: Double) {
+        let g = layout(size)
+        let ox = g.ox, oy = g.oy, cell = g.cell
+        func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat = 1, _ h: CGFloat = 1, _ color: Color) {
+            context.fill(
+                Path(CGRect(x: ox + x * cell, y: oy + y * cell, width: w * cell, height: h * cell)),
+                with: .color(color)
+            )
+        }
+        let dark = Color.inkPanel
+        let panel = Color.inkPanelHi
+        let sea = Color.inkPurple
+        let aqua = Color.inkRed
+        let cyan = Color.inkRedBright
+        let pearl = Color.inkAmber
+        let pearlHi = Color.inkAmberHi
+        let bone = Color.inkBone
+        let pulse = 0.5 + 0.5 * sin(t * 1.2)
+
+        // Глубина и лучи света сверху
+        for y in 0..<26 {
+            for x in 0..<27 {
+                let depth = Double(y) / 26.0
+                px(CGFloat(x), CGFloat(y), 1, 1,
+                   depth < 0.45 ? sea.opacity(0.35 + (0.45 - depth) * 0.3) : dark.opacity(0.92))
+            }
+        }
+        for i in 0..<5 {
+            let bx = 4.0 + Double(i) * 4.8
+            for y in 0..<14 {
+                let w = 1.2 + Double(y) * 0.14
+                px(CGFloat(bx) + CGFloat(sin(Double(y) * 0.2 + t * 0.25 + Double(i)) * 0.5),
+                   CGFloat(y), CGFloat(w), 0.45, cyan.opacity(0.055 + 0.03 * pulse))
+            }
+        }
+
+        // Руины колонн и арки
+        for side in 0..<2 {
+            let bx: CGFloat = side == 0 ? 2.0 : 22.4
+            for y in 6..<19 {
+                let broken = side == 0 ? y > 8 : y > 6
+                if broken {
+                    px(bx, CGFloat(y), 2.4, 1, y % 3 == 0 ? sea : panel)
+                    px(bx + 0.4, CGFloat(y), 0.5, 1, aqua.opacity(0.55))
+                }
+            }
+            px(bx - 0.5, 5.4, 3.4, 0.8, panel)
+            // Кораллы на колоннах
+            px(bx + 0.7, 7.0, 0.8, 1.6, cyan.opacity(0.75))
+            px(bx + 1.5, 6.4, 0.6, 1.2, aqua.opacity(0.8))
+        }
+        // Затонувшая арка над алтарём
+        px(8.4, 6.8, 10.2, 1.0, panel)
+        px(9.0, 7.4, 1.0, 9.6, sea.opacity(0.85))
+        px(17.0, 7.4, 1.0, 9.6, sea.opacity(0.85))
+        px(10.6, 8.0, 6.0, 0.5, aqua.opacity(0.55))
+
+        // Алтарь из затонувшего камня
+        px(4.4, 17.2, 18.2, 2.0, panel)
+        px(4.4, 17.2, 18.2, 0.6, cyan.opacity(0.6))
+        px(4.4, 18.8, 18.2, 0.65, dark)
+        px(5.4, 19.8, 16.2, 2.4, dark)
+        for i in 0..<5 {
+            px(6.4 + Double(i) * 3.1, 20.4, 1.4, 0.55, cyan.opacity(0.45 + 0.3 * pulse))
+        }
+
+        // Раковина с жемчужиной
+        px(10.4, 16.0, 6.2, 0.7, panel)
+        px(10.8, 15.2, 1.6, 1.0, panel)
+        px(14.6, 15.2, 1.6, 1.0, panel)
+        px(11.6, 14.8, 3.8, 1.6, sea)
+        px(12.2, 15.6, 2.6, 0.9, bone.opacity(0.9))
+        px(13.0, 15.4, 1.1, 1.2, pearlHi.opacity(0.9 + 0.1 * pulse))
+        px(12.8, 15.1, 0.4, 0.4, Color.white.opacity(0.8))
+        px(10.6, 15.3, 1.5, 0.35, cyan.opacity(0.7))
+        px(15.1, 15.3, 1.5, 0.35, cyan.opacity(0.7))
+
+        // Трезубец и водоросли
+        px(19.0, 9.4, 0.55, 8.0, pearl.opacity(0.8))
+        px(18.0, 9.2, 2.6, 0.45, pearl)
+        px(17.9, 8.4, 0.45, 1.3, pearl)
+        px(19.2, 8.0, 0.45, 1.6, pearlHi)
+        px(20.5, 8.4, 0.45, 1.3, pearl)
+        for i in 0..<3 {
+            let kx = 6.0 + Double(i) * 1.2
+            for j in 0..<10 {
+                let sway = CGFloat(sin(t * 0.9 + Double(j) * 0.4 + Double(i)) * 0.5)
+                px(CGFloat(kx) + sway, 21.0 - CGFloat(j) * 0.75, 0.55, 0.8,
+                   aqua.opacity(0.65))
+            }
+        }
+
+        // Затонувший череп и жемчуг
+        px(20.2, 16.4, 2.0, 1.4, bone.opacity(0.8))
+        px(20.5, 16.7, 0.4, 0.4, dark)
+        px(21.4, 16.7, 0.4, 0.4, dark)
+        px(7.0, 16.6, 1.0, 1.0, pearlHi.opacity(0.65))
+        px(8.2, 16.9, 0.6, 0.6, pearl.opacity(0.55))
+
+        // Пол с рябью и ступени
+        px(2.0, 22.2, 23.0, 0.9, panel)
+        px(0.5, 23.2, 26.0, 2.0, dark)
+        for r in 0..<3 {
+            let w = CGFloat(5 + r * 4) + CGFloat(sin(t * 1.4 + Double(r)) * 0.7)
+            px(13.5 - w / 2, 23.8 + CGFloat(r) * 0.4, w, 0.28, cyan.opacity(0.45 - Double(r) * 0.1))
+        }
+
+        // Пузырьки
+        for i in 0..<14 {
+            let phase = (t * 0.16 + Double(i) * 0.19).truncatingRemainder(dividingBy: 1.0)
+            let bx = CGFloat(3.0 + Double((i * 5) % 21)) + CGFloat(sin(t + Double(i)) * 0.6)
+            let by = CGFloat(23.0 - phase * 20.0)
+            let sz: CGFloat = i % 4 == 0 ? 0.55 : 0.35
+            px(bx, by, sz, sz, cyan.opacity(0.42 * (1 - phase * 0.5)))
+        }
+
+        // Тени рыб
+        for i in 0..<4 {
+            let fxp = (t * (0.5 + Double(i) * 0.12) + Double(i) * 3.0).truncatingRemainder(dividingBy: 30.0) - 3.0
+            let fy = CGFloat(4.0 + Double(i) * 2.4 + sin(t + Double(i)) * 0.4)
+            px(CGFloat(fxp), fy, 1.4, 0.5, sea.opacity(0.55))
+            px(CGFloat(fxp) - 0.5, fy - 0.25, 0.5, 0.45, sea.opacity(0.55))
+            px(CGFloat(fxp) - 0.5, fy + 0.25, 0.5, 0.45, sea.opacity(0.55))
         }
     }
 }

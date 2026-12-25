@@ -85,7 +85,7 @@ struct LegatesView: View {
                 }
                 .buttonStyle(PixelButtonStyle(base: affordable ? .inkRed : .inkPanelHi))
                 .disabled(!affordable)
-                Text("Цена растёт с каждым новым легатом. Перерождение распускает наместников.")
+                Text("Цена — 2 минуты среднего дохода обращённых стран и растёт ×4 с каждым новым легатом. Перерождение распускает наместников.")
                     .font(.pixel(9))
                     .foregroundColor(.inkDim.opacity(0.85))
                     .multilineTextAlignment(.center)

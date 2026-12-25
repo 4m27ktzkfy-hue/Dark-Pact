@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 
 enum MainTab: Int, CaseIterable, Identifiable {
-    case temple, disciples, rituals, world, raids, more
+    case temple, disciples, sect, rituals, world, raids, more
 
     var id: Int { rawValue }
 
@@ -10,6 +10,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
         switch self {
         case .temple: return "Храм"
         case .disciples: return "Ученики"
+        case .sect: return "Секта"
         case .rituals: return "Обряды"
         case .world: return "Мир"
         case .raids: return "Рейды"
@@ -21,6 +22,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
         switch self {
         case .temple: return "flame.fill"
         case .disciples: return "person.2.fill"
+        case .sect: return "person.3.fill"
         case .rituals: return "moon.stars.fill"
         case .world: return "map.fill"
         case .raids: return "shield.fill"
@@ -34,40 +36,48 @@ struct PixelTabBar: View {
     @Binding var selection: MainTab
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 4) {
             ForEach(MainTab.allCases) { tab in
                 Button {
                     guard selection != tab else { return }
                     selection = tab
                     if game.hapticsOn { Haptics.tapBeat() }
                 } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.symbol)
-                            .font(.system(size: 16, weight: .bold))
+                    VStack(spacing: 2) {
+                        PixelGlyph(symbol: tab.symbol,
+                                   tint: selection == tab ? .inkAmberHi : .inkDim,
+                                   size: 17)
                         Text(tab.title)
-                            .font(.pixel(8, weight: .heavy))
+                            .font(.pixel(7, weight: .heavy))
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
                     }
                     .foregroundColor(selection == tab ? .inkAmberHi : .inkDim)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 9)
-                    .padding(.bottom, 5)
-                    .background(alignment: .top) {
-                        Rectangle()
-                            .fill(selection == tab ? Color.inkRedBright : Color.clear)
-                            .frame(height: 2)
+                    .padding(.vertical, 7)
+                    .background {
+                        if selection == tab {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.inkRed.opacity(0.35))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(Color.inkAmber.opacity(0.55), lineWidth: 1)
+                                )
+                        }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PixelPressStyle())
             }
         }
-        .background(Color.inkPanel.ignoresSafeArea(edges: .bottom))
+        .padding(.horizontal, 6)
+        .padding(.top, 6)
+        .padding(.bottom, 3)
+        .background(Color.inkPanel.opacity(0.97).ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(Color.inkPurple.opacity(0.8))
-                .frame(height: 2)
+                .fill(Color.inkAmber.opacity(0.25))
+                .frame(height: 1)
         }
     }
 }
@@ -83,6 +93,8 @@ struct ContentView: View {
             Color.inkBackground.ignoresSafeArea()
             if UIStyle.isModern {
                 ModernAmbientBackground()
+            } else {
+                PixelAmbientBackground()
             }
             VStack(spacing: 0) {
                 ZStack {
@@ -92,6 +104,8 @@ struct ContentView: View {
                             TempleView()
                         case .disciples:
                             DisciplesView()
+                        case .sect:
+                            SectView()
                         case .rituals:
                             RitualsView()
                         case .world:

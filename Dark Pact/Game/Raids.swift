@@ -90,8 +90,14 @@ struct RaidTargetDef: Identifiable {
     let name: String
     let flavor: String
     let symbol: String
-    let basePower: Double
+    /// Этап развития (накопленное влияние), с которым связана сила цели.
+    let stageInfluence: Double
     let baseArchives: Int
+
+    /// Сила цели по единой кривой силы рейда: 120 секунд эталонного дохода этапа.
+    var basePower: Double {
+        RaidPowerCurve.basePower(forStageInfluence: stageInfluence)
+    }
 
     static let mainRivalID = "mainRival"
 
@@ -100,27 +106,27 @@ struct RaidTargetDef: Identifiable {
         name: "Главный соперник",
         flavor: "Твой главный враг в борьбе за души. Его силу, паству и архивы можно ослабить теми же операциями, что и чужие секты.",
         symbol: "flag.2.crossed.fill",
-        basePower: 0, baseArchives: 5)
+        stageInfluence: 0, baseArchives: 5)
 
     static let all: [RaidTargetDef] = [
         RaidTargetDef(id: "crimsonCross", name: "Орден Багрового Креста",
                       flavor: "Воинствующие фанатики, сжигающие всё, что не похоже на их крест.",
-                      symbol: "cross.case.fill", basePower: 3_000, baseArchives: 3),
+                      symbol: "cross.case.fill", stageInfluence: 50_000, baseArchives: 3),
         RaidTargetDef(id: "voidBrethren", name: "Братство Пустоты",
                       flavor: "Они верят, что мир — ошибка, которую нужно стереть.",
-                      symbol: "circle.dashed", basePower: 45_000, baseArchives: 4),
+                      symbol: "circle.dashed", stageInfluence: 800_000, baseArchives: 4),
         RaidTargetDef(id: "glassEye", name: "Культ Стеклянного Глаза",
                       flavor: "Смотрят на тебя через каждого прохожего.",
-                      symbol: "eye.fill", basePower: 900_000, baseArchives: 5),
+                      symbol: "eye.fill", stageInfluence: 16_000_000, baseArchives: 5),
         RaidTargetDef(id: "lastDay", name: "Церковь Последнего Дня",
                       flavor: "Продаёт конец света в рассрочку.",
-                      symbol: "sun.horizon.fill", basePower: 25_000_000, baseArchives: 6),
+                      symbol: "sun.horizon.fill", stageInfluence: 450_000_000, baseArchives: 6),
         RaidTargetDef(id: "silenceLegion", name: "Легион Молчания",
                       flavor: "Никто не слышал, как они пришли. Никто не услышит, как уйдут.",
-                      symbol: "speaker.slash.fill", basePower: 600_000_000, baseArchives: 8),
+                      symbol: "speaker.slash.fill", stageInfluence: 11_000_000_000, baseArchives: 8),
         RaidTargetDef(id: "blackStar", name: "Дети Чёрной Звезды",
                       flavor: "Их пророк родился до звёзд и обещал вернуться после.",
-                      symbol: "sparkle", basePower: 15_000_000_000, baseArchives: 10),
+                      symbol: "sparkle", stageInfluence: 270_000_000_000, baseArchives: 10),
     ]
 
     static func def(_ id: String) -> RaidTargetDef? {
@@ -129,7 +135,7 @@ struct RaidTargetDef: Identifiable {
     }
 
     func maxPower(defeated: Int) -> Double {
-        basePower * pow(3.0, Double(defeated))
+        RaidPowerCurve.wavePower(base: basePower, level: defeated)
     }
 }
 

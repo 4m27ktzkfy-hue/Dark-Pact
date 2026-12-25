@@ -9,95 +9,97 @@ struct WorldMapArt: View {
     let guarded: Set<String>
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { timeline in
+        TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
+            let pulse = 0.5 + 0.5 * sin(timeline.date.timeIntervalSinceReferenceDate * 2.0)
             Canvas { context, size in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                let pulse = 0.5 + 0.5 * sin(t * 1.6)
-                let cols = CGFloat(WorldMapLayout.cols)
-                let rows = CGFloat(WorldMapLayout.rows)
+                let cols = CGFloat(WorldPixelMap.cols)
+                let rows = CGFloat(WorldPixelMap.rows)
                 let cell = min(size.width / cols, size.height / rows)
                 let ox = (size.width - cell * cols) / 2
                 let oy = (size.height - cell * rows) / 2
 
-                func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat = 1, _ h: CGFloat = 1, _ color: Color) {
-                    context.fill(
-                        Path(CGRect(x: ox + x * cell, y: oy + y * cell, width: w * cell, height: h * cell)),
-                        with: .color(color)
-                    )
+                context.fill(Path(CGRect(origin: .zero, size: size)),
+                             with: .color(Color(red: 0.008, green: 0.007, blue: 0.016)))
+
+                // Редкие звёзды в океане
+                for i in 0..<28 {
+                    let fx = Double((i * 47 + 13) % 97) / 100.0
+                    let fy = Double((i * 71 + 7) % 89) / 100.0
+                    let rect = CGRect(x: CGFloat(fx) * size.width,
+                                      y: CGFloat(fy) * size.height,
+                                      width: 1.2, height: 1.2)
+                    context.fill(Path(ellipseIn: rect), with: .color(Color.white.opacity(0.10)))
                 }
 
-                // Море
-                for y in 0..<WorldMapLayout.rows {
-                    for x in 0..<WorldMapLayout.cols {
-                        let shade = (x * 7 + y * 13) % 11
-                        px(CGFloat(x), CGFloat(y), 1, 1,
-                           shade == 0 ? Color.inkPanel.opacity(0.45) : Color.inkBackground)
-                    }
-                }
+                context.translateBy(x: ox, y: oy)
+                context.scaleBy(x: cell, y: cell)
+                let map = WorldPixelMap.prepared
+                let ownedIDs = owned
+                let capturedIDs = captured
+                let guardedIDs = guarded
 
-                // Маска суши
-                let land = Color.inkPanelHi.opacity(0.9)
-                let landLite = Color.inkPanelHi
-                for (y, row) in WorldMapLayout.mask.enumerated() {
-                    for (x, ch) in row.enumerated() where ch == "#" {
-                        let shade = (x * 5 + y * 11) % 9
-                        px(CGFloat(x), CGFloat(y), 1, 1, shade == 0 ? landLite : land)
-                    }
-                }
-
-                // Страны
-                let bone = Color.inkBone
+                // Цветные страны под белыми линиями карты
                 for def in CountryDef.all {
-                    let isOwned = owned.contains(def.id)
-                    let isCaptured = captured.contains(def.id)
-                    let rx = CGFloat(def.mapX), ry = CGFloat(def.mapY)
-                    let rw = CGFloat(def.mapW), rh = CGFloat(def.mapH)
-
-                    if isCaptured {
-                        px(rx - 1, ry - 1, rw + 2, rh + 2, .inkRedBright.opacity(0.12 + 0.10 * pulse))
-                    } else if isOwned {
-                        px(rx - 1, ry - 1, rw + 2, rh + 2, .inkPurple.opacity(0.25 + 0.08 * pulse))
+                    guard let fill = map.countryFillPaths[def.id] else { continue }
+                    if capturedIDs.contains(def.id) {
+                        context.fill(fill, with: .color(Color.inkRedBright.opacity(0.32 + 0.16 * pulse)))
+                        context.fill(fill, with: .color(Color.inkAmber.opacity(0.08)))
+                    } else if ownedIDs.contains(def.id) {
+                        context.fill(fill, with: .color(Color.inkPurple.opacity(0.55)))
                     }
+                }
 
-                    let border: Color = isCaptured ? .inkAmberHi : isOwned ? .inkRedBright : .inkPurple.opacity(0.55)
-                    px(rx, ry, rw, rh, border)
-                    let base: Color = isCaptured ? .inkRedBright : isOwned ? .inkPurple : Color.inkPanel
-                    let lite: Color = isCaptured ? .inkRed : isOwned ? .inkPurple.opacity(0.75) : Color.inkPanelHi
-                    if rw > 2 && rh > 2 {
-                        for y in 1..<Int(rh - 1) {
-                            for x in 1..<Int(rw - 1) {
-                                let shade = (x * 5 + y * 11 + def.mapX * 3) % 6
-                                px(rx + CGFloat(x), ry + CGFloat(y), 1, 1, shade == 0 ? lite : base)
-                            }
-                        }
+                // Белый трафарет границ, как на карте-референсе
+                context.fill(map.borderPath, with: .color(Color.white.opacity(0.92)))
+
+                for def in CountryDef.all {
+                    guard let outline = map.countryOutlinePaths[def.id] else { continue }
+                    if capturedIDs.contains(def.id) {
+                        context.fill(outline, with: .color(Color.inkAmberHi.opacity(0.92 + 0.08 * pulse)))
+                    } else if ownedIDs.contains(def.id) {
+                        context.fill(outline, with: .color(Color.inkAmber.opacity(0.92)))
                     } else {
-                        px(rx + 1, ry + 1, max(1, rw - 2), max(1, rh - 2), base)
+                        context.fill(outline, with: .color(Color.white.opacity(0.78)))
                     }
+                }
 
-                    if isOwned {
-                        // Флаг секты
-                        let poleX = rx + 1
-                        let poleTop = max(ry - 1.5, 0)
-                        px(poleX, poleTop, 1, ry - poleTop + 2, bone)
-                        px(poleX + 1, poleTop, 2, 1, isCaptured ? .inkAmberHi : .inkRedBright)
-                        px(poleX + 1, poleTop + 1, 1, 1, .inkRed)
+                // Метки стран: цели, под началом, под Пактом и стражи
+                for def in CountryDef.all {
+                    guard let center = WorldPixelMap.center(of: def.id) else { continue }
+                    let isOwned = ownedIDs.contains(def.id)
+                    let isCaptured = capturedIDs.contains(def.id)
+                    if isCaptured {
+                        let r = CGRect(x: Double(center.x) - 1.0, y: Double(center.y) - 1.0,
+                                       width: 2.0, height: 2.0)
+                        context.stroke(Path(ellipseIn: r),
+                                       with: .color(Color.inkAmberHi.opacity(0.85 + 0.15 * pulse)),
+                                       lineWidth: 0.7)
+                    } else if isOwned {
+                        let r = CGRect(x: Double(center.x) - 0.9, y: Double(center.y) - 0.9,
+                                       width: 1.8, height: 1.8)
+                        context.fill(Path(ellipseIn: r), with: .color(Color.inkAmberHi))
+                    } else {
+                        let r = CGRect(x: Double(center.x) - 0.8, y: Double(center.y) - 0.8,
+                                       width: 1.6, height: 1.6)
+                        context.fill(Path(ellipseIn: r),
+                                     with: .color(Color.inkAmber.opacity(0.45 + 0.35 * pulse)))
                     }
-
-                    // Значок щита у защищённых странами от соперника
-                    if guarded.contains(def.id) {
-                        let sx = max(0, min(cols - 3, rx + rw - 3))
-                        let sy = max(0, ry - 2)
-                        px(sx, sy, 3, 1, bone)
-                        px(sx, sy + 1, 3, 1, .inkAmberHi)
-                        px(sx + 0.5, sy + 2, 2, 1, .inkAmberHi)
-                        px(sx + 1, sy + 3, 1, 1, .inkAmberHi)
+                    if guardedIDs.contains(def.id) {
+                        let r = CGRect(x: Double(center.x) - 1.8, y: Double(center.y) - 1.8,
+                                       width: 3.6, height: 3.6)
+                        context.stroke(Path(r), with: .color(Color.inkAmberHi), lineWidth: 0.5)
                     }
                 }
             }
         }
-        .aspectRatio(CGFloat(WorldMapLayout.cols) / CGFloat(WorldMapLayout.rows), contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
-        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.inkPurple.opacity(0.6), lineWidth: 2))
+        .aspectRatio(CGFloat(WorldPixelMap.cols) / CGFloat(WorldPixelMap.rows), contentMode: .fit)
+        .background(Color.black)
+        .clipShape(RoundedRectangle(cornerRadius: UIStyle.smallRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: UIStyle.smallRadius, style: .continuous)
+                .stroke(Color.inkPurple.opacity(0.8), lineWidth: 2)
+        )
+        .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 4)
     }
 }
 
@@ -133,7 +135,7 @@ struct CountryRow: View {
     private var owned: Bool { game.countryOwned(def.id) }
     private var captured: Bool { game.isCountryCaptured(def.id) }
     private var cost: Double { game.countryCost(def) }
-    private var affordable: Bool { game.influence >= cost }
+    private var affordable: Bool { game.usdt >= cost }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -164,13 +166,13 @@ struct CountryRow: View {
                             .font(.pixel(9))
                             .foregroundColor(.inkDim)
                     }
-                    Text("Доход страны: +\(Fmt.rate(game.countryIncome(def))) /с")
+                    Text("Доход страны: +\(Fmt.rate(game.countryIncome(def))) USDT/с")
                         .font(.pixel(10, weight: .heavy))
-                        .foregroundColor(.inkAmberHi)
+                        .foregroundColor(.inkUsdt)
                 } else {
-                    Text("Войти: \(Fmt.n(cost)) влияния")
+                    Text("Войти: \(Fmt.n(cost)) USDT")
                         .font(.pixel(10))
-                        .foregroundColor(affordable ? .inkAmberHi : .inkDim)
+                        .foregroundColor(affordable ? .inkUsdt : .inkDim)
                 }
             }
             Spacer(minLength: 4)
@@ -179,21 +181,16 @@ struct CountryRow: View {
                     .font(.pixel(14))
                     .foregroundColor(captured ? .inkAmberHi : .inkDim)
             } else {
-                PixelBuyButton(title: "ОБРАТИТЬ", caption: Fmt.n(cost), affordable: affordable) {
+                PixelBuyButton(title: "ОБРАТИТЬ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
                     if game.buyCountry(def.id) { pulseFlash() }
                 }
             }
         }
         .padding(10)
-        .background(Color.inkPanel)
-        .cornerRadius(UIStyle.smallRadius)
-        .overlay(
-            RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                .stroke(captured ? Color.inkAmber.opacity(0.9)
-                        : owned ? Color.inkRed.opacity(0.75)
-                        : affordable ? Color.inkRed.opacity(0.9)
-                        : Color.inkPurple.opacity(0.45), lineWidth: 2)
-        )
+        .pixelPanel(border: captured ? Color.inkAmber.opacity(0.9)
+                    : owned ? Color.inkRed.opacity(0.75)
+                    : affordable ? Color.inkRed.opacity(0.9)
+                    : Color.inkPurple.opacity(0.45))
         .overlay(
             RoundedRectangle(cornerRadius: UIStyle.smallRadius)
                 .fill(Color.inkRedBright.opacity(flash ? 0.30 : 0))
@@ -240,9 +237,10 @@ struct WorldView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     SectionHeader(title: "КАРТА МИРА",
-                                  subtitle: "13 реальных стран. Обращай страны через сферы влияния: улицу, веру, СМИ, бизнес, власть и звёзд.")
+                                  subtitle: "13 реальных стран. Белые контуры — границы мира, цветом отмечены страны под началом и под Пактом. Цены стран и операций — в USDT.")
                     WorldMapArt(owned: game.ownedCountries, captured: capturedIDs, guarded: guardedIDs)
                         .frame(maxWidth: .infinity)
+                    mapLegend
                     worldEraPanel
                     summaryPanel
                     worldSpheresPanel
@@ -304,6 +302,27 @@ struct WorldView: View {
         }
     }
 
+    private var mapLegend: some View {
+        HStack(spacing: 10) {
+            mapLegendItem(color: .inkPurple, text: "под началом")
+            mapLegendItem(color: .inkRedBright, text: "под Пактом")
+            mapLegendItem(color: .inkAmberHi, text: "стражи")
+            mapLegendItem(color: .inkAmber.opacity(0.7), text: "цели")
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func mapLegendItem(color: Color, text: String) -> some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(color)
+                .frame(width: 7, height: 7)
+            Text(text.uppercased())
+                .font(.pixel(8, weight: .heavy))
+                .foregroundColor(.inkDim)
+        }
+    }
+
     private var worldEraPanel: some View {
         let era = game.worldEra
         return VStack(spacing: 6) {
@@ -348,9 +367,7 @@ struct WorldView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.7), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.65))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -377,9 +394,7 @@ struct WorldView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.7), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.65))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -392,8 +407,9 @@ struct WorldView: View {
                     valueColor: game.capturedCountryCount > 0 ? .inkAmberHi : .inkBone)
             StatRow(label: "Сфер под контролем", value: "\(game.controlledSphereCount) из \(CountryDef.all.count * SphereID.allCases.count)")
             Divider().background(Color.inkPurple.opacity(0.5))
-            StatRow(label: "Доход стран", value: "+\(Fmt.rate(game.countryIncomePerSecond)) /с", valueColor: .inkAmberHi)
-            StatRow(label: "Общий доход секты", value: "+\(Fmt.rate(game.incomePerSecond)) /с", valueColor: .inkAmberHi)
+            StatRow(label: "Доход стран", value: "+\(Fmt.rate(game.countryIncomePerSecond)) USDT/с", valueColor: .inkUsdt)
+            StatRow(label: "Общий доход секты", value: "+\(Fmt.rate(game.incomePerSecond)) USDT/с", valueColor: .inkUsdt)
+            StatRow(label: "USDT на руках", value: Fmt.n(game.usdt), valueColor: .inkUsdt)
             Divider().background(Color.inkPurple.opacity(0.5))
             StatRow(label: "Главный соперник", value: "\(game.rivalName) · \(Fmt.n(game.rivalInfluence))")
             Text("Атаки на чужие секты — во вкладке «Рейды».")
@@ -410,6 +426,10 @@ struct WorldView: View {
             Text("ЗАХВАТ МИРА ПО СФЕРАМ")
                 .font(.pixel(10, weight: .heavy))
                 .foregroundColor(.inkDim)
+            Text("Каждая сфера даёт секте свой бонус: +\(Fmt.rate(GameState.sphereSegmentBonus * 100))% за сегмент, филиалы усиливают особую сферу страны.")
+                .font(.pixel(9))
+                .foregroundColor(.inkDim.opacity(0.85))
+                .multilineTextAlignment(.center)
             ForEach(SphereDef.all) { sphere in
                 let avg = game.sphereWorldAverage(sphere.id)
                 HStack(spacing: 8) {
@@ -463,9 +483,7 @@ struct WorldView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.7), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.65))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -492,9 +510,7 @@ struct WorldView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.7), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.65))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -521,9 +537,7 @@ struct WorldView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.7), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.65))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())

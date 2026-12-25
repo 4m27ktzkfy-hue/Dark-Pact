@@ -24,25 +24,26 @@ struct TempleView: View {
         VStack(spacing: 0) {
             TopBar()
             activeEffectsBanner
-            VStack(spacing: 10) {
-                SectionHeader(title: "ПРОПОВЕДЬ У АЛТАРЯ",
-                              subtitle: "Тапни по алтарю: каждая проповедь приносит влияние и учеников.")
-                altar
-                    .frame(maxHeight: .infinity)
-                tapInfo
-                incomeGrid
-                templeDefensePanel
-                HStack(spacing: 8) {
-                    calendarButton
-                    broadcastButton
-                    reliquaryButton
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 10) {
+                    SectionHeader(title: "ПРОПОВЕДЬ У АЛТАРЯ",
+                                  subtitle: "Тапни по алтарю: каждая проповедь приносит влияние и учеников.")
+                    altar
+                        .frame(height: 215)
+                    tapInfo
+                    incomePanel
+                    templeDefensePanel
+                    HStack(spacing: 8) {
+                        calendarButton
+                        broadcastButton
+                        reliquaryButton
+                    }
+                    omenButton
+                    preachButton
                 }
-                omenButton
-                preachButton
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 12)
-            .frame(maxHeight: .infinity)
         }
         .sheet(isPresented: $showCalendar) {
             CalendarView()
@@ -124,10 +125,7 @@ struct TempleView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                .stroke(penalty > 0 ? Color.inkRed.opacity(0.85) : Color.inkAmber.opacity(0.55), lineWidth: 2))
+            .pixelPanel(border: penalty > 0 ? .inkRed.opacity(0.85) : .inkAmber.opacity(0.55))
         }
     }
 
@@ -389,18 +387,15 @@ struct TempleView: View {
 
     private var altar: some View {
         ZStack {
-            if UIStyle.isModern {
-                Circle()
-                    .fill(RadialGradient(colors: [Color.inkRed.opacity(breathing ? 0.42 : 0.22), Color.clear],
-                                         center: .center,
-                                         startRadius: 8,
-                                         endRadius: 150))
-                    .frame(width: 300, height: 300)
-                    .blur(radius: 22)
-                    .scaleEffect(breathing ? 1.1 : 0.92)
-                    .animation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true), value: breathing)
-                    .allowsHitTesting(false)
-            }
+            RadialGradient(colors: [Color.inkRed.opacity(breathing ? 0.38 : 0.20), Color.clear],
+                           center: .center,
+                           startRadius: 8,
+                           endRadius: 150)
+                .frame(width: 300, height: 300)
+                .blur(radius: 22)
+                .scaleEffect(breathing ? 1.08 : 0.92)
+                .animation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true), value: breathing)
+                .allowsHitTesting(false)
             AltarArt(theme: game.theme)
             ForEach(floats) { f in
                 FloatLabel(text: f.text)
@@ -416,45 +411,93 @@ struct TempleView: View {
     }
 
     private var tapInfo: some View {
-        VStack(spacing: 3) {
-            Text("За проповедь: +\(Fmt.rate(game.tapValue)) влияния")
-                .font(.pixel(11, weight: .heavy))
-                .foregroundColor(.inkAmberHi)
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                Image(systemName: "flame.fill")
+                    .font(.pixel(10))
+                    .foregroundColor(.inkAmberHi)
+                Text("+\(Fmt.rate(game.tapValue)) влияния")
+                    .font(.pixel(10, weight: .heavy))
+                    .foregroundColor(.inkBone)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(Color.inkPanel.opacity(0.9))
+            .cornerRadius(UIStyle.smallRadius)
+            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
+                .stroke(Color.inkAmber.opacity(0.45), lineWidth: 1))
+
             if game.followersPerTap > 0 {
-                Text("+\(Fmt.rate(game.followersPerTap)) учеников за проповедь")
-                    .font(.pixel(9))
-                    .foregroundColor(.inkDim)
+                HStack(spacing: 5) {
+                    Image(systemName: "person.2.fill")
+                        .font(.pixel(9))
+                        .foregroundColor(.inkRedBright)
+                    Text("+\(Fmt.rate(game.followersPerTap)) учеников")
+                        .font(.pixel(9, weight: .heavy))
+                        .foregroundColor(.inkBone.opacity(0.9))
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Color.inkPanel.opacity(0.9))
+                .cornerRadius(UIStyle.smallRadius)
+                .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
+                    .stroke(Color.inkRed.opacity(0.45), lineWidth: 1))
             }
         }
     }
 
-    private var incomeGrid: some View {
+    private var incomePanel: some View {
         let sources = game.incomeBreakdown
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 6) {
+        return VStack(spacing: 6) {
+            HStack(spacing: 5) {
+                Image(systemName: "dollarsign.circle.fill")
+                    .font(.pixel(11))
+                    .foregroundColor(.inkUsdt)
+                Text("ДОХОД USDT")
+                    .font(.pixel(9, weight: .heavy))
+                    .tracking(1.3)
+                    .foregroundColor(.inkDim)
+                Spacer(minLength: 4)
+                Text("+\(Fmt.rate(game.incomePerSecond)) USDT/с")
+                    .font(.pixel(11, weight: .heavy))
+                    .foregroundColor(.inkUsdt)
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.2), value: game.incomePerSecond)
+            }
             if sources.isEmpty {
-                Text("Доход появится, когда придут первые ученики.")
+                Text("USDT начнёт капать, когда придут первые ученики.")
                     .font(.pixel(9))
                     .foregroundColor(.inkDim)
-                    .gridCellColumns(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                ForEach(Array(sources.prefix(4).enumerated()), id: \.offset) { _, source in
-                    HStack(spacing: 6) {
-                        Text(source.label)
-                            .font(.pixel(9))
-                            .foregroundColor(.inkDim)
-                        Spacer()
-                        Text("+\(Fmt.rate(source.value)) /с")
-                            .font(.pixel(10, weight: .heavy))
-                            .foregroundColor(.inkAmberHi.opacity(0.9))
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 5) {
+                    ForEach(Array(sources.prefix(4).enumerated()), id: \.offset) { _, source in
+                        HStack(spacing: 5) {
+                            Text(source.label)
+                                .font(.pixel(8))
+                                .foregroundColor(.inkDim)
+                            Spacer(minLength: 2)
+                            Text("+\(Fmt.rate(source.value))/с")
+                                .font(.pixel(9, weight: .heavy))
+                                .foregroundColor(.inkUsdt.opacity(0.95))
+                        }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(Color.inkBackground.opacity(0.45))
+                        .cornerRadius(4)
+                        .overlay(RoundedRectangle(cornerRadius: 4)
+                            .stroke(Color.inkUsdt.opacity(0.25), lineWidth: 1))
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(Color.inkPanel.opacity(0.85))
-                    .cornerRadius(3)
-                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.inkPurple.opacity(0.45), lineWidth: 1))
                 }
             }
+            Text("Влияние не растёт само по себе — его дают проповеди, события и дела.")
+                .font(.pixel(8))
+                .foregroundColor(.inkDim.opacity(0.85))
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(10)
+        .frame(maxWidth: .infinity)
+        .pixelPanel(border: .inkUsdt.opacity(0.35))
     }
 
     private var preachButton: some View {
@@ -464,11 +507,13 @@ struct TempleView: View {
             VStack(spacing: 2) {
                 Text("ПРОПОВЕДОВАТЬ")
                     .font(.pixel(17, weight: .heavy))
-                Text("+\(Fmt.n(game.tapValue)) влияния")
-                    .font(.pixel(11, weight: .heavy))
-                    .opacity(0.85)
+                Text("+\(Fmt.n(game.tapValue)) влияния · +\(Fmt.rate(game.followersPerTap)) учеников")
+                    .font(.pixel(10, weight: .heavy))
+                    .opacity(0.86)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 5)
         }
         .buttonStyle(PixelButtonStyle(base: .inkRed))
         .accessibilityLabel("Проповедовать")
@@ -478,7 +523,7 @@ struct TempleView: View {
         game.tap()
         SoundManager.shared.playTap()
         floats.append(
-            FloatText(text: "+\(Fmt.n(game.tapValue))",
+            FloatText(text: "+\(Fmt.n(game.tapValue)) влияния",
                       x: .random(in: -40...40),
                       born: Date())
         )

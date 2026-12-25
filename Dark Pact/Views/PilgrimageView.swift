@@ -143,7 +143,7 @@ struct PilgrimageView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     SectionHeader(title: "ПАЛОМНИЧЕСТВО",
-                                  subtitle: "Возведённые соборы притягивают паломников. Маршруты между ними требуют влияния, идут несколько минут и приносят эссенцию бездны и крупный приток влияния.")
+                                  subtitle: "Возведённые соборы притягивают паломников. Одновременно в пути до трёх групп; маршруты требуют влияния, идут несколько минут и приносят эссенцию бездны и приток влияния.")
                     schemePanel
                     if routes.isEmpty {
                         Text("Для паломничества нужно два возведённых собора.")
@@ -151,6 +151,9 @@ struct PilgrimageView: View {
                             .foregroundColor(.inkDim)
                             .multilineTextAlignment(.center)
                     } else {
+                        Text("Паломников в пути: \(game.activePilgrimageCount) из \(GameState.maxActivePilgrimages)")
+                            .font(.pixel(10, weight: .heavy))
+                            .foregroundColor(game.activePilgrimageCount >= GameState.maxActivePilgrimages ? .inkAmberHi : .inkDim)
                         ForEach(routes) { route in
                             PilgrimRouteCard(route: route)
                         }
@@ -202,6 +205,7 @@ struct PilgrimRouteCard: View {
     private var toName: String { CathedralDef.def(route.toCountryID)?.name ?? "Собор" }
     private var progress: PilgrimageProgress? { game.pilgrimages[route.id] }
     private var affordable: Bool { game.canStartPilgrimage(route) }
+    private var atLimit: Bool { game.activePilgrimageCount >= GameState.maxActivePilgrimages }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -254,21 +258,32 @@ struct PilgrimRouteCard: View {
                 Text("Цена: \(Fmt.n(route.cost)) влияния")
                     .font(.pixel(10, weight: .heavy))
                     .foregroundColor(affordable ? .inkAmberHi : .inkRedBright)
-                Button {
-                    if game.startPilgrimage(route) { pulseFlash() }
-                } label: {
-                    VStack(spacing: 2) {
-                        Text("ОТПРАВИТЬ ПАЛОМНИКОВ")
-                            .font(.pixel(15, weight: .heavy))
-                        Text("\(Fmt.n(route.cost)) влияния")
-                            .font(.pixel(10, weight: .heavy))
-                            .opacity(0.9)
+                if atLimit {
+                    Text("Все \(GameState.maxActivePilgrimages) групп паломников уже в пути")
+                        .font(.pixel(10, weight: .heavy))
+                        .foregroundColor(.inkDim)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color.inkPanelHi)
+                        .cornerRadius(UIStyle.smallRadius)
+                        .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.5), lineWidth: 2))
+                } else {
+                    Button {
+                        if game.startPilgrimage(route) { pulseFlash() }
+                    } label: {
+                        VStack(spacing: 2) {
+                            Text("ОТПРАВИТЬ ПАЛОМНИКОВ")
+                                .font(.pixel(15, weight: .heavy))
+                            Text("\(Fmt.n(route.cost)) влияния")
+                                .font(.pixel(10, weight: .heavy))
+                                .opacity(0.9)
+                        }
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
+                    .buttonStyle(PixelButtonStyle(base: affordable ? .inkRed : .inkPanelHi,
+                                                  text: affordable ? .inkBone : .inkDim))
+                    .disabled(!affordable)
                 }
-                .buttonStyle(PixelButtonStyle(base: affordable ? .inkRed : .inkPanelHi,
-                                              text: affordable ? .inkBone : .inkDim))
-                .disabled(!affordable)
             }
         }
         .padding(12)

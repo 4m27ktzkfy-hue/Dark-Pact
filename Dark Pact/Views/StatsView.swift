@@ -48,10 +48,13 @@ struct StatsView: View {
             StatRow(label: "Всего собрано", value: Fmt.n(game.totalInfluence))
             StatRow(label: "За текущий забег", value: Fmt.n(game.runInfluence))
             StatRow(label: "Сейчас на руках", value: Fmt.n(game.influence))
-            StatRow(label: "Доход в секунду", value: "+\(Fmt.rate(game.incomePerSecond))", valueColor: .inkAmberHi)
-            StatRow(label: "Лучший доход в секунду", value: "+\(Fmt.rate(game.bestIncome))")
-            StatRow(label: "Оффлайн-доход всего", value: Fmt.n(game.offlineInfluenceTotal))
             StatRow(label: "Общий множитель", value: "×\(Fmt.rate(game.multiplier))", valueColor: .inkAmberHi)
+            Divider().background(Color.inkPurple.opacity(0.5))
+            panelTitle("USDT")
+            StatRow(label: "На руках", value: Fmt.n(game.usdt), valueColor: .inkUsdt)
+            StatRow(label: "Доход USDT в секунду", value: "+\(Fmt.rate(game.incomePerSecond)) USDT/с", valueColor: .inkUsdt)
+            StatRow(label: "Лучший доход USDT", value: "+\(Fmt.rate(game.bestIncome)) USDT/с")
+            StatRow(label: "Оффлайн-доход всего", value: Fmt.n(game.offlineInfluenceTotal) + " USDT")
         }
         .padding(12)
         .pixelPanel()
@@ -61,7 +64,7 @@ struct StatsView: View {
         let sources = game.incomeBreakdown
         let total = sources.reduce(0.0) { $0 + $1.value }
         return VStack(spacing: 9) {
-            panelTitle("ДОХОД ПО ИСТОЧНИКАМ")
+            panelTitle("ДОХОД USDT ПО ИСТОЧНИКАМ")
             if sources.isEmpty {
                 Text("Доход пока отсутствует.")
                     .font(.pixel(10))
@@ -74,7 +77,7 @@ struct StatsView: View {
                                 .font(.pixel(11))
                                 .foregroundColor(.inkDim)
                             Spacer()
-                            Text("+\(Fmt.rate(source.value)) /с · \(Int((source.value / max(total, 1) * 100).rounded()))%")
+                            Text("+\(Fmt.rate(source.value)) USDT/с · \(Int((source.value / max(total, 1) * 100).rounded()))%")
                                 .font(.pixel(11, weight: .heavy))
                                 .foregroundColor(.inkAmberHi)
                         }
@@ -105,7 +108,7 @@ struct StatsView: View {
             StatRow(label: "Учеников за проповедь", value: "+\(Fmt.rate(game.followersPerTap))")
             StatRow(label: "Всего проповедей", value: Fmt.n(Double(game.totalTaps)))
             StatRow(label: "Сила проповеди", value: "+\(Fmt.rate(game.tapValue))", valueColor: .inkAmberHi)
-            StatRow(label: "Служек нанято", value: "\(game.acolytes) · +\(Fmt.rate(game.acolyteIncomePerSecond)) /с")
+            StatRow(label: "Служек нанято", value: "\(game.acolytes) · +\(Fmt.rate(game.acolyteIncomePerSecond)) USDT/с")
         }
         .padding(12)
         .pixelPanel()
@@ -157,7 +160,7 @@ struct StatsView: View {
                             .font(.pixel(10))
                             .foregroundColor(.inkBone)
                         Spacer()
-                        Text("сферы \(Int(game.countrySpherePercent(def.id).rounded()))% · +\(Fmt.rate(game.countryIncome(def)))/с")
+                        Text("сферы \(Int(game.countrySpherePercent(def.id).rounded()))% · +\(Fmt.rate(game.countryIncome(def))) USDT/с")
                             .font(.pixel(9, weight: .heavy))
                             .foregroundColor(game.isCountryCaptured(def.id) ? .inkAmberHi : .inkDim)
                     }
@@ -174,7 +177,7 @@ struct StatsView: View {
             StatRow(label: "Медиа-охват", value: Fmt.n(game.mediaReach), valueColor: .inkAmberHi)
             StatRow(label: "Бонус медиа", value: "×\(Fmt.rate(game.mediaBoost))")
             StatRow(label: "Уровней СМИ куплено", value: "\(game.mediaTotalLevels)")
-            StatRow(label: "Доход СМИ", value: "+\(Fmt.rate(game.mediaIncomePerSecond)) /с")
+            StatRow(label: "Доход СМИ", value: "+\(Fmt.rate(game.mediaIncomePerSecond)) USDT/с")
             StatRow(label: "Звёзд завербовано", value: "\(game.starsTotalLevels)")
             StatRow(label: "Сила звёзд", value: Fmt.rate(game.starPower))
             StatRow(label: "Бонус звёзд", value: "×\(Fmt.rate(game.starsMultiplier))")

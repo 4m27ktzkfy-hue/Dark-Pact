@@ -171,6 +171,10 @@ private struct OmenCard: View {
                 .foregroundColor(locked && !chosen ? .inkDim.opacity(0.75) : .inkDim)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            Text(game.omenRewardPreviewText(def.id))
+                .font(.pixel(10, weight: .heavy))
+                .foregroundColor(locked && !chosen ? .inkDim : .inkAmberHi)
+                .multilineTextAlignment(.center)
 
             Button {
                 if game.chooseOmen(def.id) { onChoose() }

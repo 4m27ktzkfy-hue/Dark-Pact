@@ -15,6 +15,9 @@ struct SphereDef: Identifiable {
     let name: String
     let desc: String
     let symbol: String
+    /// Во что превращается бонус сферы: каждая сфера усиливает свою область.
+    let bonusText: String
+    /// Доля от 45 секунд дохода страны для первой операции (30–60 секунд).
     let costFactor: Double
 
     static func def(_ id: SphereID) -> SphereDef {
@@ -24,22 +27,34 @@ struct SphereDef: Identifiable {
     static let all: [SphereDef] = [
         SphereDef(id: .streets, name: "Улица",
                   desc: "Народные кварталы и уличные проповеди.",
-                  symbol: "figure.walk", costFactor: 0.55),
+                  symbol: "figure.walk",
+                  bonusText: "к силе проповеди и доходу учеников",
+                  costFactor: 0.70),
         SphereDef(id: .faith, name: "Вера",
                   desc: "Храмы и культы под знаменем Пакта.",
-                  symbol: "flame.fill", costFactor: 0.85),
+                  symbol: "flame.fill",
+                  bonusText: "ко всему доходу",
+                  costFactor: 0.80),
         SphereDef(id: .media, name: "СМИ",
                   desc: "Газеты, каналы и ленты новостей.",
-                  symbol: "megaphone.fill", costFactor: 1.05),
+                  symbol: "megaphone.fill",
+                  bonusText: "к доходу СМИ и наградам всплесков",
+                  costFactor: 0.90),
         SphereDef(id: .money, name: "Бизнес",
                   desc: "Банки, заводы и торговые сети.",
-                  symbol: "banknote.fill", costFactor: 1.25),
+                  symbol: "banknote.fill",
+                  bonusText: "к доходу стран",
+                  costFactor: 1.05),
         SphereDef(id: .power, name: "Власть",
                   desc: "Парламенты, суды и силовые структуры.",
-                  symbol: "building.columns.fill", costFactor: 1.55),
+                  symbol: "building.columns.fill",
+                  bonusText: "к силе рейдов",
+                  costFactor: 1.20),
         SphereDef(id: .stars, name: "Звёзды",
                   desc: "Кумиры, артисты и телеведущие.",
-                  symbol: "star.fill", costFactor: 1.85),
+                  symbol: "star.fill",
+                  bonusText: "к наградам событий",
+                  costFactor: 1.30),
     ]
 }
 
@@ -58,75 +73,96 @@ struct CountryDef: Identifiable {
     let mapY: Int
     let mapW: Int
     let mapH: Int
+    /// Особая сфера страны: её филиалы и захват усиливают именно её.
+    let specialty: SphereID
+
+    var specialtyDef: SphereDef { SphereDef.def(specialty) }
 
     var rect: (x: Int, y: Int, w: Int, h: Int) { (mapX, mapY, mapW, mapH) }
 
+    /// Цены стран растут ×3 от страны к стране, доход = цена / 900
+    /// (окупаемость ~15 минут): страны остаются заметной долей общего дохода
+    /// на всех этапах. Особые сферы распределены так, чтобы у каждой сферы
+    /// было по 2–3 страны.
     static let all: [CountryDef] = [
         CountryDef(id: "russia", name: "Россия",
                    desc: "Просторы, где верят тихо и до конца.",
-                   symbol: "snowflake", cost: 2_400, income: 2.4,
+                   symbol: "snowflake", cost: 2_400, income: 2.7,
                    cities: ["Москва", "Санкт-Петербург", "Новосибирск"],
-                   difficulty: 1.00, mapX: 20, mapY: 1, mapW: 8, mapH: 3),
+                   difficulty: 1.00, mapX: 20, mapY: 1, mapW: 8, mapH: 3,
+                   specialty: .faith),
         CountryDef(id: "germany", name: "Германия",
                    desc: "Порядок, пиво и очень серьёзные собрания.",
-                   symbol: "building.columns.fill", cost: 14_000, income: 11,
+                   symbol: "building.columns.fill", cost: 7_200, income: 8,
                    cities: ["Берлин", "Мюнхен", "Гамбург"],
-                   difficulty: 1.05, mapX: 15, mapY: 6, mapW: 2, mapH: 2),
+                   difficulty: 1.05, mapX: 15, mapY: 6, mapW: 2, mapH: 2,
+                   specialty: .money),
         CountryDef(id: "france", name: "Франция",
                    desc: "Революции здесь начинаются с листовок.",
-                   symbol: "flag.fill", cost: 90_000, income: 55,
+                   symbol: "flag.fill", cost: 21_600, income: 24,
                    cities: ["Париж", "Марсель", "Лион"],
-                   difficulty: 1.10, mapX: 14, mapY: 8, mapW: 2, mapH: 2),
+                   difficulty: 1.10, mapX: 14, mapY: 8, mapW: 2, mapH: 2,
+                   specialty: .media),
         CountryDef(id: "uk", name: "Великобритания",
                    desc: "Туман, клубы и старые тайные общества.",
-                   symbol: "cloud.fog.fill", cost: 450_000, income: 230,
+                   symbol: "cloud.fog.fill", cost: 64_800, income: 72,
                    cities: ["Лондон", "Манчестер", "Глазго"],
-                   difficulty: 1.15, mapX: 13, mapY: 6, mapW: 2, mapH: 2),
+                   difficulty: 1.15, mapX: 13, mapY: 6, mapW: 2, mapH: 2,
+                   specialty: .media),
         CountryDef(id: "italy", name: "Италия",
                    desc: "Колыбель чужих богов — и идеальное место для своих.",
-                   symbol: "building.columns", cost: 2_000_000, income: 900,
+                   symbol: "building.columns", cost: 194_400, income: 216,
                    cities: ["Рим", "Милан", "Неаполь"],
-                   difficulty: 1.20, mapX: 16, mapY: 8, mapW: 2, mapH: 2),
+                   difficulty: 1.20, mapX: 16, mapY: 8, mapW: 2, mapH: 2,
+                   specialty: .faith),
         CountryDef(id: "usa", name: "США",
                    desc: "Сорок миллионов глаз и ни одного вопроса.",
-                   symbol: "star.circle.fill", cost: 9_000_000, income: 3_800,
+                   symbol: "star.circle.fill", cost: 583_200, income: 648,
                    cities: ["Нью-Йорк", "Лос-Анджелес", "Чикаго"],
-                   difficulty: 1.30, mapX: 4, mapY: 4, mapW: 5, mapH: 2),
+                   difficulty: 1.30, mapX: 4, mapY: 4, mapW: 5, mapH: 2,
+                   specialty: .stars),
         CountryDef(id: "brazil", name: "Бразилия",
                    desc: "Карнавал веры длится круглый год.",
-                   symbol: "leaf.fill", cost: 40_000_000, income: 15_000,
+                   symbol: "leaf.fill", cost: 1_749_600, income: 1_944,
                    cities: ["Сан-Паулу", "Рио-де-Жанейро", "Бразилиа"],
-                   difficulty: 1.32, mapX: 6, mapY: 10, mapW: 2, mapH: 3),
+                   difficulty: 1.32, mapX: 6, mapY: 10, mapW: 2, mapH: 3,
+                   specialty: .streets),
         CountryDef(id: "turkey", name: "Турция",
                    desc: "Перекрёсток, где встречаются все проповедники.",
-                   symbol: "moon.stars.fill", cost: 180_000_000, income: 60_000,
+                   symbol: "moon.stars.fill", cost: 5_248_800, income: 5_832,
                    cities: ["Стамбул", "Анкара", "Измир"],
-                   difficulty: 1.36, mapX: 20, mapY: 7, mapW: 2, mapH: 2),
+                   difficulty: 1.36, mapX: 20, mapY: 7, mapW: 2, mapH: 2,
+                   specialty: .faith),
         CountryDef(id: "egypt", name: "Египет",
                    desc: "Тысячелетние пирамиды ждут нового культа.",
-                   symbol: "sun.haze.fill", cost: 800_000_000, income: 240_000,
+                   symbol: "sun.haze.fill", cost: 15_746_400, income: 17_496,
                    cities: ["Каир", "Александрия", "Луксор"],
-                   difficulty: 1.40, mapX: 15, mapY: 10, mapW: 2, mapH: 2),
+                   difficulty: 1.40, mapX: 15, mapY: 10, mapW: 2, mapH: 2,
+                   specialty: .power),
         CountryDef(id: "india", name: "Индия",
                    desc: "Миллиард душ и тысяча готовых ритуалов.",
-                   symbol: "sparkles", cost: 3_500_000_000, income: 950_000,
+                   symbol: "sparkles", cost: 47_239_200, income: 52_488,
                    cities: ["Мумбаи", "Дели", "Калькутта"],
-                   difficulty: 1.46, mapX: 22, mapY: 7, mapW: 2, mapH: 3),
+                   difficulty: 1.46, mapX: 22, mapY: 7, mapW: 2, mapH: 3,
+                   specialty: .streets),
         CountryDef(id: "china", name: "Китай",
                    desc: "Дисциплина, масштаб и тень на каждом углу.",
-                   symbol: "building.2.fill", cost: 15_000_000_000, income: 3_800_000,
+                   symbol: "building.2.fill", cost: 141_717_600, income: 157_464,
                    cities: ["Пекин", "Шанхай", "Гонконг"],
-                   difficulty: 1.52, mapX: 24, mapY: 5, mapW: 3, mapH: 3),
+                   difficulty: 1.52, mapX: 24, mapY: 5, mapW: 3, mapH: 3,
+                   specialty: .power),
         CountryDef(id: "japan", name: "Япония",
                    desc: "Здесь новые культы вырастают за одну ночь.",
-                   symbol: "circle.circle.fill", cost: 70_000_000_000, income: 16_000_000,
+                   symbol: "circle.circle.fill", cost: 425_152_800, income: 472_392,
                    cities: ["Токио", "Осака", "Киото"],
-                   difficulty: 1.58, mapX: 28, mapY: 5, mapW: 2, mapH: 2),
+                   difficulty: 1.58, mapX: 28, mapY: 5, mapW: 2, mapH: 2,
+                   specialty: .stars),
         CountryDef(id: "australia", name: "Австралия",
                    desc: "Последний континент, который ещё не слышал Пакта.",
-                   symbol: "sun.max.fill", cost: 300_000_000_000, income: 65_000_000,
+                   symbol: "sun.max.fill", cost: 1_275_458_400, income: 1_417_176,
                    cities: ["Сидней", "Мельбурн", "Канберра"],
-                   difficulty: 1.65, mapX: 25, mapY: 13, mapW: 4, mapH: 3),
+                   difficulty: 1.65, mapX: 25, mapY: 13, mapW: 4, mapH: 3,
+                   specialty: .money),
     ]
 
     static func def(_ id: String) -> CountryDef? {

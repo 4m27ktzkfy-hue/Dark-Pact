@@ -40,7 +40,7 @@ enum MissionRule {
     static let sphereRewardSegments = 1
     static let sphereRewardCount = 2
 
-    static let costFactor = 0.12
+    static let costSeconds = 120.0
     static let minCost = 100.0
     static let baseDuration = 180.0
     static let durationStep = 20.0
@@ -50,8 +50,9 @@ enum MissionRule {
     static let minChance = 0.35
     static let maxChance = 0.90
 
-    static func cost(for def: CountryDef) -> Double {
-        ceil(max(def.cost * costFactor, minCost))
+    /// Цена миссии — 2 минуты базового дохода страны-цели.
+    static func cost(income: Double) -> Double {
+        ceil(max(income * costSeconds, minCost))
     }
 
     static func duration(for def: CountryDef) -> TimeInterval {

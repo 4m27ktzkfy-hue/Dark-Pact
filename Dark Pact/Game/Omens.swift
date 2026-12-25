@@ -23,8 +23,8 @@ struct OmenDef: Identifiable {
 
     static let all: [OmenDef] = [
         OmenDef(id: .bloodDawn, name: "Кровавый рассвет",
-                desc: "Небо наливается кровью, и каждая проповедь приносит вдвое больше. Доход секты ×2 на 10 минут.",
-                shortResult: "доход ×2 на 10 минут",
+                desc: "Небо наливается кровью, и казна Пакта наполняется разом. Разовый приток влияния.",
+                shortResult: "приток влияния",
                 symbol: "sunrise.fill", tint: .inkRedBright,
                 glyph: [
                     "....#....",
@@ -53,8 +53,8 @@ struct OmenDef: Identifiable {
                     ".........",
                 ]),
         OmenDef(id: .mapShadow, name: "Тень на карте",
-                desc: "Тень накрывает города, и слова проповеди звучат вдвое громче. Сила проповедей ×2 на 10 минут.",
-                shortResult: "сила проповедей ×2 на 10 минут",
+                desc: "Тень накрывает города, и скрытые сборы стекаются в казну. Разовый приток влияния.",
+                shortResult: "приток влияния",
                 symbol: "map.fill", tint: .inkAmberHi,
                 glyph: [
                     "#########",

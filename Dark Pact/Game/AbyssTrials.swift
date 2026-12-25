@@ -9,9 +9,13 @@ struct AbyssFloorDef: Identifiable {
     let symbol: String
     let tint: Color
     let glyph: [String]
-    let basePower: Double
+    /// Этап развития, с которым связана сила этажа (единая кривая силы рейда).
+    let stageInfluence: Double
     let essenceCost: Int
-    let baseReward: Double
+    /// Фиксированная часть награды: секунды эталонного дохода этапа.
+    let rewardSeconds: Double
+    /// Доля текущего дохода в награде (ограничена в SideReward).
+    let incomeSeconds: Double
     let essenceReward: Int
     let trophyReward: Int
 
@@ -36,7 +40,8 @@ struct AbyssFloorDef: Identifiable {
                           "##.....##",
                           "#########",
                       ],
-                      basePower: 10_000, essenceCost: 1, baseReward: 150_000,
+                      stageInfluence: 180_000, essenceCost: 1,
+                      rewardSeconds: 10, incomeSeconds: 10,
                       essenceReward: 2, trophyReward: 1),
         AbyssFloorDef(index: 1, name: "Зал зеркал",
                       desc: "Тысяча отражений смотрит, как ты проходишь. Не всем отражениям это нравится.",
@@ -52,7 +57,8 @@ struct AbyssFloorDef: Identifiable {
                           "...###...",
                           "....#....",
                       ],
-                      basePower: 60_000, essenceCost: 1, baseReward: 600_000,
+                      stageInfluence: 1_100_000, essenceCost: 1,
+                      rewardSeconds: 12, incomeSeconds: 12,
                       essenceReward: 2, trophyReward: 1),
         AbyssFloorDef(index: 2, name: "Пепельный мост",
                       desc: "Мост из пепла висит над пустотой. Каждый шаг осыпается за спиной.",
@@ -68,7 +74,8 @@ struct AbyssFloorDef: Identifiable {
                           "##.....##",
                           "#########",
                       ],
-                      basePower: 300_000, essenceCost: 2, baseReward: 3_000_000,
+                      stageInfluence: 5_400_000, essenceCost: 2,
+                      rewardSeconds: 15, incomeSeconds: 15,
                       essenceReward: 3, trophyReward: 1),
         AbyssFloorDef(index: 3, name: "Логово теней",
                       desc: "Тени здесь густые, как смола. Они тянут руки к каждому живому.",
@@ -84,7 +91,8 @@ struct AbyssFloorDef: Identifiable {
                           "#.#...#.#",
                           "##.....##",
                       ],
-                      basePower: 1_800_000, essenceCost: 2, baseReward: 15_000_000,
+                      stageInfluence: 32_000_000, essenceCost: 2,
+                      rewardSeconds: 20, incomeSeconds: 20,
                       essenceReward: 3, trophyReward: 1),
         AbyssFloorDef(index: 4, name: "Трон бездны",
                       desc: "Сердце испытания. Здесь тьма сидит на троне и ждёт, кто осмелится подойти.",
@@ -100,7 +108,8 @@ struct AbyssFloorDef: Identifiable {
                           ".#######.",
                           "..#####..",
                       ],
-                      basePower: 10_000_000, essenceCost: 3, baseReward: 80_000_000,
+                      stageInfluence: 180_000_000, essenceCost: 3,
+                      rewardSeconds: 25, incomeSeconds: 25,
                       essenceReward: 5, trophyReward: 2),
     ]
 }

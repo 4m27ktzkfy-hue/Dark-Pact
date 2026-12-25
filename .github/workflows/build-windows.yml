@@ -55,11 +55,16 @@ jobs:
           VERSION=$(tr -d ' \r\n' < ../VERSION)
           EXE=$(ls dist/*.exe | head -n 1)
           ls -lh "$EXE"
-          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "v$VERSION" "$EXE" --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "v$VERSION" "$EXE" \
+          if ! gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "v$VERSION" \
               --repo "$GITHUB_REPOSITORY" \
               --title "Dark Pact $VERSION" \
-              --notes-file ../RELEASE_NOTES.md
+              --notes-file ../RELEASE_NOTES.md || true
           fi
+          for attempt in 1 2 3 4 5; do
+            if gh release upload "v$VERSION" "$EXE" --repo "$GITHUB_REPOSITORY" --clobber; then
+              break
+            fi
+            sleep 4
+          done
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -q "$(basename "$EXE")"

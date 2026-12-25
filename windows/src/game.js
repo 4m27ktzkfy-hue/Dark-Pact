@@ -1077,8 +1077,8 @@
 
     // ---------- Люди секты (упрощённо) ----------
     refreshSect(now = nowMs()) {
-      if (this.state.sectPeople.length >= 30) return;
-      const need = Math.ceil(40 * Math.pow(1.12, this.state.sectPeople.length));
+      if (this.state.sectPeople.length >= 200) return;
+      const need = Math.ceil(50 * Math.pow(1.10, this.state.sectPeople.length));
       if (this.state.followers >= need && now >= this.state.nextPersonAt) {
         const first = ['Иван', 'Марья', 'Пётр', 'Ольга', 'Яков', 'Анна', 'Лука', 'Зоя', 'Тихон', 'Агата', 'Фома', 'Варвара'];
         const last = ['Пепельный', 'Тихий', 'Свечной', 'Чёрный', 'Слепой', 'Ржавый', 'Полуночный', 'Бледный', 'Хромой', 'Молчаливый'];
@@ -1674,6 +1674,11 @@
       if (id === 'venomSilk') return this.capturedCountryCount >= 1 || s.ownedCountries.length >= 3;
       if (id === 'frostObelisk') return this.capturedCountryCount >= 3 || s.raidTrophies >= 5;
       if (id === 'goldenHorde') return s.finaleUnlocked || this.capturedCountryCount >= 6;
+      if (id === 'bloodMoon') return s.ownedCountries.length >= 5 || s.totalInfluence >= 5000000;
+      if (id === 'emberForge') return s.raidTrophies >= 8 || s.totalRaidsWon >= 5;
+      if (id === 'abyssVoid') return s.abyssEssence >= 5 || s.abyssTrialFloor >= 3 || s.abyssTrialCycle >= 1;
+      if (id === 'plagueGarden') return s.sectPeople.length >= 15 || s.totalInfluence >= 20000000;
+      if (id === 'sunkenTemple') return s.ownedCountries.length >= 8;
       return false;
     }
     get unlockedThemeCount() {

@@ -8,7 +8,6 @@ struct MoreView: View {
     @State private var showCrypt = false
     @State private var showTreasury = false
     @State private var showInquisition = false
-    @State private var showSect = false
     @State private var showBlackMarket = false
 
     var body: some View {
@@ -17,7 +16,6 @@ struct MoreView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     statsButton
-                    sectButton
                     cryptButton
                     treasuryButton
                     inquisitionButton
@@ -51,10 +49,6 @@ struct MoreView: View {
             InquisitionView()
                 .presentationBackground(Color.inkBackground)
         }
-        .sheet(isPresented: $showSect) {
-            SectView()
-                .presentationBackground(Color.inkBackground)
-        }
         .sheet(isPresented: $showBlackMarket) {
             BlackMarketView()
                 .presentationBackground(Color.inkBackground)
@@ -73,7 +67,7 @@ struct MoreView: View {
             }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Влияние, ученики, улучшения, страны, сферы, СМИ и звёзды сгорят. Реликвии, печати, престиж, темы и трофеи останутся.")
+            Text("Влияние, USDT, ученики, улучшения, страны, сферы, миссии, СМИ и звёзды сгорят. Реликвии, печати, престиж, темы и трофеи останутся.")
         }
     }
 
@@ -98,38 +92,7 @@ struct MoreView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.75), lineWidth: 2))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PixelPressStyle())
-    }
-
-    private var sectButton: some View {
-        Button {
-            showSect = true
-        } label: {
-            HStack(spacing: 12) {
-                PixelIconBox(symbol: game.sectEmblem, tint: .inkAmberHi, size: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("СЕКТА И ПРОФИЛЬ")
-                        .font(.pixel(13, weight: .heavy))
-                        .foregroundColor(.inkBone)
-                    Text("\(game.sectName) · ранг «\(game.sectRank.title)» · людей: \(game.sectPeople.count)/\(SectPeopleInfo.maxPeople)")
-                        .font(.pixel(10))
-                        .foregroundColor(.inkDim)
-                        .lineLimit(2)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.pixel(12))
-                    .foregroundColor(.inkDim)
-            }
-            .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.75), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.65))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -156,9 +119,7 @@ struct MoreView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.75), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.65))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -185,9 +146,7 @@ struct MoreView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.75), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.65))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -216,9 +175,7 @@ struct MoreView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.75), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.65))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -245,9 +202,7 @@ struct MoreView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.75), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.65))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -260,7 +215,7 @@ struct MoreView: View {
                 StatRow(label: "Всего влияния собрано", value: Fmt.n(game.totalInfluence))
                 StatRow(label: "Всего проповедей", value: Fmt.n(Double(game.totalTaps)))
                 StatRow(label: "Учеников сейчас", value: Fmt.n(game.followers))
-                StatRow(label: "Доход в секунду", value: "+\(Fmt.rate(game.incomePerSecond))")
+                StatRow(label: "Доход USDT в секунду", value: "+\(Fmt.rate(game.incomePerSecond))", valueColor: .inkUsdt)
                 StatRow(label: "Общий множитель", value: "×\(Fmt.rate(game.multiplier))")
                 StatRow(label: "Стран под началом", value: "\(game.countryCount) из \(CountryDef.all.count)")
                 StatRow(label: "В секте уже", value: Fmt.duration(Date().timeIntervalSince(game.startedAt)))
@@ -304,9 +259,9 @@ struct MoreView: View {
                 .foregroundColor(.inkAmberHi)
             StatRow(label: "Влияние за неделю", value: Fmt.n(game.weeklyInfluence))
             StatRow(label: "Проповеди", value: Fmt.n(Double(game.weeklyTaps)))
-            StatRow(label: "Доход от стран", value: "+\(Fmt.n(game.weeklyIncomeBySource["countries"] ?? 0))")
-            StatRow(label: "Доход от СМИ", value: "+\(Fmt.n(game.weeklyIncomeBySource["media"] ?? 0))")
-            StatRow(label: "От служек", value: "+\(Fmt.n(game.weeklyIncomeBySource["acolytes"] ?? 0))")
+            StatRow(label: "Доход от стран", value: "+\(Fmt.n(game.weeklyIncomeBySource["countries"] ?? 0)) USDT")
+            StatRow(label: "Доход от СМИ", value: "+\(Fmt.n(game.weeklyIncomeBySource["media"] ?? 0)) USDT")
+            StatRow(label: "От служек", value: "+\(Fmt.n(game.weeklyIncomeBySource["acolytes"] ?? 0)) USDT")
             StatRow(label: "Встречи с соперником",
                     value: "атаки \(game.weeklyAttacks) · действий \(game.weeklyRivalActions)")
         }
@@ -366,20 +321,22 @@ struct MoreView: View {
 
     private var prestigeSection: some View {
         let earned = game.sealsForRebirth()
+        let threshold = game.nextSealThreshold()
+        let remaining = game.influenceToNextSeal()
         return VStack(spacing: 10) {
-            SectionHeader(title: "ПЕЧАТИ ПАКТА")
+            SectionHeader(title: "ПЕЧАТИ ПАКТА",
+                          subtitle: "Печать даётся за каждое удвоение влияния за забег: 1М, 2М, 4М, 8М… Каждая ветвь даёт не больше +200%.")
             VStack(spacing: 9) {
                 StatRow(label: "Печатей на руках", value: "\(game.seals)")
                 StatRow(label: "Перерождений", value: "\(game.rebirths)")
                 Divider().background(Color.inkPurple.opacity(0.5))
-                StatRow(label: earned > 0 ? "Перерождение принесёт" : "Влияние за забег",
-                        value: earned > 0 ? "+\(earned) печатей" : Fmt.n(game.runInfluence))
-                if earned == 0 {
-                    Text("До первой печати: \(Fmt.n(game.runInfluence)) / \(Fmt.n(game.nextSealThreshold())) влияния за забег (печать даётся за каждый порядок величины от 1М)")
-                        .font(.pixel(9))
-                        .foregroundColor(.inkDim.opacity(0.85))
-                        .multilineTextAlignment(.leading)
-                }
+                StatRow(label: "Влияние за забег", value: Fmt.n(game.runInfluence), valueColor: .inkAmberHi)
+                StatRow(label: "Порог следующей печати", value: Fmt.n(threshold))
+                StatRow(label: "До следующей печати", value: Fmt.n(remaining))
+                Divider().background(Color.inkPurple.opacity(0.5))
+                StatRow(label: "Перерождение принесёт",
+                        value: "+\(earned) \(sealWord(earned))",
+                        valueColor: earned > 0 ? .inkAmberHi : .inkBone)
             }
             .padding(12)
             .pixelPanel(border: .inkAmber.opacity(0.6))
@@ -389,7 +346,7 @@ struct MoreView: View {
             Button {
                 confirmRebirth = true
             } label: {
-                Text(earned > 0 ? "ПЕРЕРОДИТЬСЯ  +\(earned) ПЕЧАТЕЙ" : "ПЕРЕРОДИТЬСЯ")
+                Text(earned > 0 ? "ПЕРЕРОДИТЬСЯ  +\(earned) \(sealWord(earned).uppercased())" : "ПЕРЕРОДИТЬСЯ")
             }
             .buttonStyle(PixelButtonStyle(base: .inkRed))
             .disabled(earned == 0)
@@ -529,22 +486,28 @@ struct ThemeCard: View {
             game.selectTheme(theme)
         } label: {
             VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 6) {
-                    Image(systemName: theme.symbol)
-                        .font(.pixel(13))
-                        .foregroundColor(unlocked ? (active ? .inkAmberHi : .inkAmber) : .inkDim)
+                HStack(spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(theme.palette.panel)
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(unlocked ? theme.palette.amber.opacity(0.8) : Color.inkPurple.opacity(0.4), lineWidth: 1.5)
+                        ThemeMotifMark(tint: unlocked ? theme.palette.amberHi : Color.inkDim,
+                                       opacity: unlocked ? 0.95 : 0.45,
+                                       theme: theme)
+                            .frame(width: 20, height: 20)
+                    }
+                    .frame(width: 30, height: 30)
                     Text(theme.name)
                         .font(.pixel(12, weight: .heavy))
-                        .foregroundColor(unlocked ? .inkBone : .inkDim)
+                        .foregroundColor(unlocked ? theme.palette.bone : theme.palette.dim.opacity(0.85))
                     Spacer()
                     if active {
-                        PixelBadge(text: "АКТИВНА", color: .inkAmberHi)
+                        PixelBadge(text: "АКТИВНА", color: theme.palette.amberHi)
                     } else if unlocked {
-                        PixelBadge(text: "ОТКРЫТА", color: .inkAmber)
+                        PixelBadge(text: "ОТКРЫТА", color: theme.palette.amber)
                     } else {
-                        Image(systemName: "lock.fill")
-                            .font(.pixel(12))
-                            .foregroundColor(.inkRed.opacity(0.7))
+                        PixelGlyph(symbol: "lock.fill", tint: theme.palette.red.opacity(0.8), size: 12)
                     }
                 }
                 HStack(spacing: 4) {
@@ -557,18 +520,18 @@ struct ThemeCard: View {
                 }
                 Text(unlocked ? theme.tagline : theme.unlockText)
                     .font(.pixel(9))
-                    .foregroundColor(unlocked ? .inkDim : .inkRed.opacity(0.9))
+                    .foregroundColor(unlocked ? theme.palette.dim : theme.palette.redBright.opacity(0.9))
                     .multilineTextAlignment(.leading)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.inkPanel.opacity(unlocked ? 1 : 0.55))
+            .background(theme.palette.panel.opacity(unlocked ? 1 : 0.55))
             .cornerRadius(UIStyle.smallRadius)
             .overlay(
                 RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                    .stroke(active ? Color.inkAmber.opacity(0.9)
-                            : unlocked ? Color.inkPurple.opacity(0.55)
-                            : Color.inkPurple.opacity(0.28), lineWidth: 2)
+                    .stroke(active ? theme.palette.amberHi.opacity(0.9)
+                            : unlocked ? theme.palette.purple.opacity(0.8)
+                            : theme.palette.purple.opacity(0.35), lineWidth: 2)
             )
             .contentShape(Rectangle())
         }

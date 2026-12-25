@@ -5,15 +5,17 @@ import SwiftUI
 struct UpgradeRow: View {
     @EnvironmentObject private var game: GameState
     let def: UpgradeDef
+    let buyAmount: UpgradeBuyAmount
 
     @State private var flash = false
 
     private var lvl: Int { game.level(def.id) }
     private var unlocked: Bool { game.isUpgradeUnlocked(def) }
     private var maxed: Bool { game.isUpgradeMaxed(def) }
-    private var cost: Double { game.upgradeCost(def) }
-    private var affordable: Bool { game.canBuyUpgrade(def) }
-    private var cooldown: TimeInterval { game.upgradeCooldownRemaining(def) }
+    private var purchaseCount: Int { game.upgradePurchaseCount(def, amount: buyAmount) }
+    private var purchaseCost: Double { game.upgradeBulkCost(def, count: purchaseCount) }
+    private var nextCost: Double { game.upgradeCost(def) }
+    private var affordable: Bool { purchaseCount > 0 }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -38,7 +40,7 @@ struct UpgradeRow: View {
                     Text("За уровень: \(def.perLevelText)")
                         .font(.pixel(10))
                         .foregroundColor(.inkAmberHi.opacity(0.85))
-                    Text(maxed ? def.flavor : "\(def.flavor) · откат \(Fmt.clock(GameState.upgradeCooldownDuration(level: lvl + 1)))")
+                    Text(def.flavor)
                         .font(.pixel(9))
                         .foregroundColor(.inkDim.opacity(0.8))
                 } else {
@@ -56,26 +58,10 @@ struct UpgradeRow: View {
                     .font(.pixel(16))
                     .foregroundColor(.inkAmberHi)
             } else if unlocked {
-                if cooldown > 0 {
-                    VStack(spacing: 2) {
-                        Text("ОТКАТ")
-                            .font(.pixel(9, weight: .heavy))
-                            .foregroundColor(.inkDim)
-                        Text(Fmt.clock(cooldown))
-                            .font(.pixel(12, weight: .heavy))
-                            .foregroundColor(.inkAmber)
-                    }
-                    .frame(minWidth: 78)
-                    .padding(.vertical, 6)
-                    .background(Color.inkPanelHi)
-                    .cornerRadius(UIStyle.smallRadius)
-                    .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkPurple.opacity(0.5), lineWidth: 1))
-                } else {
-                    PixelBuyButton(title: lvl == 0 ? "КУПИТЬ" : "УЛУЧШИТЬ",
-                                   caption: Fmt.n(cost),
-                                   affordable: affordable) {
-                        if game.buyUpgrade(def) { pulseFlash() }
-                    }
+                PixelBuyButton(title: lvl == 0 ? "КУПИТЬ" : "УЛУЧШИТЬ",
+                               caption: purchaseCount > 1 ? "×\(purchaseCount) · \(Fmt.n(purchaseCost)) USDT" : "\(Fmt.n(affordable ? purchaseCost : nextCost)) USDT",
+                               affordable: affordable) {
+                    if game.buyUpgrade(def, amount: buyAmount) > 0 { pulseFlash() }
                 }
             } else {
                 Image(systemName: "lock.fill")
@@ -84,14 +70,9 @@ struct UpgradeRow: View {
             }
         }
         .padding(10)
-        .background(Color.inkPanel)
-        .cornerRadius(UIStyle.smallRadius)
-        .overlay(
-            RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                .stroke(affordable ? Color.inkRed.opacity(0.9)
-                        : unlocked ? Color.inkPurple.opacity(0.5)
-                        : Color.inkPurple.opacity(0.28), lineWidth: 2)
-        )
+        .pixelPanel(border: affordable ? Color.inkRed.opacity(0.9)
+                    : unlocked ? Color.inkPurple.opacity(0.5)
+                    : Color.inkPurple.opacity(0.28))
         .overlay(
             RoundedRectangle(cornerRadius: UIStyle.smallRadius)
                 .fill(Color.inkRedBright.opacity(flash ? 0.30 : 0))
@@ -114,6 +95,7 @@ struct UpgradeRow: View {
 struct DisciplesView: View {
     @EnvironmentObject private var game: GameState
     @State private var selectedCategory: UpgradeCategory?
+    @State private var buyAmount: UpgradeBuyAmount = .one
     @State private var showOrders = false
     @State private var showFamiliars = false
 
@@ -135,6 +117,7 @@ struct DisciplesView: View {
                     ordersButton
                     familiarsButton
                     categoryChips
+                    buyAmountSelector
                     if let category = selectedCategory {
                         upgradeSection(category)
                     } else {
@@ -145,7 +128,7 @@ struct DisciplesView: View {
                     AcolytesSection()
                     ChannelsSection()
                     RelicsSection()
-                    Text("Каждый ученик, страна, СМИ и служка приносят влияние каждую секунду. Улучшения, реликвии, звёзды и сферы умножают всё вместе.")
+                    Text("Каждый ученик, страна, СМИ и служка приносят USDT каждую секунду. Влияние даёт только проповедь и действия. Улучшения, реликвии, звёзды и сферы умножают доход.")
                         .font(.pixel(10))
                         .foregroundColor(.inkDim.opacity(0.85))
                         .multilineTextAlignment(.center)
@@ -185,9 +168,7 @@ struct DisciplesView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.75), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.6))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -214,9 +195,7 @@ struct DisciplesView: View {
                     .foregroundColor(.inkDim)
             }
             .padding(10)
-            .background(Color.inkPanel)
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.75), lineWidth: 2))
+            .pixelPanel(border: .inkAmber.opacity(0.6))
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
@@ -238,6 +217,31 @@ struct DisciplesView: View {
                 }
             }
             .padding(.vertical, 2)
+        }
+    }
+
+    /// Количество уровней улучшения, покупаемых за один тап.
+    private var buyAmountSelector: some View {
+        HStack(spacing: 6) {
+            ForEach(UpgradeBuyAmount.allCases) { amount in
+                Button {
+                    buyAmount = amount
+                } label: {
+                    Text(amount.title)
+                        .font(.pixel(10, weight: .heavy))
+                        .foregroundColor(buyAmount == amount ? .inkBone : .inkDim)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(buyAmount == amount ? Color.inkRed : Color.inkPanelHi)
+                        .cornerRadius(UIStyle.smallRadius)
+                        .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
+                            .stroke(buyAmount == amount ? Color.inkAmber.opacity(0.75) : Color.inkPurple.opacity(0.5), lineWidth: 1))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PixelPressStyle())
+            }
         }
     }
 
@@ -283,7 +287,7 @@ struct DisciplesView: View {
             }
             .padding(.top, 6)
             ForEach(defs) { def in
-                UpgradeRow(def: def)
+                UpgradeRow(def: def, buyAmount: buyAmount)
             }
         }
     }
@@ -296,7 +300,7 @@ struct AcolytesSection: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            SectionHeader(title: "СЛУЖКИ", subtitle: "Служки сами проводят проповедь раз в секунду — с твоей текущей силой тапа.")
+            SectionHeader(title: "СЛУЖКИ", subtitle: "Служки сами проводят проповедь раз в секунду — с твоей текущей силой тапа. Их доход приходит в USDT.")
             AcolyteRow()
         }
     }
@@ -307,7 +311,7 @@ struct AcolyteRow: View {
     @State private var flash = false
 
     private var cost: Double { game.acolyteCost() }
-    private var affordable: Bool { game.influence >= cost }
+    private var affordable: Bool { game.usdt >= cost }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -322,13 +326,13 @@ struct AcolyteRow: View {
                     PixelBadge(text: "нанято: \(game.acolytes)", color: .inkAmberHi)
                 }
                 Text(game.acolytes > 0
-                     ? "Авто-доход: +\(Fmt.rate(game.acolyteIncomePerSecond)) /с · множитель ×\(Fmt.rate(game.acolyteMultTotal))"
+                     ? "Авто-доход: +\(Fmt.rate(game.acolyteIncomePerSecond)) USDT/с · множитель ×\(Fmt.rate(game.acolyteMultTotal))"
                      : "Пока никто не нанят")
                     .font(.pixel(10))
                     .foregroundColor(game.acolytes > 0 ? .inkAmberHi : .inkDim)
             }
             Spacer()
-            PixelBuyButton(title: "НАНЯТЬ", caption: Fmt.n(cost), affordable: affordable) {
+            PixelBuyButton(title: "НАНЯТЬ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
                 if game.hireAcolyte() { pulseFlash() }
             }
         }
@@ -363,7 +367,7 @@ struct ChannelsSection: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            SectionHeader(title: "КАНАЛЫ", subtitle: "Уровни каналов ускоряют виральные всплески и увеличивают их награды.")
+            SectionHeader(title: "КАНАЛЫ", subtitle: "Уровни каналов ускоряют виральные всплески и повышают их фиксированную награду.")
             if game.level("internet") == 0 {
                 Text("Каналы откроются, когда проповедь уйдёт в интернет.")
                     .font(.pixel(10))
@@ -387,7 +391,7 @@ struct ChannelRow: View {
     private var lvl: Int { game.channelLevel(def.id) }
     private var cost: Double { def.cost(lvl) }
     private var maxed: Bool { lvl >= def.maxLevel }
-    private var affordable: Bool { !maxed && game.influence >= cost }
+    private var affordable: Bool { !maxed && game.usdt >= cost }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -404,7 +408,7 @@ struct ChannelRow: View {
                 Text(def.flavor)
                     .font(.pixel(10))
                     .foregroundColor(.inkDim)
-                Text("За уровень: всплески чаще на 8% · награды +12%")
+                Text("За уровень: всплески чаще · награда всплесков растёт")
                     .font(.pixel(9))
                     .foregroundColor(.inkAmberHi.opacity(0.85))
             }
@@ -415,7 +419,7 @@ struct ChannelRow: View {
                     .foregroundColor(.inkAmberHi)
             } else {
                 PixelBuyButton(title: lvl == 0 ? "ОТКРЫТЬ" : "УЛУЧШИТЬ",
-                               caption: Fmt.n(cost), affordable: affordable) {
+                               caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
                     if game.buyChannel(def.id) { pulseFlash() }
                 }
             }

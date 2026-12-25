@@ -3,6 +3,7 @@
   'use strict';
   const DATA = window.DP_DATA;
   const Fmt = window.DPFmt;
+  const PX = window.DPPixel || null;
   const game = new window.DarkPactGame(window.localStorage);
   window.__darkPactGame = game;
 
@@ -17,13 +18,243 @@
   };
 
   const TABS = [
-    { id: 'temple', title: 'Храм', icon: '🔥' },
-    { id: 'disciples', title: 'Ученики', icon: '👥' },
-    { id: 'rituals', title: 'Обряды', icon: '🌙' },
-    { id: 'world', title: 'Мир', icon: '🗺' },
-    { id: 'raids', title: 'Рейды', icon: '🛡' },
-    { id: 'more', title: 'Ещё', icon: '⚙' },
+    { id: 'temple', title: 'Храм', icon: 'flame' },
+    { id: 'disciples', title: 'Ученики', icon: 'cultist' },
+    { id: 'sect', title: 'Секта', icon: 'pentagram' },
+    { id: 'rituals', title: 'Обряды', icon: 'moon' },
+    { id: 'world', title: 'Мир', icon: 'globe' },
+    { id: 'raids', title: 'Рейды', icon: 'shield' },
+    { id: 'more', title: 'Ещё', icon: 'altar' },
   ];
+
+  const DISPLAY_ASPECTS = ['16:9', '16:10', '4:3', '5:3', '5:4'];
+  const DISPLAY_STORAGE_KEY = 'darkpact_windows_display_v1';
+  const ASPECT_RATIOS = {
+    '16:9': 16 / 9,
+    '16:10': 16 / 10,
+    '4:3': 4 / 3,
+    '5:3': 5 / 3,
+    '5:4': 5 / 4,
+  };
+  const displayState = {
+    settings: { mode: 'window', aspect: '16:9', width: 1280, height: 720 },
+    modes: [],
+    display: null,
+    loaded: false,
+  };
+
+  function aspectRatioValue(aspect) {
+    return ASPECT_RATIOS[aspect] || ASPECT_RATIOS['16:9'];
+  }
+
+  function aspectFromSize(w, h) {
+    if (!w || !h) return null;
+    const ratio = w / h;
+    let best = null;
+    let bestDiff = Infinity;
+    for (const a of DISPLAY_ASPECTS) {
+      const diff = Math.abs(ratio - ASPECT_RATIOS[a]);
+      if (diff < bestDiff) { bestDiff = diff; best = a; }
+    }
+    return best && bestDiff <= 0.03 ? best : null;
+  }
+
+  function normalizeDisplaySettings(input) {
+    const next = Object.assign({}, displayState.settings);
+    if (input && typeof input === 'object') {
+      if (input.mode === 'window' || input.mode === 'borderless') next.mode = input.mode;
+      if (ASPECT_RATIOS[input.aspect]) next.aspect = input.aspect;
+      const w = Math.round(Number(input.width));
+      const h = Math.round(Number(input.height));
+      if (Number.isFinite(w) && w >= 800 && w <= 7680) next.width = w;
+      if (Number.isFinite(h) && h >= 600 && h <= 4320) next.height = h;
+    }
+    return next;
+  }
+
+  function buildDisplayModes(pairs) {
+    const seen = new Map();
+    for (const pair of pairs || []) {
+      if (!pair) continue;
+      const rawW = Array.isArray(pair) ? pair[0] : pair.width;
+      const rawH = Array.isArray(pair) ? pair[1] : pair.height;
+      const w = Math.round(Number(rawW));
+      const h = Math.round(Number(rawH));
+      if (!Number.isFinite(w) || !Number.isFinite(h)) continue;
+      if (w < 800 || h < 600 || w > 7680 || h > 4320) continue;
+      const key = w + 'x' + h;
+      if (seen.has(key)) continue;
+      const aspect = aspectFromSize(w, h);
+      seen.set(key, {
+        width: w,
+        height: h,
+        aspect: aspect || (w / h).toFixed(2).replace('.', ','),
+        label: w + ' × ' + h,
+      });
+    }
+    return Array.from(seen.values()).sort((a, b) => (b.width - a.width) || (b.height - a.height));
+  }
+
+  function fallbackDisplayModes() {
+    const pairs = [
+      [3840, 2160], [3440, 1440], [2560, 1600], [2560, 1440], [2560, 1080],
+      [1920, 1200], [1920, 1080], [1680, 1050], [1600, 900], [1600, 1200],
+      [1440, 1080], [1440, 900], [1366, 768], [1280, 1024], [1280, 800],
+      [1280, 720], [1024, 768], [800, 600],
+    ];
+    try {
+      if (window.screen && window.screen.width && window.screen.height) {
+        pairs.push([window.screen.width, window.screen.height]);
+      }
+    } catch (e) { /* ignore */ }
+    return buildDisplayModes(pairs);
+  }
+
+  function loadLocalDisplaySettings() {
+    try {
+      const raw = window.localStorage.getItem(DISPLAY_STORAGE_KEY);
+      if (!raw) return normalizeDisplaySettings(null);
+      return normalizeDisplaySettings(JSON.parse(raw));
+    } catch (e) {
+      return normalizeDisplaySettings(null);
+    }
+  }
+
+  function saveLocalDisplaySettings() {
+    try {
+      window.localStorage.setItem(DISPLAY_STORAGE_KEY, JSON.stringify(displayState.settings));
+    } catch (e) { /* ignore */ }
+  }
+
+  function applyViewportFrame() {
+    const app = document.getElementById('app');
+    if (!app) return;
+    const vw = window.innerWidth || displayState.settings.width || 1280;
+    const vh = window.innerHeight || displayState.settings.height || 720;
+    const ratio = aspectRatioValue(displayState.settings.aspect);
+    let w = vw;
+    let h = Math.round(vw / ratio);
+    if (h > vh) {
+      h = vh;
+      w = Math.round(vh * ratio);
+    }
+    app.style.width = Math.max(1, w) + 'px';
+    app.style.height = Math.max(1, h) + 'px';
+  }
+
+  function modeLabel(mode) {
+    return mode === 'borderless' ? 'без рамок' : 'оконный';
+  }
+
+  function bestModeForAspect(aspect) {
+    const ratio = aspectRatioValue(aspect);
+    const list = displayState.modes.length ? displayState.modes : fallbackDisplayModes();
+    const curW = displayState.settings.width;
+    const curH = displayState.settings.height;
+    const candidates = list.filter((m) => Math.abs((m.width / m.height) - ratio) < 0.03);
+    if (!candidates.length) {
+      return { width: curW, height: clamp(Math.round(curW / ratio), 600, 4320) };
+    }
+    const curArea = curW * curH;
+    candidates.sort((a, b) => (Math.abs(a.width * a.height - curArea) - Math.abs(b.width * b.height - curArea)) || (b.width - a.width));
+    return candidates[0];
+  }
+
+  function displayApply(patch, opts) {
+    const options = opts || {};
+    displayState.settings = normalizeDisplaySettings(Object.assign({}, displayState.settings, patch || {}));
+    saveLocalDisplaySettings();
+    applyViewportFrame();
+    const api = window.dpDisplay;
+    if (!api || typeof api.apply !== 'function') {
+      if (options.notify) toast('Настройки экрана сохранены');
+      return Promise.resolve(null);
+    }
+    let pending;
+    try {
+      pending = Promise.resolve(api.apply(Object.assign({}, displayState.settings)));
+    } catch (e) {
+      if (options.notify) toast('Не удалось применить настройки экрана');
+      return Promise.resolve(null);
+    }
+    return pending.then((result) => {
+      if (options.notify) {
+        toast('Экран: ' + modeLabel(displayState.settings.mode) + ' · ' + displayState.settings.width + '×' + displayState.settings.height + ' · ' + displayState.settings.aspect);
+      }
+      return result;
+    }).catch(() => {
+      if (options.notify) toast('Не удалось применить настройки экрана');
+      return null;
+    });
+  }
+
+  async function loadDisplayState() {
+    displayState.settings = loadLocalDisplaySettings();
+    displayState.modes = fallbackDisplayModes();
+    displayState.loaded = true;
+    applyViewportFrame();
+    const api = window.dpDisplay;
+    if (!api) return;
+    try {
+      if (typeof api.info === 'function') {
+        const info = await api.info();
+        if (info && info.settings) displayState.settings = normalizeDisplaySettings(info.settings);
+        if (info && Array.isArray(info.modes) && info.modes.length) displayState.modes = buildDisplayModes(info.modes);
+        if (info && info.display) displayState.display = info.display;
+        applyViewportFrame();
+        saveLocalDisplaySettings();
+        if (ui.modal && ui.modal.kind === 'settings') render();
+      }
+    } catch (e) { /* остаёмся на локальных настройках */ }
+    try {
+      if (typeof api.onChanged === 'function') {
+        api.onChanged((settings) => {
+          displayState.settings = normalizeDisplaySettings(settings);
+          saveLocalDisplaySettings();
+          applyViewportFrame();
+          if (ui.modal && ui.modal.kind === 'settings') render();
+        });
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  async function rescanDisplayModes(notify) {
+    const api = window.dpDisplay;
+    if (!api || typeof api.modes !== 'function') {
+      if (notify) toast('Список разрешений доступен в приложении');
+      return;
+    }
+    try {
+      const out = await api.modes();
+      if (out && Array.isArray(out.modes) && out.modes.length) displayState.modes = buildDisplayModes(out.modes);
+      if (out && out.display) displayState.display = out.display;
+      if (notify) toast('Список разрешений обновлён: ' + displayState.modes.length);
+    } catch (e) {
+      if (notify) toast('Не удалось обновить список разрешений');
+    }
+    render();
+  }
+
+  function icon(name, size, color) {
+    if (PX && PX.svg) {
+      const svg = PX.svg(name, size || 18, color);
+      if (svg) return svg;
+    }
+    const fallback = { flame: '🔥', cultist: '👥', pentagram: '⛧', moon: '🌙', globe: '🗺', shield: '🛡', altar: '⚙', coin: '💰', crown: '👑', scroll: '📜' };
+    return '<span class="emoji-px">' + (fallback[name] || name) + '</span>';
+  }
+
+  function iconFromEmoji(emoji, size) {
+    if (PX && PX.html) {
+      const html = PX.html(emoji, size || 16);
+      if (html) return html;
+    }
+    return '<span class="emoji-px">' + emoji + '</span>';
+  }
+
+  function hydrateIcons(root) {
+    if (PX && PX.hydrate && root) PX.hydrate(root);
+  }
 
   function esc(str) {
     return String(str).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -46,7 +277,8 @@
   }
 
   function applyTheme() {
-    const p = themeDef().palette;
+    const def = themeDef();
+    const p = def.palette;
     const root = document.documentElement.style;
     root.setProperty('--bg', p.bg);
     root.setProperty('--panel', p.panel);
@@ -59,6 +291,7 @@
     root.setProperty('--bone', p.bone);
     root.setProperty('--dim', p.dim);
     root.setProperty('--glow', p.glow);
+    if (PX && PX.setPalette) PX.setPalette(p, def.id);
   }
 
   // ---------- Тосты ----------
@@ -80,28 +313,44 @@
     const el = document.getElementById('topbar');
     if (!el) return;
     const s = game.state;
+    const def = themeDef();
+    const p = def.palette;
+    const motif = PX && PX.motifName ? PX.motifName(def.id) : 'flame';
     el.innerHTML =
       '<div class="topbar-main">' +
-        '<div class="grow">' +
-          '<div class="topbar-infl">✦ ' + Fmt.n(s.influence) + '</div>' +
-          '<div class="topbar-sub">👥 ' + Fmt.n(s.followers) + ' учеников · +' + Fmt.rate(game.incomePerSecond) + ' /с</div>' +
+        '<div class="topbar-brand">' +
+          '<div class="topbar-emblem">' + icon(motif, 20, p.amberHi) + '</div>' +
+          '<div class="grow">' +
+            '<div class="topbar-title"><span class="brand-star">✦</span> СЕКТА «ТЁМНЫЙ ПАКТ»</div>' +
+            '<div class="topbar-sub">' + icon('cultist', 12, p.redBright) + ' ' + Fmt.n(s.followers) + ' учеников</div>' +
+          '</div>' +
         '</div>' +
-        '<div class="topbar-emblem">' + themeDef().icon + '</div>' +
+      '</div>' +
+      '<div class="topbar-currencies">' +
+        '<div class="currency-tile">' +
+          '<div class="cur-main">' + icon('flame', 15, p.amberHi) + Fmt.n(s.influence) + '</div>' +
+          '<div class="cur-label"><span>ВЛИЯНИЕ</span><span></span></div>' +
+        '</div>' +
+        '<div class="currency-tile usdt">' +
+          '<div class="cur-main" style="color:var(--usdt)">' + icon('coin', 15, p.bone) + Fmt.rate(game.incomePerSecond) + ' /с</div>' +
+          '<div class="cur-label"><span>ДОХОД</span><span class="cur-sub">в секунду</span></div>' +
+        '</div>' +
       '</div>' +
       '<div class="topbar-res">' +
-        '<span>Сила рейда: <b>' + Fmt.n(game.raidPower) + '</b></span>' +
-        '<span>Трофеи: <b>' + s.raidTrophies + '</b></span>' +
-        '<span>Эссенция: <b>' + s.abyssEssence + '</b></span>' +
-        '<span>Печати: <b>' + s.seals + '</b></span>' +
+        '<span class="res-item">' + icon('dagger', 10, p.amber) + ' Сила рейда: <b>' + Fmt.n(game.raidPower) + '</b></span>' +
+        '<span class="res-item">' + icon('shield', 10, p.amber) + ' Трофеи: <b>' + s.raidTrophies + '</b></span>' +
+        '<span class="res-item">' + icon('drop', 10, p.amber) + ' Эссенция: <b>' + s.abyssEssence + '</b></span>' +
+        '<span class="res-item">' + icon('pentagram', 10, p.amber) + ' Печати: <b>' + s.seals + '</b></span>' +
       '</div>';
   }
 
   function renderTabs() {
     const el = document.getElementById('tabbar');
     if (!el) return;
+    const p = themeDef().palette;
     el.innerHTML = TABS.map((t) =>
       '<button class="tab-btn ' + (ui.tab === t.id ? 'active' : '') + '" data-act="tab" data-tab="' + t.id + '">' +
-        '<span class="ico">' + t.icon + '</span><span>' + t.title + '</span>' +
+        '<span class="ico">' + icon(t.icon, 19, ui.tab === t.id ? p.amberHi : p.dim) + '</span><span>' + t.title + '</span>' +
       '</button>'
     ).join('');
   }
@@ -139,43 +388,53 @@
     const canShieldT = game.canPlaceTempleShieldWithTrophies();
     const canShieldI = game.canPlaceTempleShieldWithInfluence();
     const foundShrines = Object.keys(s.shrineInventory || {}).length;
+    const incomeGrid = incomes.length
+      ? '<div class="grid2">' +
+          incomes.map((x) => '<div class="panel" style="padding:7px 9px"><div class="tiny muted">' + x.label + '</div><div class="small amber-text">+' + Fmt.rate(x.value) + ' /с</div></div>').join('') +
+        '</div>'
+      : '<div class="panel small muted">Доход появится, когда придут первые ученики.</div>';
     return (
       sectionTitle('ПРОПОВЕДЬ У АЛТАРЯ', 'Тапни по алтарю: каждая проповедь приносит влияние и учеников.') +
       (buffs.length ? '<div class="panel amber"><div class="row wrap">' + buffs.map((b) => '<span class="badge">' + esc(b) + '</span>').join('') + '</div></div>' : '') +
-      '<div class="altar-wrap"><canvas id="altar-canvas" class="altar-canvas" width="220" height="220" data-act="tap" aria-label="Алтарь — проповедь"></canvas></div>' +
-      '<div style="text-align:center">' +
-        '<div class="amber-text" style="font-size:11px">За проповедь: +' + Fmt.rate(game.tapValue) + ' влияния</div>' +
-        (game.followersPerTap > 0 ? '<div class="small muted">+' + Fmt.rate(game.followersPerTap) + ' учеников за проповедь</div>' : '') +
-      '</div>' +
-      '<div class="grid2">' +
-        (incomes.length
-          ? incomes.map((x) => '<div class="panel" style="padding:6px 8px"><div class="tiny muted">' + x.label + '</div><div class="small amber-text">+' + Fmt.rate(x.value) + ' /с</div></div>').join('')
-          : '<div class="panel small muted" style="grid-column:1/-1">Доход появится, когда придут первые ученики.</div>') +
-      '</div>' +
-      '<div class="panel ' + (penalty > 0 ? 'red' : 'amber') + '">' +
-        '<div class="row">' +
-          '<span style="font-size:16px">' + (penalty > 0 ? '🔒' : '🔐') + '</span>' +
-          '<div class="grow">' +
-            '<div class="small bone">ЗАЩИТА ХРАМА</div>' +
-            (penalty > 0
-              ? '<div class="tiny red-text">Облава идёт: доход учеников и СМИ ×0,5 · ' + Fmt.clock(penalty) + '</div>'
-              : '<div class="tiny amber-text">До облавы: ' + Fmt.clock(remain) + '</div>') +
+      '<div class="pc-split wide-left">' +
+        '<div class="pc-col">' +
+          '<div class="altar-wrap"><canvas id="altar-canvas" class="altar-canvas" width="270" height="260" data-act="tap" aria-label="Алтарь — проповедь"></canvas></div>' +
+          '<div class="panel" style="text-align:center">' +
+            '<div class="amber-text" style="font-size:12px">За проповедь: +' + Fmt.rate(game.tapValue) + ' влияния</div>' +
+            (game.followersPerTap > 0 ? '<div class="small muted">+' + Fmt.rate(game.followersPerTap) + ' учеников за проповедь</div>' : '') +
           '</div>' +
-          '<div class="no-wrap">' + [0, 1, 2].map((i) => '<span style="opacity:' + (i < s.templeShields ? 1 : 0.35) + '">🛡</span>').join('') + '</div>' +
+          '<button class="btn" data-act="tap">ПРОПОВЕДОВАТЬ<span class="sub">+' + Fmt.n(game.tapValue) + ' влияния</span></button>' +
         '</div>' +
-        (s.templeShields >= DATA.TEMPLE.maxShields
-          ? '<div class="tiny amber-text">Обереги выставлены: ' + s.templeShields + ' из ' + DATA.TEMPLE.maxShields + '. Каждый отбивает одну облаву.</div>'
-          : '<div class="row">' +
-              '<button class="btn panel-btn small-btn flex-btn" data-act="shield-trophy"' + (canShieldT ? '' : ' disabled') + '>ЩИТ ЗА ' + DATA.TEMPLE.trophyCost + ' ТРОФ.</button>' +
-              '<button class="btn small-btn flex-btn" data-act="shield-influence"' + (canShieldI ? '' : ' disabled') + '>ЩИТ ЗА ' + Fmt.n(game.templeShieldInfluenceCost()) + ' ВЛИЯНИЯ</button>' +
-            '</div>') +
-      '</div>' +
-      '<div class="row">' +
-        '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="calendar">📅 КАЛЕНДАРЬ<span class="sub">' + festival.name + '</span></button>' +
-        '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="reliquary">📦 РЕЛИКВАРИЙ<span class="sub">Святынь: ' + foundShrines + ' из ' + DATA.SHRINES.length + '</span></button>' +
-        '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="omen">✨ ЗНАМЕНИЕ<span class="sub">' + (s.omenChosen ? 'Выбрано' : 'Ждёт выбора') + '</span></button>' +
-      '</div>' +
-      '<button class="btn" data-act="tap">ПРОПОВЕДОВАТЬ<span class="sub">+' + Fmt.n(game.tapValue) + ' влияния</span></button>'
+        '<div class="pc-col">' +
+          '<div class="panel amber">' +
+            '<div class="row between"><div class="small bone">ДОХОД СЕКТЫ</div><div class="small amber-text">+' + Fmt.rate(game.incomePerSecond) + ' /с</div></div>' +
+            incomeGrid +
+          '</div>' +
+          '<div class="panel ' + (penalty > 0 ? 'red' : 'amber') + '">' +
+            '<div class="row">' +
+              '<span style="font-size:16px">' + (penalty > 0 ? '🔒' : '🔐') + '</span>' +
+              '<div class="grow">' +
+                '<div class="small bone">ЗАЩИТА ХРАМА</div>' +
+                (penalty > 0
+                  ? '<div class="tiny red-text">Облава идёт: доход учеников и СМИ ×0,5 · ' + Fmt.clock(penalty) + '</div>'
+                  : '<div class="tiny amber-text">До облавы: ' + Fmt.clock(remain) + '</div>') +
+              '</div>' +
+              '<div class="no-wrap">' + [0, 1, 2].map((i) => '<span style="opacity:' + (i < s.templeShields ? 1 : 0.35) + '">🛡</span>').join('') + '</div>' +
+            '</div>' +
+            (s.templeShields >= DATA.TEMPLE.maxShields
+              ? '<div class="tiny amber-text" style="margin-top:6px">Обереги выставлены: ' + s.templeShields + ' из ' + DATA.TEMPLE.maxShields + '. Каждый отбивает одну облаву.</div>'
+              : '<div class="row" style="margin-top:8px">' +
+                  '<button class="btn panel-btn small-btn flex-btn" data-act="shield-trophy"' + (canShieldT ? '' : ' disabled') + '>ЩИТ ЗА ' + DATA.TEMPLE.trophyCost + ' ТРОФ.</button>' +
+                  '<button class="btn small-btn flex-btn" data-act="shield-influence"' + (canShieldI ? '' : ' disabled') + '>ЩИТ ЗА ' + Fmt.n(game.templeShieldInfluenceCost()) + ' ВЛИЯНИЯ</button>' +
+                '</div>') +
+          '</div>' +
+          '<div class="row">' +
+            '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="calendar">📅 КАЛЕНДАРЬ<span class="sub">' + festival.name + '</span></button>' +
+            '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="reliquary">📦 РЕЛИКВАРИЙ<span class="sub">Святынь: ' + foundShrines + ' из ' + DATA.SHRINES.length + '</span></button>' +
+            '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="omen">✨ ЗНАМЕНИЕ<span class="sub">' + (s.omenChosen ? 'Выбрано' : 'Ждёт выбора') + '</span></button>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
     );
   }
 
@@ -240,30 +499,36 @@
     const acolyteCost = game.acolyteCost();
     return (
       sectionTitle('УЧЕНИКИ', 'Паства, улучшения и слуги Пакта. Всё, что покупается за влияние, работает на доход и рейды.') +
-      '<div class="panel amber">' +
-        stat('Учеников', Fmt.n(s.followers), 'bone') +
-        stat('Учеников в секунду', '+' + Fmt.rate(game.followersPerSecond), 'amber-text') +
-        stat('Учеников за проповедь', '+' + Fmt.rate(game.followersPerTap)) +
-        stat('Доход секты', '+' + Fmt.rate(game.incomePerSecond) + ' /с', 'amber-text') +
-        stat('Медиа-охват', Fmt.n(game.mediaReach)) +
-        stat('Звёзд завербовано', String(game.starsTotalLevels)) +
-      '</div>' +
-      '<div class="panel">' +
-        '<div class="row between"><div class="small bone">Служки: ' + s.acolytes + '</div><div class="tiny amber-text">+' + Fmt.rate(game.acolyteIncomePerSecond) + ' /с</div></div>' +
-        '<div class="tiny muted">Служки сами проводят проповедь раз в секунду — без вашего участия.</div>' +
-        '<button class="btn small-btn" data-act="hire-acolyte"' + (s.influence >= acolyteCost ? '' : ' disabled') + '>НАНЯТЬ СЛУЖКУ<span class="sub">' + Fmt.n(acolyteCost) + ' влияния</span></button>' +
-      '</div>' +
-      '<div class="row">' +
-        '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="mediaStars">📺 СМИ И ЗВЁЗДЫ</button>' +
-        '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="relics">💎 РЕЛИКВИИ · ×' + Fmt.rate(game.relicMultiplier) + '</button>' +
-      '</div>' +
-      '<div class="chip-grid">' +
-        DATA.UPGRADE_CATS.map((c) =>
-          '<button class="chip ' + (ui.upgradeCat === c.id ? 'active' : '') + '" data-act="upgrade-cat" data-cat="' + c.id + '">' + c.icon + ' ' + c.short + '</button>'
-        ).join('') +
-      '</div>' +
-      list.map(upgradeCard).join('') +
-      (list.length === 0 ? '<div class="panel small muted">В этой ветви пока нечего покупать — накопите больше влияния.</div>' : '')
+      '<div class="pc-split wide-right">' +
+        '<div class="pc-col">' +
+          '<div class="panel amber">' +
+            stat('Учеников', Fmt.n(s.followers), 'bone') +
+            stat('Учеников в секунду', '+' + Fmt.rate(game.followersPerSecond), 'amber-text') +
+            stat('Учеников за проповедь', '+' + Fmt.rate(game.followersPerTap)) +
+            stat('Доход секты', '+' + Fmt.rate(game.incomePerSecond) + ' /с', 'amber-text') +
+            stat('Медиа-охват', Fmt.n(game.mediaReach)) +
+            stat('Звёзд завербовано', String(game.starsTotalLevels)) +
+          '</div>' +
+          '<div class="panel">' +
+            '<div class="row between"><div class="small bone">Служки: ' + s.acolytes + '</div><div class="tiny amber-text">+' + Fmt.rate(game.acolyteIncomePerSecond) + ' /с</div></div>' +
+            '<div class="tiny muted" style="margin:4px 0 8px">Служки сами проводят проповедь раз в секунду — без вашего участия.</div>' +
+            '<button class="btn small-btn" data-act="hire-acolyte"' + (s.influence >= acolyteCost ? '' : ' disabled') + '>НАНЯТЬ СЛУЖКУ<span class="sub">' + Fmt.n(acolyteCost) + ' влияния</span></button>' +
+          '</div>' +
+          '<div class="row">' +
+            '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="mediaStars">📺 СМИ И ЗВЁЗДЫ</button>' +
+            '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="relics">💎 РЕЛИКВИИ · ×' + Fmt.rate(game.relicMultiplier) + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="pc-col">' +
+          '<div class="chip-grid">' +
+            DATA.UPGRADE_CATS.map((c) =>
+              '<button class="chip ' + (ui.upgradeCat === c.id ? 'active' : '') + '" data-act="upgrade-cat" data-cat="' + c.id + '">' + c.icon + ' ' + c.short + '</button>'
+            ).join('') +
+          '</div>' +
+          '<div class="cards-grid">' + list.map(upgradeCard).join('') + '</div>' +
+          (list.length === 0 ? '<div class="panel small muted">В этой ветви пока нечего покупать — накопите больше влияния.</div>' : '') +
+        '</div>' +
+      '</div>'
     );
   }
 
@@ -275,30 +540,38 @@
     const s = game.state;
     return (
       sectionTitle('ОБРЯДЫ', 'Шесть обрядов за влияние. У каждого свой откат, а сильные обряды требуют накопленного влияния.') +
-      '<div class="panel amber">' +
-        stat('Влияние', Fmt.n(s.influence), 'amber-text') +
-        stat('Сила обрядов', '×' + Fmt.rate(game.ritualPower)) +
-        stat('Активных обрядов', String(DATA.RITUALS.filter((r) => (s.ritualEnds[r.id] || 0) > now).length)) +
-      '</div>' +
-      DATA.RITUALS.map((r) => {
-        const locked = s.totalInfluence < r.unlockAt;
-        const cd = game.ritualCooldownRemaining(r, now);
-        const activeEnd = s.ritualEnds[r.id] || 0;
-        const active = activeEnd > now;
-        const can = game.canCastRitual(r, now);
-        return (
-          '<div class="card ' + (active ? 'amber' : locked ? 'locked' : '') + '">' +
-            '<div class="row"><span style="font-size:18px">' + r.icon + '</span><div class="grow"><div class="small bone">' + esc(r.name) + '</div><div class="tiny amber-text">' + esc(r.effectDesc) + '</div></div>' +
-              (active ? '<span class="badge">' + Fmt.clock((activeEnd - now) / 1000) + '</span>' : '') +
-            '</div>' +
-            (locked
-              ? '<div class="tiny muted">Откроется при ' + Fmt.n(r.unlockAt) + ' всего влияния</div>'
-              : cd > 0
-                ? '<button class="btn panel-btn small-btn" disabled>ОТКАТ ' + Fmt.clock(cd) + '</button>'
-                : '<button class="btn small-btn" data-act="ritual" data-id="' + r.id + '"' + (can ? '' : ' disabled') + '>ПРОВЕСТИ<span class="sub">' + Fmt.n(r.cost) + ' влияния</span></button>') +
-          '</div>'
-        );
-      }).join('')
+      '<div class="pc-split">' +
+        '<div class="pc-col">' +
+          '<div class="panel amber">' +
+            stat('Влияние', Fmt.n(s.influence), 'amber-text') +
+            stat('Сила обрядов', '×' + Fmt.rate(game.ritualPower)) +
+            stat('Активных обрядов', String(DATA.RITUALS.filter((r) => (s.ritualEnds[r.id] || 0) > now).length)) +
+          '</div>' +
+        '</div>' +
+        '<div class="pc-col">' +
+          '<div class="cards-grid compact">' +
+          DATA.RITUALS.map((r) => {
+            const locked = s.totalInfluence < r.unlockAt;
+            const cd = game.ritualCooldownRemaining(r, now);
+            const activeEnd = s.ritualEnds[r.id] || 0;
+            const active = activeEnd > now;
+            const can = game.canCastRitual(r, now);
+            return (
+              '<div class="card ' + (active ? 'amber' : locked ? 'locked' : '') + '">' +
+                '<div class="row"><span style="font-size:18px">' + r.icon + '</span><div class="grow"><div class="small bone">' + esc(r.name) + '</div><div class="tiny amber-text">' + esc(r.effectDesc) + '</div></div>' +
+                  (active ? '<span class="badge">' + Fmt.clock((activeEnd - now) / 1000) + '</span>' : '') +
+                '</div>' +
+                (locked
+                  ? '<div class="tiny muted">Откроется при ' + Fmt.n(r.unlockAt) + ' всего влияния</div>'
+                  : cd > 0
+                    ? '<button class="btn panel-btn small-btn" disabled>ОТКАТ ' + Fmt.clock(cd) + '</button>'
+                    : '<button class="btn small-btn" data-act="ritual" data-id="' + r.id + '"' + (can ? '' : ' disabled') + '>ПРОВЕСТИ<span class="sub">' + Fmt.n(r.cost) + ' влияния</span></button>') +
+              '</div>'
+            );
+          }).join('') +
+          '</div>' +
+        '</div>' +
+      '</div>'
     );
   }
 
@@ -316,46 +589,55 @@
       for (const id of s.ownedCountries) sum += game.sphereSegmentsOf(id, sphere.id);
       return sum / s.ownedCountries.length / DATA.SPHERE_SEGMENTS * 100;
     };
+    const countryCards = DATA.COUNTRIES.map((def) => {
+      const owned = game.countryOwned(def.id);
+      const cap = game.isCountryCaptured(def.id);
+      const cost = game.countryCost(def);
+      return (
+        '<div class="card country-row ' + (cap ? 'amber' : owned ? '' : '') + '" data-act="open" data-modal="country" data-id="' + def.id + '">' +
+          '<div class="row"><span style="font-size:18px;width:26px;text-align:center">' + def.icon + '</span>' +
+            '<div class="grow"><div class="small bone">' + esc(def.name) + '</div>' +
+            (owned
+              ? '<div class="tiny amber-text">Под Пактом · ' + Math.round(game.countrySpherePercent(def.id)) + '% · ' + game.branchCount(def.id) + '/' + def.cities.length + ' филиалов</div>'
+              : '<div class="tiny muted">Обращение: ' + Fmt.n(cost) + ' влияния</div>') +
+            '</div>' +
+            (cap ? '<span class="badge">ЗАХВАЧЕНА</span>' : owned ? '<span class="badge">НАШЕ</span>' : '') +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
     return (
       sectionTitle('КАРТА МИРА', '13 реальных стран. Обращай страны через сферы влияния: улицу, веру, СМИ, бизнес, власть и звёзд.') +
-      '<div class="world-map"><canvas id="world-map-canvas" width="320" height="180"></canvas></div>' +
-      '<div class="panel amber">' +
-        stat('Стран под началом', s.ownedCountries.length + ' из ' + DATA.COUNTRIES.length) +
-        stat('Полностью под Пактом', captured + ' из ' + DATA.COUNTRIES.length, captured > 0 ? 'amber-text' : '') +
-        stat('Сфер под контролем', game.controlledSphereCount + ' из ' + (DATA.COUNTRIES.length * DATA.SPHERES.length)) +
-        stat('Доход стран', '+' + Fmt.rate(game.countryIncomePerSecond) + ' /с', 'amber-text') +
-        stat('Общий доход секты', '+' + Fmt.rate(game.incomePerSecond) + ' /с', 'amber-text') +
-        stat('Главный соперник', 'сила ' + Fmt.n(game.raidState('mainRival').power)) +
+      '<div class="pc-split wide-left">' +
+        '<div class="pc-col">' +
+          '<div class="world-map"><canvas id="world-map-canvas" width="640" height="360"></canvas></div>' +
+          '<div class="panel amber">' +
+            stat('Стран под началом', s.ownedCountries.length + ' из ' + DATA.COUNTRIES.length) +
+            stat('Полностью под Пактом', captured + ' из ' + DATA.COUNTRIES.length, captured > 0 ? 'amber-text' : '') +
+            stat('Сфер под контролем', game.controlledSphereCount + ' из ' + (DATA.COUNTRIES.length * DATA.SPHERES.length)) +
+            stat('Доход стран', '+' + Fmt.rate(game.countryIncomePerSecond) + ' /с', 'amber-text') +
+            stat('Общий доход секты', '+' + Fmt.rate(game.incomePerSecond) + ' /с', 'amber-text') +
+            stat('Главный соперник', 'сила ' + Fmt.n(game.raidState('mainRival').power)) +
+          '</div>' +
+        '</div>' +
+        '<div class="pc-col">' +
+          '<div class="panel">' +
+            '<div class="small muted" style="text-align:center;margin-bottom:6px">ЗАХВАТ МИРА ПО СФЕРАМ</div>' +
+            DATA.SPHERES.map((sp) => {
+              const avg = avgRow(sp);
+              return '<div class="row" style="margin-top:4px"><span style="width:78px" class="tiny">' + sp.name + '</span><div class="bar grow"><i style="width:' + Math.max(2, avg) + '%"></i></div><span class="tiny amber-text" style="width:34px;text-align:right">' + Math.round(avg) + '%</span></div>';
+            }).join('') +
+          '</div>' +
+          '<div class="cards-grid compact">' +
+            '<button class="nav-btn" data-act="open" data-modal="missions">' +
+              '<span class="icon">✈</span><span class="grow"><span class="title">МИССИИ</span><span class="sub" style="display:block">В пути: ' + activeMissions + ' из ' + DATA.MISSIONS.maxActive + ' · скидок получено: ' + discounts + '</span></span><span class="chev">›</span>' +
+            '</button>' +
+            (s.finaleUnlocked ? '<button class="nav-btn" data-act="open" data-modal="finale"><span class="icon">👑</span><span class="grow"><span class="title">ЗЕМЛЯ ПОД ПАКТОМ</span><span class="sub" style="display:block">Финал открыт: все страны мира под знаменем секты.</span></span><span class="chev">›</span></button>' : '') +
+          '</div>' +
+        '</div>' +
       '</div>' +
-      '<div class="panel">' +
-        '<div class="small muted" style="text-align:center;margin-bottom:6px">ЗАХВАТ МИРА ПО СФЕРАМ</div>' +
-        DATA.SPHERES.map((sp) => {
-          const avg = avgRow(sp);
-          return '<div class="row" style="margin-top:4px"><span style="width:78px" class="tiny">' + sp.name + '</span><div class="bar grow"><i style="width:' + Math.max(2, avg) + '%"></i></div><span class="tiny amber-text" style="width:34px;text-align:right">' + Math.round(avg) + '%</span></div>';
-        }).join('') +
-      '</div>' +
-      '<button class="nav-btn" data-act="open" data-modal="missions">' +
-        '<span class="icon">✈</span><span class="grow"><span class="title">МИССИИ</span><span class="sub" style="display:block">В пути: ' + activeMissions + ' из ' + DATA.MISSIONS.maxActive + ' · скидок получено: ' + discounts + '</span></span><span class="chev">›</span>' +
-      '</button>' +
-      (s.finaleUnlocked ? '<button class="nav-btn" data-act="open" data-modal="finale"><span class="icon">👑</span><span class="grow"><span class="title">ЗЕМЛЯ ПОД ПАКТОМ</span><span class="sub" style="display:block">Финал открыт: все страны мира под знаменем секты.</span></span><span class="chev">›</span></button>' : '') +
-      '<div class="row" style="justify-content:center"><span class="tiny muted">— СТРАНЫ —</span></div>' +
-      DATA.COUNTRIES.map((def) => {
-        const owned = game.countryOwned(def.id);
-        const cap = game.isCountryCaptured(def.id);
-        const cost = game.countryCost(def);
-        return (
-          '<div class="card country-row ' + (cap ? 'amber' : owned ? '' : '') + '" data-act="open" data-modal="country" data-id="' + def.id + '">' +
-            '<div class="row"><span style="font-size:18px;width:24px;text-align:center">' + def.icon + '</span>' +
-              '<div class="grow"><div class="small bone">' + esc(def.name) + '</div>' +
-              (owned
-                ? '<div class="tiny amber-text">Под Пактом · ' + Math.round(game.countrySpherePercent(def.id)) + '% · ' + game.branchCount(def.id) + '/' + def.cities.length + ' филиалов</div>'
-                : '<div class="tiny muted">Обращение: ' + Fmt.n(cost) + ' влияния</div>') +
-              '</div>' +
-              (cap ? '<span class="badge">ЗАХВАЧЕНА</span>' : owned ? '<span class="badge">НАШЕ</span>' : '') +
-            '</div>' +
-          '</div>'
-        );
-      }).join('')
+      '<div class="row center"><span class="tiny muted">— СТРАНЫ —</span></div>' +
+      '<div class="cards-grid compact">' + countryCards + '</div>'
     );
   }
 
@@ -364,36 +646,43 @@
   // ======================================================================
   function viewRaids() {
     const s = game.state;
+    const targetCards = DATA.RAID_TARGETS.map((def) => {
+      const st = game.raidState(def.id);
+      const maxP = def.isMainRival ? st.power : game.raidTargetMaxPower(def.id);
+      const pct = maxP > 0 ? clamp(st.power / maxP * 100, 0, 100) : 0;
+      return (
+        '<div class="card country-row" data-act="open" data-modal="target" data-id="' + def.id + '">' +
+          '<div class="row"><span style="font-size:18px;width:26px;text-align:center">' + def.icon + '</span>' +
+            '<div class="grow"><div class="small bone">' + esc(def.name) + '</div>' +
+              '<div class="tiny muted">' + esc(def.flavor) + '</div></div>' +
+            '<span class="chev muted">›</span>' +
+          '</div>' +
+          '<div class="bar red"><i style="width:' + Math.max(3, pct) + '%"></i></div>' +
+          '<div class="row between"><span class="tiny amber-text">Сила: ' + Fmt.n(st.power) + (def.isMainRival ? '' : ' / ' + Fmt.n(maxP)) + '</span><span class="tiny muted">Архивы: ' + st.archives + ' · разгромов: ' + st.defeated + '</span></div>' +
+        '</div>'
+      );
+    }).join('');
     return (
       sectionTitle('РЕЙДЫ И БЕЗДНА', 'Ослабляй чужие секты операциями, собирай трофеи и эссенцию бездны, проходи испытания тьмы.') +
-      '<div class="panel amber">' +
-        stat('Сила рейдов', Fmt.n(game.raidPower), 'amber-text') +
-        stat('Военные трофеи', String(s.raidTrophies)) +
-        stat('Эссенция бездны', String(s.abyssEssence)) +
-        stat('Побед / поражений', s.totalRaidsWon + ' / ' + s.totalRaidsLost) +
-        stat('Разгромлено сект', String(s.totalRaidsDefeated)) +
+      '<div class="pc-split">' +
+        '<div class="pc-col">' +
+          '<div class="panel amber">' +
+            stat('Сила рейдов', Fmt.n(game.raidPower), 'amber-text') +
+            stat('Военные трофеи', String(s.raidTrophies)) +
+            stat('Эссенция бездны', String(s.abyssEssence)) +
+            stat('Побед / поражений', s.totalRaidsWon + ' / ' + s.totalRaidsLost) +
+            stat('Разгромлено сект', String(s.totalRaidsDefeated)) +
+          '</div>' +
+        '</div>' +
+        '<div class="pc-col">' +
+          '<div class="row">' +
+            '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="abyssTree">🌳 ДРЕВО БЕЗДНЫ</button>' +
+            '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="abyssTrials">🚪 ИСПЫТАНИЯ БЕЗДНЫ<span class="sub">этаж ' + (s.abyssTrialFloor + 1) + ' из ' + DATA.ABYSS_FLOORS.length + '</span></button>' +
+          '</div>' +
+        '</div>' +
       '</div>' +
-      '<div class="row">' +
-        '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="abyssTree">🌳 ДРЕВО БЕЗДНЫ</button>' +
-        '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="abyssTrials">🚪 ИСПЫТАНИЯ БЕЗДНЫ<span class="sub">этаж ' + (s.abyssTrialFloor + 1) + ' из ' + DATA.ABYSS_FLOORS.length + '</span></button>' +
-      '</div>' +
-      '<div class="row" style="justify-content:center"><span class="tiny muted">— СЕКТЫ-ЦЕЛИ —</span></div>' +
-      DATA.RAID_TARGETS.map((def) => {
-        const st = game.raidState(def.id);
-        const maxP = def.isMainRival ? st.power : game.raidTargetMaxPower(def.id);
-        const pct = maxP > 0 ? clamp(st.power / maxP * 100, 0, 100) : 0;
-        return (
-          '<div class="card country-row" data-act="open" data-modal="target" data-id="' + def.id + '">' +
-            '<div class="row"><span style="font-size:18px;width:24px;text-align:center">' + def.icon + '</span>' +
-              '<div class="grow"><div class="small bone">' + esc(def.name) + '</div>' +
-                '<div class="tiny muted">' + esc(def.flavor) + '</div></div>' +
-              '<span class="chev muted">›</span>' +
-            '</div>' +
-            '<div class="bar red"><i style="width:' + Math.max(3, pct) + '%"></i></div>' +
-            '<div class="row between"><span class="tiny amber-text">Сила: ' + Fmt.n(st.power) + (def.isMainRival ? '' : ' / ' + Fmt.n(maxP)) + '</span><span class="tiny muted">Архивы: ' + st.archives + ' · разгромов: ' + st.defeated + '</span></div>' +
-          '</div>'
-        );
-      }).join('')
+      '<div class="row center"><span class="tiny muted">— СЕКТЫ-ЦЕЛИ —</span></div>' +
+      '<div class="cards-grid compact">' + targetCards + '</div>'
     );
   }
 
@@ -420,8 +709,9 @@
         stat('Перерождений', String(s.rebirths)) +
         stat('Влияния за забег', Fmt.n(s.runInfluence)) +
         stat('Перерождение принесёт', earned > 0 ? '+' + earned + ' печатей' : 'пока 0 печатей') +
-        '<button class="btn small-btn" data-act="open" data-modal="prestige">🔄 ПРЕСТИЖ И ПЕЧАТИ</button>' +
+        '<div style="margin-top:8px"><button class="btn small-btn" data-act="open" data-modal="prestige">🔄 ПРЕСТИЖ И ПЕЧАТИ</button></div>' +
       '</div>' +
+      '<div class="cards-grid">' +
       moreNav('stats', '📊', 'СТАТИСТИКА', 'Все показатели секты за всё время') +
       moreNav('sect', '⛧', 'СЕКТА', 'Профиль секты и люди, вступившие в неё') +
       moreNav('achievements', '🏆', 'ДОСТИЖЕНИЯ', 'Взято: ' + s.claimedAchievements.length + ' из ' + DATA.ACHIEVEMENTS.length) +
@@ -431,7 +721,55 @@
       moreNav('market', '⚖', 'ЧЁРНЫЙ РЫНОК', 'Ежедневные лоты за трофеи и эссенцию') +
       moreNav('inquisition', '🔎', 'ДЕЛА ИНКВИЗИЦИИ', 'Ересь в обращённых странах · дел: ' + s.heresyCases.length) +
       moreNav('familiars', '🐈', 'ФАМИЛЬЯРЫ БЕЗДНЫ', 'Шесть фамильяров и их постоянные бонусы') +
-      moreNav('settings', '⚙', 'НАСТРОЙКИ', 'Темы, звук, тактильный отклик и сброс')
+      moreNav('settings', '⚙', 'НАСТРОЙКИ', 'Темы, звук, разрешение и полноэкранный режим') +
+      '</div>'
+    );
+  }
+
+  // ======================================================================
+  //  Вкладка «Секта» — как на iOS: профиль общины и люди
+  // ======================================================================
+  function viewSect() {
+    const s = game.state;
+    const people = s.sectPeople || [];
+    const cards = people.length
+      ? people.map((person) => {
+          const hash = String(person.name || '').split('').reduce((a, c) => a + c.charCodeAt(0), 7);
+          const variant = hash % 4;
+          const roleName = variant === 3 ? 'Жрец' : variant === 2 ? 'Епископ' : 'Послушник';
+          const roleKey = variant === 3 ? 'flame' : variant === 2 ? 'crown' : 'cultist';
+          return (
+            '<div class="card">' +
+              '<div class="row">' +
+                '<span class="hydrated-icon">' + icon(roleKey, 24, themeDef().palette.amberHi) + '</span>' +
+                '<div class="grow">' +
+                  '<div class="small bone">' + esc(person.name) + '</div>' +
+                  '<div class="tiny amber-text">' + roleName + ' · в секте с ' + Fmt.date(person.joinedAt || s.startedAt) + '</div>' +
+                '</div>' +
+                '<span class="badge">ВЕРЕН</span>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('')
+      : '<div class="panel small muted full-span">В секте пока нет людей. Они приходят по мере роста паствы.</div>';
+    const p = themeDef().palette;
+    return (
+      sectionTitle('СЕКТА', 'Штаб общины: вера, люди и порядок. Люди приходят по мере роста паствы.') +
+      '<div class="panel amber">' +
+        '<div class="row">' +
+          '<span class="hydrated-icon">' + icon(PX && PX.motifName ? PX.motifName(s.theme) : 'flame', 26, p.amberHi) + '</span>' +
+          '<div class="grow">' +
+            '<div class="small bone">СЕКТА «ТЁМНЫЙ ПАКТ»</div>' +
+            '<div class="tiny muted">Основана ' + Fmt.duration(s.playSeconds) + ' назад · вера и порядок под Пактом</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="grid3" style="margin-top:10px">' +
+          '<div class="panel" style="padding:8px">' + stat('ЛЮДИ', people.length + ' из 200', 'amber-text') + '</div>' +
+          '<div class="panel" style="padding:8px">' + stat('ОБРАЩЕНО СТРАН', s.ownedCountries.length + ' из ' + DATA.COUNTRIES.length) + '</div>' +
+          '<div class="panel" style="padding:8px">' + stat('ТРОФЕИ', String(s.raidTrophies)) + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="cards-grid compact">' + cards + '</div>'
     );
   }
 
@@ -1139,15 +1477,64 @@
     );
   }
 
+  function displayPanelHtml() {
+    const st = displayState.settings;
+    const modes = displayState.modes.length ? displayState.modes.slice() : fallbackDisplayModes();
+    const curKey = st.width + 'x' + st.height;
+    if (!modes.some((m) => m.width === st.width && m.height === st.height)) {
+      modes.unshift({ width: st.width, height: st.height, aspect: st.aspect, label: st.width + ' × ' + st.height });
+    }
+    const options = modes.map((m) => {
+      const value = m.width + 'x' + m.height;
+      return '<option value="' + value + '"' + (value === curKey ? ' selected' : '') + '>' +
+        esc(m.width + ' × ' + m.height + (m.aspect && ASPECT_RATIOS[m.aspect] ? ' · ' + m.aspect : '')) +
+        '</option>';
+    }).join('');
+    const screenLine = displayState.display && displayState.display.size
+      ? 'Экран: ' + displayState.display.size.width + ' × ' + displayState.display.size.height + (displayState.display.scaleFactor ? ' · масштаб ' + displayState.display.scaleFactor + '×' : '')
+      : 'Список разрешений: стандартные и текущие';
+    return (
+      '<div class="panel amber">' +
+        '<div class="row between" style="margin-bottom:8px"><div class="small bone">ЭКРАН</div><div class="tiny amber-text no-wrap">' + st.width + ' × ' + st.height + ' · ' + esc(st.aspect) + '</div></div>' +
+        '<div class="tiny muted" style="margin-bottom:4px">РЕЖИМ ОКНА</div>' +
+        '<div class="seg-row">' +
+          '<button class="seg-btn ' + (st.mode === 'window' ? 'active' : '') + '" data-act="display-mode" data-mode="window">ОКОННЫЙ</button>' +
+          '<button class="seg-btn ' + (st.mode === 'borderless' ? 'active' : '') + '" data-act="display-mode" data-mode="borderless">БЕЗРАМОЧНЫЙ F11</button>' +
+        '</div>' +
+        '<div class="tiny muted" style="margin:10px 0 4px">СООТНОШЕНИЕ СТОРОН</div>' +
+        '<div class="seg-row">' +
+          DISPLAY_ASPECTS.map((a) => '<button class="seg-btn ' + (st.aspect === a ? 'active' : '') + '" data-act="display-aspect" data-aspect="' + a + '">' + a + '</button>').join('') +
+        '</div>' +
+        '<div class="tiny muted" style="margin:10px 0 4px">РАЗРЕШЕНИЕ</div>' +
+        '<select id="display-resolution" class="select">' + options + '</select>' +
+        '<div class="row" style="margin-top:10px">' +
+          '<button class="btn amber-btn small-btn flex-btn" data-act="display-apply">ПРИМЕНИТЬ</button>' +
+          '<button class="btn panel-btn small-btn flex-btn" data-act="display-rescan">ОБНОВИТЬ СПИСОК</button>' +
+        '</div>' +
+        '<div class="display-info" style="margin-top:8px">' +
+          esc(screenLine) + '<br>' +
+          'Безрамочный режим разворачивает игру на весь экран поверх панели задач. F11 переключает режим, Esc выходит из полноэкранного. В списке есть пользовательские разрешения Windows и NVIDIA.' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   function modalSettings() {
     const s = game.state;
-    const toggleBtn = (key, label, value) => '<button class="btn panel-btn small-btn" data-act="toggle-setting" data-key="' + key + '">' + label + ': ' + (value ? 'ВКЛ' : 'ВЫКЛ') + '</button>';
+    const toggleBtn = (key, label, value) => '<button class="seg-btn ' + (value ? 'active' : '') + '" data-act="toggle-setting" data-key="' + key + '">' + label + ': ' + (value ? 'ВКЛ' : 'ВЫКЛ') + '</button>';
     const themes = DATA.THEMES.map((t) => {
       const unlocked = game.themeUnlocked(t.id);
       const active = s.theme === t.id;
+      const motif = PX && PX.motifName ? PX.motifName(t.id) : 'flame';
+      const pal = t.palette;
+      const swatches = [pal.bg, pal.panel, pal.panelHi, pal.purple, pal.redBright, pal.amberHi, pal.bone];
       return (
-        '<div class="card ' + (active ? 'amber' : unlocked ? '' : 'locked') + '">' +
-          '<div class="row"><span style="font-size:18px">' + t.icon + '</span><div class="grow"><div class="small bone">' + esc(t.name) + '</div><div class="tiny muted">' + esc(t.tagline) + '</div></div></div>' +
+        '<div class="theme-card ' + (active ? 'active' : '') + (unlocked ? '' : ' locked') + '">' +
+          '<div class="row">' +
+            '<span class="hydrated-icon">' + icon(motif, 24, pal.amberHi) + '</span>' +
+            '<div class="grow"><div class="small bone">' + esc(t.name) + '</div><div class="tiny muted">' + esc(t.tagline) + '</div></div>' +
+          '</div>' +
+          '<div class="theme-swatches">' + swatches.map((c) => '<span class="theme-swatch" style="background:' + c + '"></span>').join('') + '</div>' +
           '<div class="tiny ' + (unlocked ? 'amber-text' : 'red-text') + '">' + esc(unlocked ? 'Доступна' : t.unlockText) + '</div>' +
           (active
             ? '<div class="badge">АКТИВНА</div>'
@@ -1157,16 +1544,24 @@
     }).join('');
     return (
       modalHead('НАСТРОЙКИ') +
-      '<div class="panel">' +
-        '<div class="row">' + toggleBtn('hapticsOn', 'Отклик', s.hapticsOn) + toggleBtn('ambientOn', 'Эмбиент', s.ambientOn) + toggleBtn('effectsOn', 'Звуки', s.effectsOn) + '</div>' +
-        '<div class="tiny muted" style="margin-top:6px">Прогресс сохраняется автоматически каждые 5 секунд и при закрытии окна.</div>' +
+      '<div class="settings-grid">' +
+        displayPanelHtml() +
+        '<div class="pc-col">' +
+          '<div class="panel">' +
+            '<div class="small bone" style="margin-bottom:8px">ЗВУК И ОТКЛИК</div>' +
+            '<div class="seg-row">' + toggleBtn('hapticsOn', 'Отклик', s.hapticsOn) + toggleBtn('ambientOn', 'Эмбиент', s.ambientOn) + toggleBtn('effectsOn', 'Звуки', s.effectsOn) + '</div>' +
+            '<div class="tiny muted" style="margin-top:8px">Прогресс сохраняется автоматически каждые 5 секунд и при закрытии окна.</div>' +
+          '</div>' +
+          '<div class="panel">' +
+            '<div class="small bone" style="margin-bottom:6px">СБРОС ПРОГРЕССА</div>' +
+            (ui.resetConfirm
+              ? '<button class="btn" data-act="reset-step">ТОЧНО СЖЕЧЬ ВСЁ?<span class="sub">прогресс, реликвии, печати и темы будут удалены</span></button>'
+              : '<button class="btn panel-btn" data-act="reset-step">СЖЕЧЬ ВСЁ</button>') +
+          '</div>' +
+        '</div>' +
       '</div>' +
-      '<div class="small muted">ТЕМЫ ОФОРМЛЕНИЯ</div>' +
-      themes +
-      '<div class="small muted">СБРОС ПРОГРЕССА</div>' +
-      (ui.resetConfirm
-        ? '<button class="btn" data-act="reset-step">ТОЧНО СЖЕЧЬ ВСЁ?<span class="sub">прогресс, реликвии, печати и темы будут удалены</span></button>'
-        : '<button class="btn panel-btn" data-act="reset-step">СЖЕЧЬ ВСЁ</button>') +
+      '<div class="small muted">ТЕМЫ ОФОРМЛЕНИЯ · ' + game.unlockedThemeCount + ' из ' + DATA.THEMES.length + '</div>' +
+      '<div class="cards-grid">' + themes + '</div>' +
       modalClose()
     );
   }
@@ -1264,103 +1659,123 @@
     root.innerHTML = '<div class="modal-backdrop"><div class="modal">' + content + '</div></div>';
     const box = root.querySelector('.modal');
     if (box && ui.modal && !game.offlineGain && !game.state.pendingEvent) box.scrollTop = prevScroll;
+    hydrateIcons(root);
     drawModalCanvases();
   }
 
   // ======================================================================
   //  Отрисовка canvas
   // ======================================================================
-  function drawAltarCanvas() {
+  let altarFrameTime = 0;
+
+  function drawAltarCanvas(t) {
     const canvas = document.getElementById('altar-canvas');
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx) return;
-    const p = themeDef().palette;
-    const cell = 10;
-    ctx.clearRect(0, 0, 220, 220);
-    // фон-свечение
-    const grad = ctx.createRadialGradient(110, 120, 10, 110, 120, 110);
+    const def = themeDef();
+    const time = typeof t === 'number' ? t : altarFrameTime;
+    if (window.DPAltars && typeof window.DPAltars.draw === 'function') {
+      window.DPAltars.draw(ctx, def.id, def.palette, time);
+      return;
+    }
+    const p = def.palette;
+    const W = canvas.width || 270;
+    const H = canvas.height || 260;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#020106';
+    ctx.fillRect(0, 0, W, H);
+    const grad = ctx.createRadialGradient(W / 2, H * 0.56, 8, W / 2, H * 0.56, W * 0.62);
     grad.addColorStop(0, p.glow + '55');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 220, 220);
+    ctx.fillRect(0, 0, W, H);
+    const cell = 10;
     const px = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x * cell, y * cell, w * cell, h * cell); };
-    // пол
-    px(2, 18, 18, 3, p.purple);
-    px(1, 20, 20, 2, p.panelHi);
-    // алтарь: основание и столешница
-    px(5, 15, 12, 4, p.panelHi);
-    px(5, 15, 12, 1, p.bone);
-    px(4, 14, 14, 1, p.bone);
-    px(5, 16, 12, 1, p.red);
-    // ткань
-    px(9, 16, 4, 3, p.red);
-    px(10, 17, 2, 2, p.amber);
-    // свечи
-    const candles = [[3, 8], [17, 8]];
-    for (const [cx, cy] of candles) {
-      px(cx, cy, 1, 6, p.bone);
-      px(cx, cy + 6, 2, 1, p.bone);
-      px(cx, cy - 1, 1, 1, p.amber);
-      px(cx, cy - 2, 1, 1, p.amberHi);
-    }
-    // перевёрнутый крест / пентаграмма на столешнице
-    ctx.fillStyle = p.amberHi;
-    ctx.fillRect(109, 145, 2, 10);
-    ctx.fillRect(103, 148, 14, 2);
-    ctx.fillRect(108, 158, 4, 2);
-    // череп-символ по центру над алтарём
-    px(10, 6, 2, 2, p.bone);
-    px(9, 7, 4, 2, p.bone);
-    px(10, 7, 1, 1, p.panel);
-    px(11, 7, 1, 1, p.panel);
-    px(10, 9, 2, 1, p.bone);
-    // угольки
-    for (let i = 0; i < 6; i++) {
-      const x = 2 + ((i * 7) % 18);
-      const y = 5 + ((i * 5) % 7);
-      ctx.fillStyle = i % 2 ? p.redBright : p.amber;
-      ctx.fillRect(x * cell, y * cell, 2, 2);
-    }
+    px(2, 20, 23, 3, p.purple);
+    px(1, 22, 25, 2, p.panelHi);
+    px(7, 17, 13, 4, p.panelHi);
+    px(7, 17, 13, 1, p.bone);
+    px(6, 16, 15, 1, p.bone);
+    px(7, 18, 13, 1, p.red);
+    px(12, 18, 3, 3, p.red);
+    px(13, 19, 1, 1, p.amber);
+    px(4, 10, 2, 7, p.bone);
+    px(21, 10, 2, 7, p.bone);
+    px(4, 9, 2, 1, p.amber);
+    px(21, 9, 2, 1, p.amberHi);
+    px(12, 6, 3, 3, p.bone);
+    px(11, 8, 5, 3, p.bone);
+    px(12, 8, 1, 1, p.panel);
+    px(14, 8, 1, 1, p.panel);
   }
 
   function drawWorldMap() {
     const canvas = document.getElementById('world-map-canvas');
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx) return;
     const p = themeDef().palette;
-    const cell = 10;
+    const W = canvas.width || 640;
+    const H = canvas.height || 360;
+    const mask = DATA.WORLD_MASK;
+    const rows = mask.length;
+    const cols = mask[0].length;
+    const cell = Math.max(4, Math.floor(W / cols));
+    const ox = Math.floor((W - cols * cell) / 2);
+    const oy = Math.floor((H - rows * cell) / 2);
     ctx.fillStyle = '#050b16';
-    ctx.fillRect(0, 0, 320, 180);
-    ctx.fillStyle = '#1a2a22';
-    for (let y = 0; y < DATA.WORLD_MASK.length; y++) {
-      const row = DATA.WORLD_MASK[y];
-      for (let x = 0; x < row.length; x++) {
-        if (row[x] === '#') ctx.fillRect(x * cell, y * cell, cell, cell);
+    ctx.fillRect(0, 0, W, H);
+    // блики на воде
+    ctx.fillStyle = 'rgba(60, 110, 150, 0.28)';
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        if (mask[y][x] === '#' || (x * 5 + y * 7) % 11 !== 0) continue;
+        ctx.fillRect(ox + x * cell + Math.floor(cell / 2), oy + y * cell + Math.floor(cell / 2), Math.max(2, Math.floor(cell / 10)), Math.max(2, Math.floor(cell / 10)));
       }
     }
+    // суша
+    for (let y = 0; y < rows; y++) {
+      const row = mask[y];
+      for (let x = 0; x < row.length; x++) {
+        if (row[x] !== '#') continue;
+        const n = (x * 3 + y * 5) % 4;
+        ctx.fillStyle = n === 0 ? '#22352a' : n === 1 ? '#1a2a22' : '#1e3026';
+        ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell);
+      }
+    }
+    // страны
     for (const def of DATA.COUNTRIES) {
       const owned = game.countryOwned(def.id);
       const captured = game.isCountryCaptured(def.id);
+      const rx = ox + def.mapX * cell;
+      const ry = oy + def.mapY * cell;
+      const rw = def.mapW * cell;
+      const rh = def.mapH * cell;
       if (owned) {
-        ctx.globalAlpha = captured ? 0.9 : 0.55;
+        ctx.globalAlpha = captured ? 0.82 : 0.5;
         ctx.fillStyle = captured ? p.redBright : p.amber;
-        ctx.fillRect(def.mapX * cell, def.mapY * cell, def.mapW * cell, def.mapH * cell);
+        ctx.fillRect(rx, ry, rw, rh);
         ctx.globalAlpha = 1;
         ctx.strokeStyle = captured ? p.redBright : p.amberHi;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(def.mapX * cell + 1, def.mapY * cell + 1, def.mapW * cell - 2, def.mapH * cell - 2);
+        ctx.lineWidth = Math.max(2, Math.round(cell / 8));
+        const inset = Math.round(cell / 10);
+        ctx.strokeRect(rx + inset, ry + inset, rw - inset * 2, rh - inset * 2);
       } else {
-        ctx.strokeStyle = 'rgba(140,122,153,0.45)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(def.mapX * cell + 2, def.mapY * cell + 2, def.mapW * cell - 4, def.mapH * cell - 4);
+        ctx.strokeStyle = 'rgba(140, 122, 153, 0.5)';
+        ctx.lineWidth = Math.max(1, Math.round(cell / 12));
+        const inset = Math.round(cell / 5);
+        ctx.strokeRect(rx + inset, ry + inset, rw - inset * 2, rh - inset * 2);
       }
     }
-    // прицел-пятиконечная звезда в центре
+    // компас в правом верхнем углу
     ctx.fillStyle = p.amberHi;
-    ctx.font = '14px monospace';
-    ctx.fillText('✦', 152, 96);
+    const cx = W - 28;
+    const cy = 26;
+    ctx.fillRect(cx - 1, cy - 10, 2, 20);
+    ctx.fillRect(cx - 10, cy - 1, 20, 2);
+    ctx.fillRect(cx - 5, cy - 5, 2, 2);
+    ctx.fillRect(cx + 3, cy + 3, 2, 2);
   }
 
   function drawShrineCanvas(canvas) {
@@ -1403,6 +1818,7 @@
     switch (ui.tab) {
       case 'temple': return viewTemple();
       case 'disciples': return viewDisciples();
+      case 'sect': return viewSect();
       case 'rituals': return viewRituals();
       case 'world': return viewWorld();
       case 'raids': return viewRaids();
@@ -1422,6 +1838,7 @@
     scroll.innerHTML = '<div class="tab-view">' + renderTab() + '</div>';
     scroll.scrollTop = tabChanged ? 0 : prev;
     ui._renderedTab = ui.tab;
+    hydrateIcons(scroll);
     drawCanvases();
     renderModal();
   }
@@ -1676,6 +2093,27 @@
           }
         }
         break;
+      case 'display-mode': {
+        const mode = el.dataset.mode;
+        if (mode !== 'window' && mode !== 'borderless') break;
+        displayApply({ mode }, { notify: false });
+        render();
+        break;
+      }
+      case 'display-aspect': {
+        const aspect = el.dataset.aspect;
+        if (!ASPECT_RATIOS[aspect]) break;
+        const best = bestModeForAspect(aspect);
+        displayApply({ aspect, width: best.width, height: best.height }, { notify: false });
+        render();
+        break;
+      }
+      case 'display-apply':
+        displayApply({}, { notify: true });
+        break;
+      case 'display-rescan':
+        rescanDisplayModes(true);
+        break;
       case 'set-theme':
         if (game.selectTheme(el.dataset.id)) { soundTap(); render(); }
         break;
@@ -1713,6 +2151,38 @@
     }
   }
 
+  function onChange(e) {
+    const target = e.target;
+    if (!target || target.id !== 'display-resolution') return;
+    const parts = String(target.value || '').split('x');
+    const w = Math.round(Number(parts[0]));
+    const h = Math.round(Number(parts[1]));
+    if (!Number.isFinite(w) || !Number.isFinite(h)) return;
+    const patch = { width: w, height: h };
+    const autoAspect = aspectFromSize(w, h);
+    if (autoAspect) patch.aspect = autoAspect;
+    displayApply(patch, { notify: false });
+    render();
+  }
+
+  function startAltarAnimation() {
+    if (typeof window.requestAnimationFrame !== 'function') return;
+    let last = 0;
+    const loop = (ts) => {
+      const stamp = typeof ts === 'number' ? ts : Date.now();
+      if (stamp - last >= 66) {
+        last = stamp;
+        const modalOpen = !!(ui.modal || game.offlineGain || game.state.pendingEvent);
+        if (ui.tab === 'temple' && !modalOpen) {
+          altarFrameTime = stamp / 1000;
+          drawAltarCanvas(altarFrameTime);
+        }
+      }
+      window.requestAnimationFrame(loop);
+    };
+    window.requestAnimationFrame(loop);
+  }
+
   // ---------- Инициализация ----------
   function init() {
     document.addEventListener('pointerdown', () => { ui.pointerDown = true; }, true);
@@ -1721,6 +2191,8 @@
     }, true);
     document.addEventListener('pointercancel', () => { ui.pointerDown = false; }, true);
     document.addEventListener('click', onClick);
+    document.addEventListener('change', onChange);
+    window.addEventListener('resize', applyViewportFrame);
     window.addEventListener('beforeunload', () => game.save());
     let lastTick = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     setInterval(() => {
@@ -1737,7 +2209,9 @@
       render();
     }, 700);
     applyTheme();
+    loadDisplayState();
     render();
+    startAltarAnimation();
     // Если открылся весь прогресс заново — быстрый приветственный тост
     if (!game.loadedFromSave) toast('Секта основана. Тапни по алтарю, чтобы начать.');
   }

@@ -235,8 +235,10 @@ console.log('Engine smoke tests: OK');
   const w = dom.window;
   const errors = [];
   w.addEventListener('error', (e) => errors.push(e.error || e.message));
+  w.eval(fs.readFileSync(path.join(srcDir, 'glyphs.js'), 'utf8'));
   w.eval(fs.readFileSync(path.join(srcDir, 'data.js'), 'utf8'));
   w.eval(fs.readFileSync(path.join(srcDir, 'game.js'), 'utf8'));
+  w.eval(fs.readFileSync(path.join(srcDir, 'altars.js'), 'utf8'));
   // Подменяем canvas-контекст (jsdom без canvas)
   w.HTMLCanvasElement.prototype.getContext = function () { return null; };
   w.eval(fs.readFileSync(path.join(srcDir, 'ui.js'), 'utf8'));
@@ -246,9 +248,9 @@ console.log('Engine smoke tests: OK');
     doc.dispatchEvent(new w.Event('DOMContentLoaded'));
   }
   assert.ok(doc.querySelector('#topbar').innerHTML.includes('✦'), 'верхняя панель отрисована');
-  assert.equal(doc.querySelectorAll('.tab-btn').length, 6, 'шесть вкладок');
+  assert.equal(doc.querySelectorAll('.tab-btn').length, 7, 'семь вкладок');
   // Переключаем вкладки и проверяем, что рендер не падает
-  for (const tab of ['disciples', 'rituals', 'world', 'raids', 'more', 'temple']) {
+  for (const tab of ['disciples', 'sect', 'rituals', 'world', 'raids', 'more', 'temple']) {
     const btn = doc.querySelector('[data-act="tab"][data-tab="' + tab + '"]');
     assert.ok(btn, 'кнопка вкладки ' + tab);
     btn.click();
@@ -268,6 +270,24 @@ console.log('Engine smoke tests: OK');
     doc.body.appendChild(fake);
     fake.click();
     assert.ok(doc.querySelector('.modal'), 'модалка ' + kind + ' открывается');
+    if (kind === 'settings') {
+      assert.ok(doc.querySelector('.modal #display-resolution'), 'выбор разрешения в настройках');
+      assert.equal(doc.querySelectorAll('.modal [data-act="display-aspect"]').length, 5, 'пять соотношений сторон');
+      assert.equal(doc.querySelectorAll('.modal [data-act="display-mode"]').length, 2, 'два режима окна');
+      const borderless = doc.querySelector('.modal [data-act="display-mode"][data-mode="borderless"]');
+      borderless.click();
+      assert.ok(doc.querySelector('.modal [data-act="display-mode"][data-mode="borderless"]').classList.contains('active'), 'выбран режим без рамок');
+      const backWindow = doc.querySelector('.modal [data-act="display-mode"][data-mode="window"]');
+      backWindow.click();
+      assert.ok(doc.querySelector('.modal [data-act="display-mode"][data-mode="window"]').classList.contains('active'), 'выбран оконный режим');
+      const sel = doc.querySelector('.modal #display-resolution');
+      sel.value = '1920x1080';
+      sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+      const saved = JSON.parse(w.localStorage.getItem('darkpact_windows_display_v1'));
+      assert.equal(saved.width, 1920, 'выбранное разрешение сохраняется');
+      assert.equal(saved.height, 1080, 'высота разрешения сохраняется');
+      assert.equal(saved.aspect, '16:9', 'соотношение подбирается по разрешению');
+    }
     const close = doc.querySelector('.modal [data-act="close-modal"]');
     if (close) close.click();
   }

@@ -1,72 +1,110 @@
 import SwiftUI
 import Combine
 
-// MARK: - Верхняя панель: влияние, ученики, доход в секунду (на каждом экране)
+// MARK: - Верхняя панель: влияние, USDT, ученики (на каждом экране)
 
 struct TopBar: View {
     @EnvironmentObject private var game: GameState
 
     var body: some View {
-        if UIStyle.isModern {
-            modernBody
-        } else {
-            pixelBody
+        VStack(spacing: 7) {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: UIStyle.isModern ? 12 : 7, style: .continuous)
+                        .fill(Color.inkPanelHi)
+                    RoundedRectangle(cornerRadius: UIStyle.isModern ? 12 : 7, style: .continuous)
+                        .stroke(Color.inkAmber.opacity(0.75), lineWidth: 1.5)
+                    PixelGlyph(symbol: game.sectEmblem, tint: .inkAmberHi, size: 18)
+                }
+                .frame(width: 34, height: 34)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(game.sectName.uppercased())
+                        .font(.pixel(9, weight: .heavy))
+                        .tracking(1.1)
+                        .foregroundColor(.inkBone.opacity(0.9))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                    HStack(spacing: 4) {
+                        Image(systemName: "person.2.fill")
+                            .font(.pixel(8))
+                            .foregroundColor(.inkRedBright)
+                        Text("\(Fmt.n(game.followers)) учеников")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkDim)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                }
+                Spacer(minLength: 4)
+            }
+
+            HStack(spacing: 7) {
+                currencyTile(symbol: "flame.fill",
+                             tint: .inkAmberHi,
+                             value: Fmt.n(game.influence),
+                             title: "ВЛИЯНИЕ",
+                             subtitle: nil)
+                currencyTile(symbol: "dollarsign.circle.fill",
+                             tint: .inkUsdt,
+                             value: Fmt.n(game.usdt),
+                             title: "USDT",
+                             subtitle: "+\(Fmt.rate(game.incomePerSecond)) /с")
+            }
         }
+        .padding(.horizontal, 12)
+        .padding(.top, 7)
+        .padding(.bottom, 8)
+        .background(topBarBackground)
+        .padding(.horizontal, UIStyle.isModern ? 12 : 8)
+        .padding(.top, UIStyle.isModern ? 6 : 4)
+        .padding(.bottom, 4)
     }
 
-    private var modernBody: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Image(systemName: "flame.fill")
-                        .font(.pixel(14))
-                        .foregroundColor(.inkAmber)
-                        .shadow(color: .inkAmber.opacity(0.6), radius: 6)
-                    Text(Fmt.n(game.influence))
-                        .font(.pixel(24, weight: .heavy))
-                        .foregroundColor(.inkBone)
+    private func currencyTile(symbol: String, tint: Color, value: String,
+                              title: String, subtitle: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                PixelGlyph(symbol: symbol, tint: tint, size: 14)
+                Text(value)
+                    .font(.pixel(18, weight: .heavy))
+                    .foregroundColor(.inkBone)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.18), value: value)
+            }
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.pixel(7, weight: .heavy))
+                    .tracking(1.2)
+                    .foregroundColor(.inkDim)
+                Spacer(minLength: 2)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.pixel(7, weight: .heavy))
+                        .foregroundColor(tint.opacity(0.95))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                        .contentTransition(.numericText())
-                        .animation(.easeOut(duration: 0.2), value: game.influence)
                 }
-                HStack(spacing: 5) {
-                    Image(systemName: "person.2.fill")
-                        .font(.pixel(8))
-                        .foregroundColor(.inkRedBright)
-                    Text("\(Fmt.n(game.followers)) учеников")
-                        .font(.pixel(10))
-                        .foregroundColor(.inkDim)
-                    Text("·")
-                        .font(.pixel(10))
-                        .foregroundColor(.inkDim.opacity(0.6))
-                    Image(systemName: "bolt.fill")
-                        .font(.pixel(8))
-                        .foregroundColor(.inkAmberHi)
-                    Text("+\(Fmt.rate(game.incomePerSecond)) /с")
-                        .font(.pixel(10, weight: .heavy))
-                        .foregroundColor(.inkAmberHi.opacity(0.9))
-                        .contentTransition(.numericText())
-                        .animation(.easeOut(duration: 0.2), value: game.incomePerSecond)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
             }
-            Spacer()
-            ZStack {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(Color.inkAmber.opacity(0.12))
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .stroke(Color.inkAmber.opacity(0.35), lineWidth: 1)
-                Image(systemName: game.sectEmblem)
-                    .font(.pixel(15))
-                    .foregroundColor(.inkAmberHi)
-            }
-            .frame(width: 38, height: 38)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background {
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: UIStyle.isModern ? 14 : 6, style: .continuous)
+                .fill(Color.inkBackground.opacity(UIStyle.isModern ? 0.35 : 0.55))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: UIStyle.isModern ? 14 : 6, style: .continuous)
+                .stroke(tint.opacity(0.35), lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var topBarBackground: some View {
+        if UIStyle.isModern {
             ZStack {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(.ultraThinMaterial)
@@ -75,70 +113,29 @@ struct TopBar: View {
             }
             .compositingGroup()
             .shadow(color: Color.black.opacity(0.38), radius: 14, x: 0, y: 6)
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(
-                    LinearGradient(colors: [Color.white.opacity(0.26), Color.white.opacity(0.04)],
-                                   startPoint: .topLeading,
-                                   endPoint: .bottomTrailing),
-                    lineWidth: 1
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Color.white.opacity(0.16), lineWidth: 1)
+            )
+        } else {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.inkPanel.opacity(0.96))
+                .compositingGroup()
+                .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.black.opacity(0.75), lineWidth: 2)
                 )
-        )
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
-    }
-
-    private var pixelBody: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Image(systemName: "flame.fill")
-                        .font(.pixel(13))
-                        .foregroundColor(.inkAmber)
-                    Text(Fmt.n(game.influence))
-                        .font(.pixel(22, weight: .heavy))
-                        .foregroundColor(.inkBone)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.inkPurple.opacity(0.7), lineWidth: 1)
+                )
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Color.inkAmber.opacity(0.35))
+                        .frame(height: 1)
+                        .padding(.horizontal, 12)
                 }
-                HStack(spacing: 5) {
-                    Image(systemName: "person.2.fill")
-                        .font(.pixel(8))
-                        .foregroundColor(.inkRedBright)
-                    Text("\(Fmt.n(game.followers)) учеников")
-                        .font(.pixel(10))
-                        .foregroundColor(.inkDim)
-                    Text("·")
-                        .font(.pixel(10))
-                        .foregroundColor(.inkDim.opacity(0.6))
-                    Image(systemName: "bolt.fill")
-                        .font(.pixel(8))
-                        .foregroundColor(.inkAmberHi)
-                    Text("+\(Fmt.rate(game.incomePerSecond)) /с")
-                        .font(.pixel(10, weight: .heavy))
-                        .foregroundColor(.inkAmberHi.opacity(0.9))
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            }
-            Spacer()
-            ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(Color.inkPanelHi)
-                Image(systemName: game.sectEmblem)
-                    .font(.pixel(14))
-                    .foregroundColor(.inkAmber.opacity(0.85))
-            }
-            .frame(width: 34, height: 34)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(Color.inkPanel.opacity(0.92))
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color.inkPurple.opacity(0.7))
-                .frame(height: 2)
         }
     }
 }
@@ -164,24 +161,37 @@ struct SectionHeader: View {
                     }
                     .overlay(Capsule().stroke(Color.inkAmber.opacity(0.35), lineWidth: 1))
             } else {
-                HStack(spacing: 8) {
+                HStack(spacing: 7) {
                     Rectangle()
-                        .fill(Color.inkPurple.opacity(0.65))
-                        .frame(width: 26, height: 2)
+                        .fill(Color.inkAmber.opacity(0.35))
+                        .frame(height: 1)
+                        .frame(maxWidth: .infinity)
+                    Image(systemName: "sparkle")
+                        .font(.pixel(7))
+                        .foregroundColor(.inkAmber)
                     Text(title)
                         .font(.pixel(11, weight: .heavy))
-                        .tracking(3)
-                        .foregroundColor(.inkDim)
+                        .tracking(2.2)
+                        .foregroundColor(.inkBone.opacity(0.92))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .layoutPriority(1)
+                    Image(systemName: "sparkle")
+                        .font(.pixel(7))
+                        .foregroundColor(.inkAmber)
                     Rectangle()
-                        .fill(Color.inkPurple.opacity(0.65))
-                        .frame(width: 26, height: 2)
+                        .fill(Color.inkAmber.opacity(0.35))
+                        .frame(height: 1)
+                        .frame(maxWidth: .infinity)
                 }
+                .padding(.horizontal, 4)
             }
             if let subtitle {
                 Text(subtitle)
                     .font(.pixel(10))
-                    .foregroundColor(.inkDim.opacity(0.85))
+                    .foregroundColor(.inkDim.opacity(0.9))
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity)
@@ -206,12 +216,13 @@ struct PixelBadge: View {
                 .lineLimit(1)
         } else {
             Text(text)
-                .font(.pixel(9, weight: .heavy))
+                .font(.pixel(8, weight: .heavy))
                 .foregroundColor(color)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(Color.inkPurple.opacity(0.6))
-                .cornerRadius(2)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color.inkBackground.opacity(0.55))
+                .cornerRadius(3)
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(color.opacity(0.45), lineWidth: 1))
                 .lineLimit(1)
         }
     }
@@ -225,27 +236,29 @@ struct PixelIconBox: View {
     var size: CGFloat = 46
 
     var body: some View {
-        if UIStyle.isModern {
-            ZStack {
+        ZStack {
+            if UIStyle.isModern {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(tint.opacity(0.14))
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(tint.opacity(0.35), lineWidth: 1)
-                Image(systemName: symbol)
-                    .font(.pixel(size * 0.4))
-                    .foregroundColor(tint)
-                    .shadow(color: tint.opacity(0.45), radius: 6)
+            } else {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.inkPanelHi)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Color.black.opacity(0.55), lineWidth: 2)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(tint.opacity(0.55), lineWidth: 1)
+                    .padding(2)
             }
-            .frame(width: size, height: size)
-        } else {
-            ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(Color.inkPanelHi)
-                RoundedRectangle(cornerRadius: 4).stroke(Color.black.opacity(0.4), lineWidth: 1)
-                Image(systemName: symbol)
-                    .font(.pixel(size * 0.4))
-                    .foregroundColor(tint)
-            }
-            .frame(width: size, height: size)
+            PixelGlyph(symbol: symbol, tint: tint, size: size * 0.46)
+                .shadow(color: tint.opacity(UIStyle.isModern ? 0.45 : 0.3), radius: 3)
+        }
+        .frame(width: size, height: size)
+        .overlay(alignment: .bottomTrailing) {
+            ThemeMotifMark(tint: tint.opacity(0.85), opacity: UIStyle.isModern ? 0.22 : 0.32)
+                .frame(width: size * 0.34, height: size * 0.34)
+                .padding(size * 0.07)
         }
     }
 }
@@ -339,22 +352,30 @@ struct PixelBuyButton: View {
             Button(action: action) {
                 VStack(spacing: 2) {
                     Text(title)
-                        .font(.pixel(11, weight: .heavy))
+                        .font(.pixel(10, weight: .heavy))
                         .foregroundColor(affordable && enabled ? .inkBone : .inkDim)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     if !caption.isEmpty {
                         Text(caption)
-                            .font(.pixel(11, weight: .heavy))
+                            .font(.pixel(9, weight: .heavy))
                             .foregroundColor(affordable && enabled ? .inkAmberHi : .inkDim)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                            .minimumScaleFactor(0.55)
                     }
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .frame(minWidth: 82)
-                .background(affordable && enabled ? Color.inkRed : Color.inkPanelHi)
-                .cornerRadius(4)
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black.opacity(0.5), lineWidth: 1))
+                .frame(minWidth: 84)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(affordable && enabled ? Color.inkRed : Color.inkPanelHi)
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(Color.black.opacity(0.55), lineWidth: 2))
+                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                            .padding(2))
+                )
                 .contentShape(Rectangle())
             }
             .buttonStyle(PixelPressStyle())
@@ -447,24 +468,7 @@ struct EventModalView: View {
                 }
             }
             .padding(16)
-            .background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color.inkPanel.opacity(0.55))
-                }
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(
-                        LinearGradient(colors: [Color.white.opacity(0.24), Color.inkAmber.opacity(0.4)],
-                                       startPoint: .topLeading,
-                                       endPoint: .bottomTrailing),
-                        lineWidth: 1
-                    )
-            )
-            .shadow(color: Color.black.opacity(0.45), radius: 24, y: 12)
+            .pixelPanel(border: .inkAmber.opacity(0.55))
             .padding(.horizontal, 32)
         }
     }
@@ -505,14 +509,14 @@ struct OfflineGainsView: View {
                     .foregroundColor(.inkDim)
                 VStack(spacing: 8) {
                     HStack {
-                        Image(systemName: "flame.fill")
+                        Image(systemName: "dollarsign.circle.fill")
                             .font(.pixel(12))
-                            .foregroundColor(.inkAmber)
-                        Text("Влияние").font(.pixel(12)).foregroundColor(.inkDim)
+                            .foregroundColor(.inkUsdt)
+                        Text("USDT").font(.pixel(12)).foregroundColor(.inkDim)
                         Spacer()
-                        Text("+\(Fmt.n(gains.influence))")
+                        Text("+\(Fmt.n(gains.usdt))")
                             .font(.pixel(13, weight: .heavy))
-                            .foregroundColor(.inkAmberHi)
+                            .foregroundColor(.inkUsdt)
                     }
                     if gains.followers > 0.5 {
                         HStack {
@@ -534,24 +538,7 @@ struct OfflineGainsView: View {
                     .buttonStyle(PixelButtonStyle(base: .inkRed))
             }
             .padding(16)
-            .background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color.inkPanel.opacity(0.55))
-                }
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(
-                        LinearGradient(colors: [Color.white.opacity(0.24), Color.inkAmber.opacity(0.4)],
-                                       startPoint: .topLeading,
-                                       endPoint: .bottomTrailing),
-                        lineWidth: 1
-                    )
-            )
-            .shadow(color: Color.black.opacity(0.45), radius: 24, y: 12)
+            .pixelPanel(border: .inkAmber.opacity(0.55))
             .padding(.horizontal, 36)
         }
     }

@@ -319,15 +319,25 @@
 
   DATA.THEMES = [
     { id: 'crimsonPact', name: 'Багровый Пакт', tagline: 'Тьма, кровь и свечи — как всё начиналось.', unlockText: 'Доступна с начала', icon: '🔥',
-      palette: { bg: '#0b0713', panel: '#1c0f2b', panelHi: '#29173d', purple: '#4a1a66', red: '#b3121f', redBright: '#e6362b', amber: '#f5a624', amberHi: '#ffd166', bone: '#e8dbc7', dim: '#8c7a99', glow: '#e6362b' } },
+      palette: { bg: '#08050d', panel: '#160c21', panelHi: '#241534', purple: '#57247a', red: '#c71629', redBright: '#fa4538', amber: '#faad2e', amberHi: '#ffdb7a', bone: '#f2e6d1', dim: '#9c8bab', glow: '#f23d33' } },
     { id: 'ashBone', name: 'Пепел и Кость', tagline: 'Пепел проповедей и кости старых богов.', unlockText: 'Откроется при 100К влияния или первом перерождении', icon: '🌫',
-      palette: { bg: '#0b0b0d', panel: '#1b191d', panelHi: '#2a272d', purple: '#4c4754', red: '#8c3d24', redBright: '#de7838', amber: '#e0c285', amberHi: '#ffedc7', bone: '#ede6d4', dim: '#999187', glow: '#de7838' } },
+      palette: { bg: '#0b0b0d', panel: '#1b191d', panelHi: '#2a272d', purple: '#4d4754', red: '#8c3d24', redBright: '#de7838', amber: '#e0c285', amberHi: '#ffedc7', bone: '#ede6d4', dim: '#999187', glow: '#de7838' } },
     { id: 'venomSilk', name: 'Ядовитый Шёлк', tagline: 'Шёлк и яд: секта вплетается в мир.', unlockText: 'Откроется, когда под Пактом будет первая страна (или 3 страны начнут обращение)', icon: '🌿',
       palette: { bg: '#050d09', panel: '#0d1b12', panelHi: '#14291c', purple: '#22573b', red: '#29803d', redBright: '#6bdb5c', amber: '#d6c742', amberHi: '#faed85', bone: '#deedd4', dim: '#809e82', glow: '#6bdb5c' } },
     { id: 'frostObelisk', name: 'Ледяной Обелиск', tagline: 'Холод севера и кристальная воля.', unlockText: 'Откроется за 3 страны под Пактом или 5 военных трофеев', icon: '❄',
       palette: { bg: '#050810', panel: '#0d1422', panelHi: '#142033', purple: '#2b4c80', red: '#3870ad', redBright: '#80d1ff', amber: '#ccebff', amberHi: '#f2faff', bone: '#e0edfa', dim: '#8099b8', glow: '#80d1ff' } },
     { id: 'goldenHorde', name: 'Золотая Орда', tagline: 'Вся земля под Пактом в золоте и крови.', unlockText: 'Откроется за финал «Земля под Пактом» или 6 стран под Пактом', icon: '👑',
       palette: { bg: '#0d0903', panel: '#1d1408', panelHi: '#2f210d', purple: '#613f14', red: '#991e14', redBright: '#f25226', amber: '#f2b833', amberHi: '#ffe080', bone: '#f5e6bf', dim: '#a88f66', glow: '#f2b833' } },
+    { id: 'bloodMoon', name: 'Кровавая Луна', tagline: 'Багровый диск над алтарём и серебро ночных обетов.', unlockText: 'Откроется при 5 странах под началом или 5М всего влияния', icon: '🌙',
+      palette: { bg: '#080614', panel: '#161129', panelHi: '#241b41', purple: '#663894', red: '#b81438', redBright: '#ff4061', amber: '#d1adcc', amberHi: '#ffe6f5', bone: '#f2e8f5', dim: '#9485bd', glow: '#ff4061' } },
+    { id: 'emberForge', name: 'Пламенная Кузня', tagline: 'Уголь, железо и жар, в котором куют волю Пакта.', unlockText: 'Откроется за 8 трофеев или 5 побед в рейдах', icon: '🔨',
+      palette: { bg: '#0e0a08', panel: '#1f1610', panelHi: '#322217', purple: '#61361f', red: '#db4714', redBright: '#ff7a1f', amber: '#ffad2e', amberHi: '#ffe38a', bone: '#f5e3c9', dim: '#a38773', glow: '#ff7019' } },
+    { id: 'abyssVoid', name: 'Бездна', tagline: 'Тысяча глаз в пустоте смотрит сквозь твоих верных.', unlockText: 'Откроется за 5 эссенции бездны, 3 этажа испытаний или пройденный цикл', icon: '👁',
+      palette: { bg: '#06050d', panel: '#120d25', panelHi: '#201740', purple: '#6b2ead', red: '#851a94', redBright: '#db47f2', amber: '#6ba3f5', amberHi: '#b8e6ff', bone: '#e6e0ff', dim: '#8c85bd', glow: '#b85cff' } },
+    { id: 'plagueGarden', name: 'Чумной Сад', tagline: 'Корни, мох и бледные свечи там, где жизнь гниёт во славу Пакта.', unlockText: 'Откроется при 15 людях в секте или 20М всего влияния', icon: '🌿',
+      palette: { bg: '#080b07', panel: '#141910', panelHi: '#21291a', purple: '#525229', red: '#994d2e', redBright: '#c7db40', amber: '#e0d16b', amberHi: '#faf59e', bone: '#e6e6c7', dim: '#919e75', glow: '#c2e042' } },
+    { id: 'sunkenTemple', name: 'Затонувший Храм', tagline: 'Жемчуг, кораллы и тишина затонувших алтарей.', unlockText: 'Откроется при 8 странах под началом', icon: '🌊',
+      palette: { bg: '#040a10', panel: '#091621', panelHi: '#0f2633', purple: '#1a5773', red: '#1f7a85', redBright: '#4dccd6', amber: '#d1c794', amberHi: '#f5f0c7', bone: '#e0f2eb', dim: '#759ea8', glow: '#4dccd6' } },
   ];
   DATA.THEME_BY_ID = {};
   DATA.THEMES.forEach((t) => { DATA.THEME_BY_ID[t.id] = t; });

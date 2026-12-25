@@ -13,13 +13,8 @@ struct CathedralDef: Identifiable {
     let effect: CathedralEffect
     let bonusPerStage: Double
     let stages: Int
-    let baseCost: Double
 
     var id: String { countryID }
-
-    func stageCost(_ stage: Int) -> Double {
-        ceil(baseCost * pow(3.0, Double(stage)))
-    }
 
     func effectText() -> String {
         switch effect {
@@ -58,10 +53,8 @@ struct CathedralDef: Identifiable {
 
     private static func make(_ countryID: String, _ name: String, _ flavor: String,
                              _ effect: CathedralEffect, _ bonus: Double) -> CathedralDef {
-        let countryCost = CountryDef.def(countryID)?.cost ?? 0
-        let base = max(1_000_000, countryCost * 3)
-        return CathedralDef(countryID: countryID, name: name, flavor: flavor, effect: effect,
-                            bonusPerStage: bonus, stages: 5, baseCost: ceil(base))
+        CathedralDef(countryID: countryID, name: name, flavor: flavor, effect: effect,
+                     bonusPerStage: bonus, stages: 5)
     }
 
     static let all: [CathedralDef] = [

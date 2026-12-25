@@ -19,12 +19,12 @@ struct CountryDetailView: View {
                     legatesButton
                     borderGuardsPanel
                     SectionHeader(title: "СФЕРЫ ВЛИЯНИЯ",
-                                  subtitle: "Каждая операция поднимает сферу на \(100 / SphereID.segments)%. Все шесть сфер до 100% — страна под Пактом, доход ×2.")
+                                  subtitle: "Каждая операция поднимает сферу на \(100 / SphereID.segments)%. Цена операций — в USDT. У каждой сферы свой бонус; все шесть до 100% — страна под Пактом: +50% к доходу и особый бонус.")
                     ForEach(SphereDef.all) { sphere in
                         SphereRow(country: country, sphere: sphere)
                     }
                     SectionHeader(title: "ФИЛИАЛЫ В ГОРОДАХ",
-                                  subtitle: "Каждый филиал умножает доход страны на 1,25.")
+                                  subtitle: "Каждый филиал усиливает особую сферу страны «\(country.specialtyDef.name)» на +50% к её вкладу.")
                     ForEach(country.cities.indices, id: \.self) { index in
                         BranchRow(country: country, cityIndex: index)
                     }
@@ -195,11 +195,13 @@ struct CountryDetailView: View {
     }
 
     private var incomePanel: some View {
-        VStack(spacing: 9) {
-            StatRow(label: "Доход страны", value: "+\(Fmt.rate(game.countryIncome(country))) /с", valueColor: .inkAmberHi)
-            StatRow(label: "Множитель сфер", value: "×\(Fmt.rate(game.countrySphereFactor(country.id)))")
-            StatRow(label: "Множитель филиалов", value: "×\(Fmt.rate(game.branchMultiplier(country.id)))")
-            StatRow(label: "Базовый доход", value: "+\(Fmt.rate(country.income)) /с")
+        let specialty = country.specialtyDef
+        return VStack(spacing: 9) {
+            StatRow(label: "Доход страны", value: "+\(Fmt.rate(game.countryIncome(country))) USDT/с", valueColor: .inkUsdt)
+            StatRow(label: "Базовый доход", value: "+\(Fmt.rate(country.income)) USDT/с")
+            StatRow(label: "Особая сфера", value: "«\(specialty.name)» · +\(Fmt.rate(game.sphereBonus(country.specialty) * 100))%", valueColor: .inkAmber)
+            StatRow(label: "Захват страны", value: "+50% к доходу · +10% к сфере «\(specialty.name)»",
+                    valueColor: captured ? .inkAmberHi : .inkBone)
         }
         .padding(12)
         .pixelPanel()
@@ -211,7 +213,7 @@ struct CountryDetailView: View {
         return VStack(spacing: 8) {
             SegmentBar(total: total, filled: totalSegments, color: captured ? .inkAmberHi : .inkRedBright, height: 8)
             Text(captured
-                 ? "Страна полностью обращена. Все шесть сфер под Пактом."
+                 ? "Страна полностью обращена: доход страны +50%, особый бонус +10% к эффекту сферы «\(country.specialtyDef.name)»."
                  : "Сферы страны: \(Int((Double(totalSegments) / Double(total) * 100).rounded()))% · сегментов \(totalSegments) из \(total)")
                 .font(.pixel(10))
                 .foregroundColor(captured ? .inkAmberHi : .inkDim)
@@ -236,7 +238,7 @@ struct SphereRow: View {
     private var unlocked: Bool { game.sphereOperationUnlocked(country.id, sphere.id) }
     private var gate: String? { game.sphereGateText(country.id, sphere.id) }
     private var cost: Double { game.sphereSegmentCost(country, sphere.id) }
-    private var affordable: Bool { unlocked && !complete && game.influence >= cost }
+    private var affordable: Bool { unlocked && !complete && game.usdt >= cost }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -257,6 +259,9 @@ struct SphereRow: View {
                 Text(sphere.desc)
                     .font(.pixel(9))
                     .foregroundColor(.inkDim.opacity(0.85))
+                Text("Бонус: +\(Fmt.rate(game.sphereBonus(sphere.id) * 100))% \(sphere.bonusText)")
+                    .font(.pixel(9, weight: .heavy))
+                    .foregroundColor(.inkAmberHi.opacity(0.85))
                 if let gate {
                     Text("ЗАПЕРТО · \(gate)")
                         .font(.pixel(9, weight: .heavy))
@@ -269,7 +274,7 @@ struct SphereRow: View {
                     .font(.pixel(15))
                     .foregroundColor(.inkAmberHi)
             } else if unlocked {
-                PixelBuyButton(title: "ОПЕРАЦИЯ", caption: Fmt.n(cost), affordable: affordable) {
+                PixelBuyButton(title: "ОПЕРАЦИЯ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
                     if game.buySphereSegment(country: country.id, sphere: sphere.id) { pulseFlash() }
                 }
             } else {
@@ -316,7 +321,7 @@ struct BranchRow: View {
     private var owned: Bool { game.branchCount(country.id) > cityIndex }
     private var isNext: Bool { game.branchCount(country.id) == cityIndex }
     private var cost: Double { game.branchCost(country.id, index: cityIndex) }
-    private var affordable: Bool { game.influence >= cost }
+    private var affordable: Bool { game.usdt >= cost }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -327,8 +332,8 @@ struct BranchRow: View {
                 Text(country.cities[cityIndex])
                     .font(.pixel(13, weight: .heavy))
                     .foregroundColor(.inkBone)
-                Text(owned ? "Филиал секты · ×1,25 к доходу страны"
-                            : isNext ? "Филиал даст ×1,25 к доходу страны"
+                Text(owned ? "Филиал секты · сфера «\(country.specialtyDef.name)» +50%"
+                            : isNext ? "Филиал усилит сферу «\(country.specialtyDef.name)» на +50%"
                             : "Сначала предыдущий город")
                     .font(.pixel(10))
                     .foregroundColor(owned ? .inkAmberHi : .inkDim)
@@ -339,7 +344,7 @@ struct BranchRow: View {
                     .font(.pixel(15))
                     .foregroundColor(.inkRedBright)
             } else if isNext {
-                PixelBuyButton(title: "ФИЛИАЛ", caption: Fmt.n(cost), affordable: affordable) {
+                PixelBuyButton(title: "ФИЛИАЛ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
                     if game.buyBranch(country.id) { pulseFlash() }
                 }
             } else {
