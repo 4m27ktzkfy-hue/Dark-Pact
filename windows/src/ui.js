@@ -307,12 +307,11 @@
 
   function ackModalBadge(modal) {
     if (!modal) return;
-    if (modal.kind === 'target') {
-      if (modal.id) game.acknowledgeBadge('raids.ops.' + modal.id);
-      return;
+    if (modal.kind === 'country' && modal.id) {
+      game.acknowledgeCapture(modal.id);
+    } else if (modal.kind === 'missions') {
+      game.acknowledgeCompletedMissions();
     }
-    const key = MODAL_BADGE_KEYS[modal.kind];
-    if (key) game.acknowledgeBadge(key);
   }
 
   function themeDef() {
@@ -919,11 +918,11 @@
           const hash = String(person.name || '').split('').reduce((a, c) => a + c.charCodeAt(0), 7);
           const variant = hash % 4;
           const roleName = variant === 3 ? 'Жрец' : variant === 2 ? 'Епископ' : 'Послушник';
-          const roleKey = variant === 3 ? 'flame' : variant === 2 ? 'crown' : 'cultist';
+          const kind = window.DPCharacters ? window.DPCharacters.sectKind(person.name || person.id) : 'cultist';
           return (
             '<div class="card">' +
               '<div class="row">' +
-                '<span class="hydrated-icon">' + icon(roleKey, 24, themeDef().palette.amberHi) + '</span>' +
+                '<canvas class="sect-portrait" data-person-kind="' + kind + '" width="52" height="62" aria-hidden="true"></canvas>' +
                 '<div class="grow">' +
                   '<div class="small bone">' + esc(person.name) + '</div>' +
                   '<div class="tiny amber-text">' + roleName + ' · в секте с ' + Fmt.date(person.joinedAt || s.startedAt) + '</div>' +
@@ -2791,9 +2790,6 @@
     const tapValue = tapAge !== null && tapAge < 0.9 ? tapAge : null;
     if (window.DPAltars && typeof window.DPAltars.draw === 'function') {
       window.DPAltars.draw(ctx, def.id, def.palette, time);
-      if (window.DPAltarLife && typeof window.DPAltarLife.draw === 'function') {
-        window.DPAltarLife.draw(ctx, def.id, def.palette, time, tapValue);
-      }
       return;
     }
     const p = def.palette;
@@ -2825,9 +2821,6 @@
     px(11, 8, 5, 3, p.bone);
     px(12, 8, 1, 1, p.panel);
     px(14, 8, 1, 1, p.panel);
-    if (window.DPAltarLife && typeof window.DPAltarLife.draw === 'function') {
-      window.DPAltarLife.draw(ctx, def.id, def.palette, time, tapValue);
-    }
   }
 
   function drawWorldMap() {
@@ -3203,6 +3196,16 @@
 
   function drawCanvases() {
     if (ui.tab === 'temple') drawAltarCanvas();
+    if (ui.tab === 'sect') {
+      document.querySelectorAll('canvas[data-person-kind]').forEach((canvas) => {
+        const ctx = canvas.getContext && canvas.getContext('2d');
+        if (ctx && window.DPCharacters) {
+          ctx.fillStyle = '#120b17';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          window.DPCharacters.draw(ctx, canvas.getAttribute('data-person-kind'), canvas.width, canvas.height);
+        }
+      });
+    }
     if (ui.tab === 'world') drawWorldMap();
     if (ui.tab === 'buildings') {
       document.querySelectorAll('canvas[data-building]').forEach(drawBuildingGlyph);
@@ -3378,6 +3381,12 @@
     if (!ch) return;
     const ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx) return;
+    ctx.fillStyle = '#120b17';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (window.DPCharacters) {
+      window.DPCharacters.draw(ctx, window.DPCharacters.foolKind(id), canvas.width, canvas.height);
+      return;
+    }
     const p = themeDef().palette;
     const colors = { s: p.bone, h: p.purple, c: p.red, a: p.amberHi, e: p.bg, w: '#ffffff' };
     const grid = ch.portrait || [];
@@ -3433,10 +3442,6 @@
     applyTheme();
     const tabChanged = ui._renderedTab !== ui.tab;
     game.refreshBadges();
-    if (tabChanged) {
-      game.acknowledgeBadge(ui.tab);
-      if (ui.tab === 'sect') game.acknowledgeBadge('sect.people');
-    }
     const overlay = document.getElementById('beyond-overlay');
     if (overlay) {
       const active = game.beyondDistortionActive;
@@ -3470,15 +3475,17 @@
       const gain = audioCtx.createGain();
       osc.type = type || 'sine';
       osc.frequency.value = freq;
-      gain.gain.setValueAtTime(volume || 0.05, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+      const now = audioCtx.currentTime;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume || 0.03, now + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       osc.connect(gain).connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + duration);
+      osc.start(now);
+      osc.stop(now + duration);
     } catch (e) { /* звук не критичен */ }
   }
-  function soundTap() { playTone(170, 0.05, 'square', 0.03); }
-  function soundBell() { playTone(880, 0.5, 'sine', 0.06); setTimeout(() => playTone(660, 0.4, 'sine', 0.04), 90); }
+  function soundTap() { playTone(160, 0.05, 'sine', 0.018); }
+  function soundBell() { playTone(190, 0.11, 'sine', 0.026); }
 
   function spawnFloat(text, x, y) {
     const div = document.createElement('div');
@@ -3951,7 +3958,6 @@
   function startAltarAnimation() {
     if (typeof window.requestAnimationFrame !== 'function') return;
     let last = 0;
-    let lastParticles = 0;
     const loop = (ts) => {
       const stamp = typeof ts === 'number' ? ts : Date.now();
       if (stamp - last >= 66) {
@@ -3961,10 +3967,6 @@
           altarFrameTime = stamp / 1000;
           drawAltarCanvas(altarFrameTime);
         }
-      }
-      if (stamp - lastParticles >= 50) {
-        lastParticles = stamp;
-        drawParticlesCanvas(stamp / 1000);
       }
       window.requestAnimationFrame(loop);
     };
@@ -3983,8 +3985,6 @@
   }
 
   function init() {
-    window.__dpParticles = { theme: game.state.theme };
-    sizeParticleCanvas();
     document.addEventListener('pointerdown', () => { ui.pointerDown = true; }, true);
     document.addEventListener('pointerup', () => {
       setTimeout(() => { ui.pointerDown = false; }, 80);
@@ -3993,7 +3993,7 @@
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
     document.addEventListener('input', onInput);
-    window.addEventListener('resize', () => { applyViewportFrame(); sizeParticleCanvas(); });
+    window.addEventListener('resize', () => { applyViewportFrame(); });
     window.addEventListener('beforeunload', () => game.save());
     let lastTick = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     setInterval(() => {

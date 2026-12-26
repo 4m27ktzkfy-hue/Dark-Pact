@@ -24,6 +24,7 @@ extension Color {
 private enum PixelFontFace {
     /// PostScript-имя подключённого шрифта; семейство — запасной вариант.
     static let name: String? = {
+        if UIFont(name: EmbeddedFont.postScriptName, size: 12) != nil { return EmbeddedFont.postScriptName }
         if UIFont(name: "PixelifySans-Bold", size: 12) != nil { return "PixelifySans-Bold" }
         if UIFont(name: "Pixelify Sans", size: 12) != nil { return "Pixelify Sans" }
         return nil
@@ -76,14 +77,10 @@ struct PixelPanelModifier: ViewModifier {
                 .themeAppear(active: appear)
         } else {
             content
-                .background {
-                    ZStack {
-                        shape.fill(fill)
-                        shape.fill(Color.white.opacity(0.022))
-                    }
-                    .compositingGroup()
-                    .shadow(color: Color.black.opacity(0.42), radius: 7, x: 0, y: 4)
-                }
+                .background(
+                    shape.fill(fill)
+                        .shadow(color: Color.black.opacity(0.35), radius: 0, x: 0, y: 2)
+                )
                 .overlay(ThemePanelBorder(border: border, style: theme.cornerStyle, modern: false))
                 .themeAppear(active: appear)
         }
@@ -196,7 +193,6 @@ struct PixelButtonStyle: ButtonStyle {
                                 radius: 10, x: 0, y: 5)
                 )
                 .overlay(ThemeButtonBorder(style: theme.cornerStyle, modern: true))
-                .overlay(ThemeButtonGlow(color: base))
                 .scaleEffect(configuration.isPressed ? 0.96 : 1)
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
         } else {
@@ -207,10 +203,9 @@ struct PixelButtonStyle: ButtonStyle {
                 .padding(.vertical, 14)
                 .background(
                     shape.fill(base)
-                        .shadow(color: Color.black.opacity(0.45), radius: 0, x: 0, y: 4)
+                        .shadow(color: Color.black.opacity(0.45), radius: 0, x: 0, y: 3)
                 )
                 .overlay(ThemeButtonBorder(style: theme.cornerStyle, modern: false))
-                .overlay(ThemeButtonGlow(color: base))
                 .offset(y: configuration.isPressed ? 2 : 0)
                 .scaleEffect(configuration.isPressed ? 0.985 : 1)
                 .animation(.easeOut(duration: 0.06), value: configuration.isPressed)

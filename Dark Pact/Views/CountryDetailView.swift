@@ -58,6 +58,7 @@ struct CountryDetailView: View {
             BranchDetailView(country: country, cityIndex: selection.index)
                 .presentationBackground(Color.inkBackground)
         }
+        .onAppear { game.acknowledgeCapture(country.id) }
         .preferredColorScheme(.dark)
     }
 
@@ -335,7 +336,7 @@ struct SphereRow: View {
                     .font(.pixel(15))
                     .foregroundColor(.inkAmberHi)
             } else if unlocked {
-                PixelBuyButton(title: "ОПЕРАЦИЯ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
+                PixelBuyButton(title: "ОПЕРАЦИЯ", caption: "\(Fmt.n(cost))", affordable: affordable, currency: "USDT") {
                     if game.buySphereSegment(country: country.id, sphere: sphere.id) { pulseFlash() }
                 }
             } else {

@@ -313,9 +313,10 @@
       }
       s.achievementCounters = achCounters;
       if (!s.badgeSeen || typeof s.badgeSeen !== 'object' || Array.isArray(s.badgeSeen)) s.badgeSeen = {};
+      const keptBadgeKeys = new Set(['world.captures', 'world.missions']);
       const cleanedBadgeSeen = {};
       for (const [key, ids] of Object.entries(s.badgeSeen)) {
-        if (!Array.isArray(ids)) continue;
+        if (!keptBadgeKeys.has(key) || !Array.isArray(ids)) continue;
         const uniq = Array.from(new Set(ids.filter((x) => typeof x === 'string' && x)));
         if (uniq.length) cleanedBadgeSeen[key] = uniq;
       }
@@ -878,6 +879,33 @@
         this.save();
       }
     }
+    acknowledgeSignal(key, signal) {
+      if (!key || !signal) return;
+      if (!this.state.badgeSeen || typeof this.state.badgeSeen !== 'object') this.state.badgeSeen = {};
+      const seen = new Set(this.state.badgeSeen[key] || []);
+      if (seen.has(signal)) return;
+      seen.add(signal);
+      this.state.badgeSeen[key] = Array.from(seen).sort();
+      const dot = key.indexOf('.');
+      if (dot > 0) {
+        const parent = key.slice(0, dot);
+        if (['temple', 'disciples', 'sect', 'buildings', 'rituals', 'world', 'raids', 'more'].includes(parent)) {
+          const pSeen = new Set(this.state.badgeSeen[parent] || []);
+          pSeen.add(signal);
+          this.state.badgeSeen[parent] = Array.from(pSeen).sort();
+        }
+      }
+      this.refreshBadges();
+      this.save();
+    }
+    acknowledgeCapture(countryID) {
+      this.acknowledgeSignal('world.captures', 'capture:' + countryID);
+    }
+    acknowledgeCompletedMissions() {
+      for (const countryID of (this.state.missionCompletedCountries || [])) {
+        this.acknowledgeSignal('world.missions', 'mission:' + countryID);
+      }
+    }
     refreshBadges(now = nowMs()) {
       const signals = this.computeBadgeSignals(now);
       this._badgeSignals = signals;
@@ -905,6 +933,58 @@
       this._badgeCounts = counts;
     }
     computeBadgeSignals(now = nowMs()) {
+      return this.computeIncidentBadgeSignals(now);
+    }
+    computeIncidentBadgeSignals(now = nowMs()) {
+      const raw = {};
+      const add = (key, signal) => {
+        if (!raw[key]) raw[key] = new Set();
+        raw[key].add(signal);
+      };
+      const s = this.state;
+      // Мир: захваты стран и завершённые миссии (снимаются просмотром карточки/миссий).
+      for (const id of (s.ownedCountries || [])) {
+        if (this.isCountryCaptured(id)) add('world.captures', 'capture:' + id);
+      }
+      for (const countryID of (s.missionCompletedCountries || [])) {
+        add('world.missions', 'mission:' + countryID);
+      }
+      // Ещё: награды достижений и дела инквизиции.
+      const claimed = new Set(s.claimedAchievements || []);
+      const statCache = new Map();
+      for (const def of (DATA.ACHIEVEMENTS || [])) {
+        if (claimed.has(def.id)) continue;
+        const cacheKey = def.stat + '|' + (def.param || '');
+        let value = statCache.get(cacheKey);
+        if (value === undefined) {
+          value = this.achievementStatValue(def.stat, def.param);
+          statCache.set(cacheKey, value);
+        }
+        if (value >= def.target) add('more.achievements', 'ach:' + def.id);
+      }
+      for (const cat of (DATA.ACHIEVEMENT_CATEGORIES || [])) {
+        if (this.canClaimAchievementCategoryReward(cat.id)) add('more.achievements', 'cat:' + cat.id);
+      }
+      for (const heresy of (s.heresyCases || [])) {
+        add('more.inquisition', 'heresy:' + heresy.id);
+      }
+      const tabChildren = {
+        world: ['world.captures', 'world.missions'],
+        more: ['more.achievements', 'more.inquisition'],
+      };
+      const signals = {};
+      for (const key of Object.keys(raw)) signals[key] = new Set(raw[key]);
+      for (const [tab, children] of Object.entries(tabChildren)) {
+        const union = new Set(raw[tab] || []);
+        for (const child of children) {
+          const childSignals = raw[child];
+          if (childSignals) for (const id of childSignals) union.add(id);
+        }
+        signals[tab] = union;
+      }
+      return signals;
+    }
+    _legacyComputeBadgeSignals(now = nowMs()) {
       const raw = {};
       const add = (key, signal) => {
         if (!raw[key]) raw[key] = new Set();

@@ -7,43 +7,26 @@ struct FoolPortraitArt: View {
     let character: FoolCharacter
     var size: CGFloat = 64
 
+    private var sprite: CharacterSpriteKind {
+        switch character.id {
+        case "widow": return .vampire
+        case "prov": return .bishop
+        case "jester": return .skullCultist
+        case "luka": return .cultist
+        case "mora": return .snakeWoman
+        case "kuzya": return .zombie
+        default: return .cultist
+        }
+    }
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                .fill(Color.black.opacity(0.45))
+                .fill(Color(red: 0.07, green: 0.055, blue: 0.095))
             RoundedRectangle(cornerRadius: UIStyle.smallRadius)
                 .stroke(Color.inkAmber.opacity(0.75), lineWidth: 2)
-            Canvas { context, canvasSize in
-                let rows = character.portrait.count
-                let cols = character.portrait.map(\.count).max() ?? 9
-                guard rows > 0, cols > 0 else { return }
-                let cell = min(canvasSize.width / CGFloat(cols), canvasSize.height / CGFloat(rows))
-                let ox = (canvasSize.width - cell * CGFloat(cols)) / 2
-                let oy = (canvasSize.height - cell * CGFloat(rows)) / 2
-                for (y, row) in character.portrait.enumerated() {
-                    for (x, ch) in row.enumerated() {
-                        let color: Color?
-                        switch ch {
-                        case "s": color = Color.inkBone
-                        case "h": color = Color.inkPurple
-                        case "c": color = Color.inkRed
-                        case "a": color = Color.inkAmberHi
-                        case "e": color = Color.inkBackground
-                        case "w": color = Color.white
-                        default: color = nil
-                        }
-                        guard let color else { continue }
-                        context.fill(
-                            Path(CGRect(x: ox + CGFloat(x) * cell,
-                                        y: oy + CGFloat(y) * cell,
-                                        width: cell + 0.4,
-                                        height: cell + 0.4)),
-                            with: .color(color)
-                        )
-                    }
-                }
-            }
-            .padding(size * 0.13)
+            CharacterSpriteArt(kind: sprite)
+                .padding(size * 0.08)
         }
         .frame(width: size, height: size)
         .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 2)
@@ -195,9 +178,6 @@ struct FoolView: View {
     var body: some View {
         ZStack {
             Color.inkBackground.ignoresSafeArea()
-            ThemeBackgroundPattern(intensity: 0.10)
-                .equatable()
-                .ignoresSafeArea()
             content
         }
         .preferredColorScheme(.dark)

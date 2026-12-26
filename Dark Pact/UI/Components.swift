@@ -13,7 +13,7 @@ struct TopBar: View {
             HStack(spacing: 8) {
                 ZStack {
                     emblemShape.fill(Color.inkPanelHi)
-                    emblemShape.stroke(Color.inkAmber.opacity(0.75), lineWidth: 1.5)
+                    emblemShape.stroke(Color.inkAmber.opacity(0.55), lineWidth: 1)
                     PixelGlyph(symbol: game.sectEmblem, tint: .inkAmberHi, size: 18)
                 }
                 .frame(width: 34, height: 34)
@@ -44,11 +44,13 @@ struct TopBar: View {
                              tint: .inkAmberHi,
                              value: Fmt.n(game.influence),
                              title: "ВЛИЯНИЕ",
+                             titleColor: .inkDim,
                              subtitle: nil)
                 currencyTile(symbol: "dollarsign.circle.fill",
                              tint: .inkUsdt,
                              value: Fmt.n(game.usdt),
                              title: "USDT",
+                             titleColor: .inkUsdt,
                              subtitle: "+\(Fmt.rate(game.incomePerSecond)) /с")
             }
         }
@@ -62,7 +64,7 @@ struct TopBar: View {
     }
 
     private func currencyTile(symbol: String, tint: Color, value: String,
-                              title: String, subtitle: String?) -> some View {
+                              title: String, titleColor: Color, subtitle: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
                 PixelGlyph(symbol: symbol, tint: tint, size: 14)
@@ -78,7 +80,7 @@ struct TopBar: View {
                 Text(title)
                     .font(.pixel(7, weight: .heavy))
                     .tracking(1.2)
-                    .foregroundColor(.inkDim)
+                    .foregroundColor(titleColor)
                 Spacer(minLength: 2)
                 if let subtitle {
                     Text(subtitle)
@@ -116,17 +118,9 @@ struct TopBar: View {
             .overlay(ThemePanelBorder(border: .white.opacity(0.5), style: theme.cornerStyle, modern: true))
         } else {
             ZStack {
-                shape.fill(Color.inkPanel.opacity(0.96))
-                    .compositingGroup()
-                    .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+                shape.fill(Color.inkPanel)
+                    .shadow(color: Color.black.opacity(0.35), radius: 0, x: 0, y: 2)
                 ThemePanelBorder(border: .inkPurple.opacity(0.7), style: theme.cornerStyle, modern: false)
-                VStack {
-                    Spacer()
-                    ThemeDividerLine(style: theme.dividerStyle, tint: .inkAmber.opacity(0.35))
-                        .frame(height: 6)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 1)
-                }
             }
         }
     }
@@ -142,47 +136,14 @@ struct SectionHeader: View {
     var body: some View {
         let theme = ThemeManager.currentTheme
         let displayTitle = game.beyondDistortedHeading(title)
-        VStack(spacing: 5) {
-            if UIStyle.isModern {
-                Text(displayTitle)
-                    .font(.pixel(12, weight: .heavy))
-                    .tracking(1.6)
-                    .foregroundColor(.inkBone.opacity(0.92))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background {
-                        let shape = ThemePanelShape(style: theme.cornerStyle)
-                        ZStack {
-                            shape.fill(.ultraThinMaterial)
-                            shape.fill(Color.inkPanel.opacity(0.3))
-                        }
-                    }
-                    .overlay(
-                        ThemePanelShape(style: theme.cornerStyle)
-                            .stroke(Color.inkAmber.opacity(0.35), lineWidth: 1)
-                    )
-            } else {
-                HStack(spacing: 7) {
-                    ThemeDividerLine(style: theme.dividerStyle, tint: .inkAmber.opacity(0.4))
-                        .frame(height: 8)
-                        .frame(maxWidth: .infinity)
-                    ThemeMotifMark(tint: .inkAmber, opacity: 0.85)
-                        .frame(width: 11, height: 11)
-                    Text(displayTitle)
-                        .font(.pixel(11, weight: .heavy))
-                        .tracking(theme.headerTracking)
-                        .foregroundColor(.inkBone.opacity(0.92))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .layoutPriority(1)
-                    ThemeMotifMark(tint: .inkAmber, opacity: 0.85)
-                        .frame(width: 11, height: 11)
-                    ThemeDividerLine(style: theme.dividerStyle, tint: .inkAmber.opacity(0.4))
-                        .frame(height: 8)
-                        .frame(maxWidth: .infinity)
-                }
-                .padding(.horizontal, 4)
-            }
+        VStack(spacing: 4) {
+            Text(displayTitle)
+                .font(.pixel(11, weight: .heavy))
+                .tracking(theme.headerTracking)
+                .foregroundColor(.inkBone.opacity(0.92))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
             if let subtitle {
                 Text(subtitle)
                     .font(.pixel(10))
@@ -279,10 +240,27 @@ struct PixelIconBox: View {
                 .shadow(color: tint.opacity(UIStyle.isModern ? 0.45 : 0.3), radius: 3)
         }
         .frame(width: size, height: size)
-        .overlay(alignment: .bottomTrailing) {
-            ThemeMotifMark(tint: tint.opacity(0.85), opacity: UIStyle.isModern ? 0.22 : 0.32)
-                .frame(width: size * 0.34, height: size * 0.34)
-                .padding(size * 0.07)
+    }
+}
+
+// MARK: - Цена в USDT: сумма обычным цветом, валюта — зелёным
+
+struct UsdtPrice: View {
+    let amount: String
+    var amountColor: Color = .inkAmberHi
+    var fontSize: CGFloat = 9
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Text(amount)
+                .font(.pixel(fontSize, weight: .heavy))
+                .foregroundColor(amountColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+            Text("USDT")
+                .font(.pixel(fontSize, weight: .heavy))
+                .foregroundColor(.inkUsdt)
+                .lineLimit(1)
         }
     }
 }
@@ -339,7 +317,28 @@ struct PixelBuyButton: View {
     let caption: String
     let affordable: Bool
     var enabled: Bool = true
+    /// Валюта цены (например, "USDT") — выводится рядом с суммой зелёным.
+    var currency: String? = nil
     let action: () -> Void
+
+    @ViewBuilder
+    private var priceRow: some View {
+        if let currency {
+            HStack(spacing: 3) {
+                Text(caption)
+                    .foregroundColor(affordable && enabled ? .inkAmberHi : .inkDim)
+                Text(currency)
+                    .foregroundColor(.inkUsdt)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+        } else {
+            Text(caption)
+                .foregroundColor(affordable && enabled ? .inkAmberHi : .inkDim)
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+        }
+    }
 
     @ViewBuilder
     var body: some View {
@@ -352,11 +351,8 @@ struct PixelBuyButton: View {
                         .font(.pixel(11, weight: .heavy))
                         .foregroundColor(affordable && enabled ? .inkBone : .inkDim)
                     if !caption.isEmpty {
-                        Text(caption)
+                        priceRow
                             .font(.pixel(11, weight: .heavy))
-                            .foregroundColor(affordable && enabled ? .inkAmberHi : .inkDim)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -366,11 +362,6 @@ struct PixelBuyButton: View {
                     shape.fill(affordable && enabled ? Color.inkRed : Color.inkPanelHi.opacity(0.85))
                 )
                 .overlay(ThemeButtonBorder(style: style, modern: true))
-                .overlay {
-                    if affordable && enabled {
-                        ThemeButtonGlow(color: .inkAmberHi)
-                    }
-                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(PixelPressStyle())
@@ -384,11 +375,8 @@ struct PixelBuyButton: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     if !caption.isEmpty {
-                        Text(caption)
+                        priceRow
                             .font(.pixel(9, weight: .heavy))
-                            .foregroundColor(affordable && enabled ? .inkAmberHi : .inkDim)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.55)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -398,11 +386,6 @@ struct PixelBuyButton: View {
                     shape.fill(affordable && enabled ? Color.inkRed : Color.inkPanelHi)
                 )
                 .overlay(ThemeButtonBorder(style: style, modern: false))
-                .overlay {
-                    if affordable && enabled {
-                        ThemeButtonGlow(color: .inkAmberHi)
-                    }
-                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(PixelPressStyle())

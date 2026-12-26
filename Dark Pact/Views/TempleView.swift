@@ -5,7 +5,6 @@ struct TempleView: View {
     @EnvironmentObject private var game: GameState
     @State private var floats: [FloatText] = []
     @State private var pulsing = false
-    @State private var breathing = false
     @State private var lastAltarTap: Date?
     @State private var showCalendar = false
     @State private var showBroadcast = false
@@ -32,7 +31,7 @@ struct TempleView: View {
                                   subtitle: "Тапни по алтарю: каждая проповедь приносит влияние и учеников.")
                     altar
                         .frame(maxWidth: .infinity)
-                        .frame(height: 215)
+                        .frame(height: 156)
                     tapInfo
                     incomePanel
                     templeDefensePanel
@@ -507,28 +506,16 @@ struct TempleView: View {
 
     private var altar: some View {
         ZStack {
-            RadialGradient(colors: [Color.inkRed.opacity(breathing ? 0.38 : 0.20), Color.clear],
-                           center: .center,
-                           startRadius: 8,
-                           endRadius: 150)
-                .frame(width: 300, height: 300)
-                .blur(radius: 22)
-                .scaleEffect(breathing ? 1.08 : 0.92)
-                .animation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true), value: breathing)
-                .allowsHitTesting(false)
-            AltarDecorationsLayer(theme: game.theme)
             AltarArt(theme: game.theme)
-            AltarInhabitantsLayer(theme: game.theme, tapTime: lastAltarTap)
             ForEach(floats) { f in
                 FloatLabel(text: f.text)
-                    .offset(x: f.x, y: -30)
+                    .offset(x: f.x, y: -24)
             }
         }
-        .scaleEffect(pulsing ? (UIStyle.isModern ? 1.065 : 1.04) : 1)
+        .scaleEffect(pulsing ? 1.03 : 1)
         .animation(UIStyle.isModern ? .spring(response: 0.28, dampingFraction: 0.55) : .easeOut(duration: 0.07), value: pulsing)
         .contentShape(Rectangle())
         .onTapGesture { preach() }
-        .onAppear { breathing = true }
         .accessibilityLabel("Алтарь — проповедь")
     }
 
@@ -643,7 +630,7 @@ struct TempleView: View {
 
     private func preach() {
         game.tap()
-        SoundManager.shared.playTap()
+        if game.effectsOn { SoundManager.shared.playTap() }
         lastAltarTap = Date()
         floats.append(
             FloatText(text: "+\(Fmt.n(game.tapValue)) влияния",

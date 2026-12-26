@@ -711,30 +711,45 @@ function memoryStorage(initial = {}) {
   assert.equal(counterGame.achievementCounter('marketBuys'), 1);
 }
 
-// 6b. Счётчики уведомлений
+// 6b. Счётчики уведомлений: только происшествия
 {
   const storage = memoryStorage();
   const game = new Game(storage);
-  game.state.influence = 1e12;
-  game.state.totalInfluence = 1e12;
+  game.state.missionCompletedCountries = ['russia'];
   game.refreshBadges();
-  assert.ok(game.badgeCount('disciples') > 0, 'есть счётчик доступных улучшений');
-  const beforeTab = game.badgeCount('disciples');
-  const beforeCat = game.badgeCount('disciples.cat.sermon');
-  assert.ok(beforeTab >= beforeCat && beforeCat > 0);
-  game.acknowledgeBadge('disciples.cat.sermon');
-  assert.ok(game.badgeCount('disciples.cat.sermon') < beforeCat, 'категория уменьшается после просмотра');
-  assert.ok(game.badgeCount('disciples') < beforeTab, 'счётчик вкладки уменьшается');
-  const savedCount = game.badgeCount('disciples');
+  assert.equal(game.badgeCount('world.missions'), 1, 'завершённая миссия отмечена');
+  assert.equal(game.badgeCount('world'), 1, 'счётчик вкладки мира');
   game.save();
   const loaded = new Game(storage);
-  assert.equal(loaded.badgeCount('disciples'), savedCount, 'просмотренное сохраняется');
-  assert.ok(loaded.badgeCount('temple') > 0, 'знамение дня ждёт выбора');
-  loaded.acknowledgeBadge('temple');
-  assert.equal(loaded.badgeCount('temple'), 0, 'после открытия вкладки счётчик исчезает');
-  assert.ok(loaded.state.badgeSeen.temple.length > 0);
-  loaded.resetAll();
-  assert.deepEqual(loaded.state.badgeSeen, {}, 'сброс очищает просмотренное');
+  assert.equal(loaded.badgeCount('world.missions'), 1, 'уведомление сохраняется и не снимается само');
+  loaded.acknowledgeCompletedMissions();
+  assert.equal(loaded.badgeCount('world.missions'), 0, 'снимается после открытия миссий');
+  assert.equal(loaded.badgeCount('world'), 0);
+  loaded.save();
+  const loadedAgain = new Game(storage);
+  assert.equal(loadedAgain.badgeCount('world.missions'), 0, 'снятое уведомление не возвращается');
+  // Достижения держат счётчик, пока награда не получена.
+  const achGame = new Game(memoryStorage());
+  achGame.state.totalTaps = 1e6;
+  achGame.state.totalInfluence = 1e12;
+  achGame.state.followers = 1e6;
+  achGame.state.ownedCountries = ['russia'];
+  achGame.refreshBadges();
+  assert.ok(achGame.badgeCount('more.achievements') > 0, 'есть готовые достижения');
+  assert.ok(achGame.badgeCount('more') >= achGame.badgeCount('more.achievements'));
+  const ready = (DATA.ACHIEVEMENTS || []).find((a) => achGame.canClaimAchievement(a.id));
+  assert.ok(ready, 'найдено готовое достижение');
+  const before = achGame.badgeCount('more.achievements');
+  assert.ok(achGame.claimAchievement(ready.id));
+  achGame.refreshBadges();
+  assert.ok(achGame.badgeCount('more.achievements') < before, 'после получения награды счётчик уменьшается');
+  // Доступные улучшения больше не создают уведомлений.
+  const upgGame = new Game(memoryStorage());
+  upgGame.state.influence = 1e12;
+  upgGame.refreshBadges();
+  assert.equal(upgGame.badgeCount('disciples.cat.sermon'), 0, 'улучшения не считаются происшествием');
+  upgGame.resetAll();
+  assert.deepEqual(upgGame.state.badgeSeen, {}, 'сброс очищает просмотренное');
 }
 
 // 6c. Карточная игра «Дурак»
@@ -1080,7 +1095,7 @@ console.log('Engine smoke tests: OK');
   }
   assert.ok(doc.querySelector('#topbar').innerHTML.includes('✦'), 'верхняя панель отрисована');
   assert.equal(doc.querySelectorAll('.tab-btn').length, 8, 'восемь вкладок, включая «Строения»');
-  assert.ok(doc.querySelector('#particles-canvas'), 'слой частиц присутствует');
+  assert.ok(!doc.querySelector('#particles-canvas'), 'глобальный слой частиц убран');
   assert.equal(doc.documentElement.getAttribute('data-theme'), w.__darkPactGame.state.theme, 'тема применяет структуру');
   assert.ok(doc.documentElement.getAttribute('data-corner'), 'у темы есть геометрическая структура');
   // Переключаем вкладки и проверяем, что рендер не падает
@@ -1359,24 +1374,21 @@ console.log('Engine smoke tests: OK');
   assert.ok(achGame.state.claimedAchievementCategoryRewards.includes('sermon'));
   assert.ok(achGame.achievementTitles().includes('Глас Пакта'));
   doc.querySelector('.modal [data-act="close-modal"]').click();
-  // Счётчики уведомлений в интерфейсе
+  // Счётчики уведомлений в интерфейсе: только происшествия
   const badgeGame = w.__darkPactGame;
-  badgeGame.state.influence = 1e12;
-  badgeGame.state.totalInfluence = 1e12;
-  doc.querySelector('[data-act="tab"][data-tab="temple"]').click();
-  doc.querySelector('[data-act="tab"][data-tab="disciples"]').click();
-  assert.equal(doc.querySelector('.tab-btn[data-tab="disciples"] .notif-badge'), null, 'счётчик вкладки очищается при открытии');
-  assert.ok(doc.querySelector('.tab-view .chip[data-cat="sermon"] .notif-badge'), 'счётчик доступных улучшений на категории');
-  assert.ok(badgeGame.badgeCount('disciples.cat.sermon') > 0);
-  doc.querySelector('.tab-view .chip[data-cat="sermon"]').click();
-  assert.equal(badgeGame.badgeCount('disciples.cat.sermon'), 0, 'категория очищается после открытия');
-  const badgeOrdersBtn = doc.querySelector('.tab-view [data-act="open"][data-modal="orders"]');
-  assert.ok(badgeOrdersBtn && badgeOrdersBtn.querySelector('.notif-badge'), 'счётчик на кнопке орденов');
-  badgeOrdersBtn.click();
-  assert.equal(badgeGame.badgeCount('disciples.orders'), 0, 'ордена очищаются после открытия');
-  doc.querySelector('.modal [data-act="close-modal"]').click();
-  badgeGame.acknowledgeBadge('disciples.cat.sermon');
+  badgeGame.state.missionCompletedCountries = ['russia'];
   badgeGame.refreshBadges();
+  doc.querySelector('[data-act="tab"][data-tab="world"]').click();
+  assert.ok(doc.querySelector('.tab-btn[data-tab="world"] .notif-badge'), 'счётчик не исчезает от захода на вкладку');
+  const missionsNav = doc.querySelector('.tab-view [data-act="open"][data-modal="missions"]');
+  assert.ok(missionsNav && missionsNav.querySelector('.notif-badge'), 'счётчик на кнопке миссий');
+  missionsNav.click();
+  assert.equal(badgeGame.badgeCount('world.missions'), 0, 'миссии снимаются после открытия списка');
+  doc.querySelector('.modal [data-act="close-modal"]').click();
+  badgeGame.refreshBadges();
+  assert.equal(badgeGame.badgeCount('world.missions'), 0, 'счётчик миссий снят');
+  const missionsNavAfter = doc.querySelector('.tab-view [data-act="open"][data-modal="missions"]');
+  assert.ok(missionsNavAfter && !missionsNavAfter.querySelector('.notif-badge'), 'кнопка миссий без счётчика после действия');
   // Карточная игра «Дурак» в интерфейсе
   const foolGame = w.__darkPactGame;
   foolGame.state.foolMatch = null;

@@ -1,6 +1,7 @@
 import AVFoundation
 
-/// Синтезированный в коде звук: гул-эмбиент храма, удар при тапе, колокол на события.
+/// Минималистичный синтезированный звук: очень тихий низкий гул храма,
+/// мягкий короткий тап и такой же короткий низкий отклик на события.
 /// Без внешних файлов — все буферы генерируются в памяти.
 /// Если у устройства или симулятора нет доступного аудиовыхода, звук тихо отключается.
 @MainActor
@@ -13,7 +14,9 @@ final class SoundManager {
     private var sfxPlayer: AVAudioPlayerNode?
     private var ambientBuffer: AVAudioPCMBuffer?
     private var tapBuffer: AVAudioPCMBuffer?
-    private var bellBuffer: AVAudioPCMBuffer?
+    private var confirmBuffer: AVAudioPCMBuffer?
+    private var lastTapAt = Date.distantPast
+    private var lastConfirmAt = Date.distantPast
     private var unavailable = false
 
     // MARK: Публичное API
@@ -27,13 +30,20 @@ final class SoundManager {
     }
 
     func playTap() {
+        let now = Date()
+        guard now.timeIntervalSince(lastTapAt) >= 0.045 else { return }
+        lastTapAt = now
         setupIfNeeded()
         play(buffer: tapBuffer)
     }
 
+    /// Короткий мягкий отклик на покупку или событие. Без звона и высоких тонов.
     func playBell() {
+        let now = Date()
+        guard now.timeIntervalSince(lastConfirmAt) >= 0.12 else { return }
+        lastConfirmAt = now
         setupIfNeeded()
-        play(buffer: bellBuffer)
+        play(buffer: confirmBuffer)
     }
 
     func pauseAll() {
@@ -69,7 +79,7 @@ final class SoundManager {
 
         ambientBuffer = Self.makeAmbientBuffer(format: format)
         tapBuffer = Self.makeTapBuffer(format: format)
-        bellBuffer = Self.makeBellBuffer(format: format)
+        confirmBuffer = Self.makeConfirmBuffer(format: format)
 
         engine = newEngine
         ambientPlayer = ambient
@@ -98,7 +108,7 @@ final class SoundManager {
     private func startAmbient(volume: Double) {
         setupIfNeeded()
         guard let ambient = ambientPlayer, let buffer = ambientBuffer else { return }
-        ambient.volume = Float(volume) * 0.6
+        ambient.volume = Float(volume) * 0.26
         guard ensureRunning() else { return }
         if !ambient.isPlaying {
             ambient.scheduleBuffer(buffer, at: nil, options: .loops)
@@ -117,10 +127,10 @@ final class SoundManager {
     private func play(buffer: AVAudioPCMBuffer?) {
         guard let sfx = sfxPlayer, let buffer = buffer else { return }
         guard ensureRunning() else { return }
-        sfx.scheduleBuffer(buffer)
-        if !sfx.isPlaying {
-            sfx.play()
-        }
+        // Новый отклик заменяет предыдущий, чтобы звуки не наслаивались.
+        sfx.stop()
+        sfx.scheduleBuffer(buffer, at: nil, options: .interrupts)
+        sfx.play()
     }
 
     // MARK: Генерация буферов
@@ -145,48 +155,38 @@ final class SoundManager {
         return buffer
     }
 
-    /// Гул храма: низкие обертоны с медленным дыханием. Все частоты дают целое
-    /// число циклов на длину буфера — стык бесшовный.
+    /// Тихий низкий гул храма: два простых тона без высоких обертонов.
     private static func makeAmbientBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
-        makeBuffer(format: format, duration: 6) { i, sr in
+        makeBuffer(format: format, duration: 8) { i, sr in
             let t = Double(i) / sr
-            let breath = 0.72 + 0.28 * sin(2 * .pi * (2.0 / 6.0) * t)
-            var v = 0.55 * sin(2 * .pi * 55 * t)
-            v += 0.30 * sin(2 * .pi * 82.5 * t + 1.1)
-            v += 0.16 * sin(2 * .pi * 110 * t + 2.3)
-            return v * breath * 0.35
+            let breath = 0.75 + 0.25 * sin(2 * .pi * (1.5 / 8.0) * t)
+            var v = 0.60 * sin(2 * .pi * 48 * t)
+            v += 0.22 * sin(2 * .pi * 72 * t + 0.9)
+            return v * breath * 0.22
         }
     }
 
-    /// Короткий удар по алтарю: падающий тон с быстрым затуханием.
+    /// Мягкий короткий тап по алтарю.
     private static func makeTapBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
-        makeBuffer(format: format, duration: 0.09) { i, sr in
+        makeBuffer(format: format, duration: 0.055) { i, sr in
+            let t = Double(i) / sr
+            let attack = min(1.0, t / 0.003)
+            let envelope = exp(-t * 70)
+            let frequency = 175 - 65 * min(1, t / 0.055)
+            let v = sin(2 * .pi * frequency * t) * envelope
+            return v * attack * 0.24
+        }
+    }
+
+    /// Спокойный низкий отклик на действие: один тон с быстрым затуханием.
+    private static func makeConfirmBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        makeBuffer(format: format, duration: 0.11) { i, sr in
             let t = Double(i) / sr
             let attack = min(1.0, t / 0.004)
-            let envelope = exp(-t * 45)
-            let frequency = 320 - 180 * min(1, t / 0.09)
+            let envelope = exp(-t * 34)
+            let frequency = 196 - 28 * min(1, t / 0.11)
             let v = sin(2 * .pi * frequency * t) * envelope
-            return v * attack * 0.5
-        }
-    }
-
-    /// Колокол: набор негармоничных обертонов с долгим затуханием.
-    private static func makeBellBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
-        let partials: [(Double, Double, Double)] = [
-            (196.0, 1.00, 1.9),
-            (392.4, 0.55, 2.6),
-            (470.4, 0.45, 3.1),
-            (588.0, 0.30, 3.8),
-            (816.4, 0.18, 4.4),
-        ]
-        return makeBuffer(format: format, duration: 2.2) { i, sr in
-            let t = Double(i) / sr
-            var v = 0.0
-            for (f, a, d) in partials {
-                v += a * sin(2 * .pi * f * t) * exp(-t * d)
-            }
-            let attack = min(1.0, t / 0.006)
-            return v * attack * 0.4
+            return v * attack * 0.26
         }
     }
 }

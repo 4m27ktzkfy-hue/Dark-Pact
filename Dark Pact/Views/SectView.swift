@@ -84,12 +84,6 @@ struct SectView: View {
             PositionPickerView(position: position)
                 .presentationBackground(Color.inkBackground)
         }
-        .onAppear {
-            game.acknowledgeBadge(section.badgeKey)
-        }
-        .onChange(of: section) { _, newSection in
-            game.acknowledgeBadge(newSection.badgeKey)
-        }
         .preferredColorScheme(.dark)
     }
 
@@ -316,7 +310,6 @@ struct SectView: View {
             ForEach(SectSection.allCases) { item in
                 let selected = section == item
                 Button {
-                    game.acknowledgeBadge(item.badgeKey)
                     withAnimation(.easeOut(duration: 0.18)) { section = item }
                     if game.hapticsOn { Haptics.tapBeat() }
                 } label: {
@@ -2195,7 +2188,7 @@ private struct FaithTaskCard: View {
                 .frame(minWidth: 70)
             } else {
                 PixelBuyButton(title: "ПРОВЕСТИ",
-                               caption: noPeople ? "нет людей" : Fmt.n(cost),
+                               caption: noPeople ? "нет людей" : "\(Fmt.n(cost)) влияния",
                                affordable: affordable,
                                enabled: !noPeople) {
                     if game.performFaithTask(def.id) { pulseFlash() }

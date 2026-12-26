@@ -518,32 +518,19 @@ struct ThemePanelBorder: View {
         ZStack {
             if modern {
                 ThemePanelShape(style: style, inset: 1)
-                    .stroke(
-                        LinearGradient(colors: [Color.white.opacity(0.22),
-                                                Color.white.opacity(0.04),
-                                                border.opacity(0.35)],
-                                       startPoint: .topLeading,
-                                       endPoint: .bottomTrailing),
-                        lineWidth: 1
-                    )
+                    .stroke(border.opacity(0.32), lineWidth: 1)
             } else {
-                ThemePanelShape(style: style, inset: 1.5)
-                    .stroke(Color.black.opacity(0.8), lineWidth: 3)
-                ThemePanelShape(style: style, inset: 2)
-                    .stroke(border.opacity(0.85), lineWidth: 1.2)
-                ThemePanelShape(style: style, inset: 3.2)
-                    .stroke(Color.white.opacity(0.055), lineWidth: 1)
+                ThemePanelShape(style: style, inset: 1)
+                    .stroke(Color.black.opacity(0.85), lineWidth: 3)
+                ThemePanelShape(style: style, inset: 2.4)
+                    .stroke(border.opacity(0.72), lineWidth: 1)
             }
-            ThemePanelDecoration(style: style, border: border)
-                .padding(compactPad)
         }
         .allowsHitTesting(false)
     }
-
-    private var compactPad: CGFloat { modern ? 1 : 2 }
 }
 
-/// Рамка кнопки: форма темы, внутренняя обводка и компактный орнамент.
+/// Рамка кнопки: форма темы и компактная обводка.
 struct ThemeButtonBorder: View {
     var style: ThemeCornerStyle = ThemeManager.currentTheme.cornerStyle
     var modern: Bool
@@ -552,15 +539,11 @@ struct ThemeButtonBorder: View {
         ZStack {
             if modern {
                 ThemePanelShape(style: style, inset: 1)
-                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
             } else {
                 ThemePanelShape(style: style, inset: 1.5)
                     .stroke(Color.black.opacity(0.68), lineWidth: 2)
-                ThemePanelShape(style: style, inset: 3)
-                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
             }
-            ThemePanelDecoration(style: style, border: Color.white.opacity(0.55), compact: true)
-                .padding(1)
         }
         .allowsHitTesting(false)
     }
@@ -580,115 +563,52 @@ struct ThemeDividerLine: View {
             let mid = h / 2
             var p = Path()
             switch style {
-            case .emberLine:
+            case .emberLine, .zigzag:
                 p.move(to: CGPoint(x: 0, y: mid))
                 p.addLine(to: CGPoint(x: w, y: mid))
                 context.stroke(p, with: .color(tint), lineWidth: 1)
-                p = Path()
-                p.move(to: CGPoint(x: 6, y: mid + 2.5))
-                p.addLine(to: CGPoint(x: max(6, w - 6), y: mid + 2.5))
-                context.stroke(p, with: .color(tint.opacity(0.45)), lineWidth: 1)
-            case .ashDots:
+            case .gearBar:
+                p.move(to: CGPoint(x: 0, y: mid))
+                p.addLine(to: CGPoint(x: w, y: mid))
+                context.stroke(p, with: .color(tint.opacity(0.8)), lineWidth: 1.6)
+            case .ashDots, .twig:
                 var x: CGFloat = 0
                 while x < w {
                     p.move(to: CGPoint(x: x, y: mid))
-                    p.addLine(to: CGPoint(x: min(w, x + 3.5), y: mid))
-                    x += 8
+                    p.addLine(to: CGPoint(x: min(w, x + 4), y: mid))
+                    x += 9
                 }
-                context.stroke(p, with: .color(tint), lineWidth: 1.2)
-            case .vine:
-                let steps = max(10, Int(w / 4))
+                context.stroke(p, with: .color(tint), lineWidth: 1)
+            case .vine, .tentacle:
+                let steps = max(10, Int(w / 5))
                 for i in 0...steps {
                     let t = CGFloat(i) / CGFloat(steps)
-                    let y = mid + sin(t * .pi * 4) * (h * 0.28)
+                    let y = mid + sin(t * .pi * 4) * (h * 0.22)
                     if i == 0 { p.move(to: CGPoint(x: 0, y: y)) } else { p.addLine(to: CGPoint(x: w * t, y: y)) }
                 }
-                context.stroke(p, with: .color(tint), lineWidth: 1.1)
+                context.stroke(p, with: .color(tint), lineWidth: 1)
+            case .wave:
+                let steps = max(10, Int(w / 5))
+                for i in 0...steps {
+                    let t = CGFloat(i) / CGFloat(steps)
+                    let y = mid + sin(t * .pi * 5) * (h * 0.22)
+                    if i == 0 { p.move(to: CGPoint(x: 0, y: y)) } else { p.addLine(to: CGPoint(x: w * t, y: y)) }
+                }
+                context.stroke(p, with: .color(tint), lineWidth: 1)
             case .icicle:
                 p.move(to: CGPoint(x: 0, y: mid))
                 var x: CGFloat = 0
                 var up = true
                 while x < w {
-                    x += 7
-                    p.addLine(to: CGPoint(x: min(w, x), y: mid + (up ? -h * 0.22 : h * 0.22)))
+                    x += 8
+                    p.addLine(to: CGPoint(x: min(w, x), y: mid + (up ? -h * 0.2 : h * 0.2)))
                     up.toggle()
                 }
                 context.stroke(p, with: .color(tint), style: StrokeStyle(lineWidth: 1, lineJoin: .miter))
-            case .zigzag:
-                p.move(to: CGPoint(x: 0, y: mid))
-                p.addLine(to: CGPoint(x: w, y: mid))
-                context.stroke(p, with: .color(tint), lineWidth: 1)
-                var x: CGFloat = 4
-                while x < w - 2 {
-                    var d = Path()
-                    d.move(to: CGPoint(x: x, y: mid - 2.2))
-                    d.addLine(to: CGPoint(x: x + 2.2, y: mid))
-                    d.addLine(to: CGPoint(x: x, y: mid + 2.2))
-                    d.addLine(to: CGPoint(x: x - 2.2, y: mid))
-                    d.closeSubpath()
-                    context.fill(d, with: .color(tint.opacity(0.75)))
-                    x += 11
-                }
             case .moonArc:
-                var arc = Path()
-                arc.move(to: CGPoint(x: 0, y: mid + 1))
-                arc.addQuadCurve(to: CGPoint(x: w, y: mid + 1), control: CGPoint(x: w / 2, y: mid - 4))
-                context.stroke(arc, with: .color(tint), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            case .gearBar:
-                var bar = Path()
-                bar.addRect(CGRect(x: 0, y: mid - 1.5, width: w, height: 3))
-                context.fill(bar, with: .color(tint.opacity(0.75)))
-                var x: CGFloat = 6
-                while x < w - 4 {
-                    context.fill(Path(ellipseIn: CGRect(x: x - 1, y: mid - 1, width: 2, height: 2)),
-                                 with: .color(Color.inkBackground.opacity(0.8)))
-                    x += 12
-                }
-            case .tentacle:
-                let steps = max(12, Int(w / 4))
-                for i in 0...steps {
-                    let t = CGFloat(i) / CGFloat(steps)
-                    let y = mid + sin(t * .pi * 6) * (h * 0.3)
-                    if i == 0 { p.move(to: CGPoint(x: 0, y: y)) } else { p.addLine(to: CGPoint(x: w * t, y: y)) }
-                }
-                context.stroke(p, with: .color(tint), lineWidth: 1.1)
-                var x: CGFloat = 12
-                while x < w - 6 {
-                    context.fill(Path(ellipseIn: CGRect(x: x - 1.2, y: mid - 1.2, width: 2.4, height: 2.4)),
-                                 with: .color(tint.opacity(0.7)))
-                    x += 26
-                }
-            case .twig:
-                var x: CGFloat = 0
-                while x < w {
-                    p.move(to: CGPoint(x: x, y: mid))
-                    p.addLine(to: CGPoint(x: min(w, x + 5), y: mid))
-                    x += 10
-                }
-                context.stroke(p, with: .color(tint), lineWidth: 1)
-                x = 8
-                while x < w - 4 {
-                    var leaf = Path()
-                    leaf.move(to: CGPoint(x: x, y: mid))
-                    leaf.addQuadCurve(to: CGPoint(x: x + 4, y: mid - 3.2), control: CGPoint(x: x + 4, y: mid))
-                    context.stroke(leaf, with: .color(tint.opacity(0.7)), lineWidth: 1)
-                    x += 22
-                }
-            case .wave:
-                let steps = max(14, Int(w / 4))
-                for i in 0...steps {
-                    let t = CGFloat(i) / CGFloat(steps)
-                    let y = mid + sin(t * .pi * 5) * (h * 0.3)
-                    if i == 0 { p.move(to: CGPoint(x: 0, y: y)) } else { p.addLine(to: CGPoint(x: w * t, y: y)) }
-                }
-                context.stroke(p, with: .color(tint), lineWidth: 1.1)
-                var x: CGFloat = 10
-                while x < w - 6 {
-                    var ring = Path()
-                    ring.addEllipse(in: CGRect(x: x - 1.4, y: mid - 3.4, width: 2.8, height: 2.8))
-                    context.stroke(ring, with: .color(tint.opacity(0.6)), lineWidth: 0.8)
-                    x += 24
-                }
+                p.move(to: CGPoint(x: 0, y: mid + 0.5))
+                p.addQuadCurve(to: CGPoint(x: w, y: mid + 0.5), control: CGPoint(x: w / 2, y: mid - 3))
+                context.stroke(p, with: .color(tint), style: StrokeStyle(lineWidth: 1, dash: [6, 5]))
             }
         }
         .allowsHitTesting(false)

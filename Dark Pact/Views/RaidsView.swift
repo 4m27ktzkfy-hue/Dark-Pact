@@ -1092,7 +1092,7 @@ struct RaidOperationRow: View {
                 }
                 .frame(minWidth: 74)
             } else {
-                PixelBuyButton(title: "ПРОВЕСТИ", caption: Fmt.n(cost), affordable: affordable) {
+                PixelBuyButton(title: "ПРОВЕСТИ", caption: "\(Fmt.n(cost)) влияния", affordable: affordable) {
                     if let result = game.performRaidOperation(op.op, targetID: targetID) {
                         onPerform(result)
                         withAnimation(.easeOut(duration: 0.25)) { flash = true }

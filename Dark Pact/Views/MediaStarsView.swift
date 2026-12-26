@@ -112,7 +112,7 @@ struct MediaOutletRow: View {
                     .font(.pixel(15))
                     .foregroundColor(.inkAmberHi)
             } else if unlocked {
-                PixelBuyButton(title: lvl == 0 ? "ОТКРЫТЬ" : "УЛУЧШИТЬ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
+                PixelBuyButton(title: lvl == 0 ? "ОТКРЫТЬ" : "УЛУЧШИТЬ", caption: "\(Fmt.n(cost))", affordable: affordable, currency: "USDT") {
                     if game.buyMediaOutlet(def.id) { pulseFlash() }
                 }
             } else {
@@ -202,7 +202,7 @@ struct StarRow: View {
                     .font(.pixel(15))
                     .foregroundColor(.inkAmberHi)
             } else if unlocked {
-                PixelBuyButton(title: lvl == 0 ? "НАНЯТЬ" : "УЛУЧШИТЬ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
+                PixelBuyButton(title: lvl == 0 ? "НАНЯТЬ" : "УЛУЧШИТЬ", caption: "\(Fmt.n(cost))", affordable: affordable, currency: "USDT") {
                     if game.buyStar(def.id) { pulseFlash() }
                 }
             } else {

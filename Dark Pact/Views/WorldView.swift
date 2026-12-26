@@ -169,20 +169,36 @@ struct CountryRow: View {
                     Text("Доход страны: +\(Fmt.rate(game.countryIncome(def))) USDT/с")
                         .font(.pixel(10, weight: .heavy))
                         .foregroundColor(.inkUsdt)
-                    Text("Цена: \(Fmt.n(cost)) USDT · окупаемость \(game.countryPaybackText(def))")
-                        .font(.pixel(9, weight: .heavy))
-                        .foregroundColor(.inkAmberHi.opacity(0.85))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
+                    HStack(spacing: 4) {
+                        Text("Цена:")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkDim)
+                        UsdtPrice(amount: Fmt.n(cost),
+                                  amountColor: affordable ? .inkAmberHi : .inkDim,
+                                  fontSize: 9)
+                        Text("· окупаемость \(game.countryPaybackText(def))")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkDim)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                    }
                 } else {
                     Text("Доход: +\(Fmt.rate(game.countryBaseIncome(def))) USDT/с")
                         .font(.pixel(10, weight: .heavy))
                         .foregroundColor(.inkUsdt)
-                    Text("Цена: \(Fmt.n(cost)) USDT · окупаемость \(game.countryPaybackText(def))")
-                        .font(.pixel(9, weight: .heavy))
-                        .foregroundColor(affordable ? .inkAmberHi : .inkDim)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
+                    HStack(spacing: 4) {
+                        Text("Цена:")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkDim)
+                        UsdtPrice(amount: Fmt.n(cost),
+                                  amountColor: affordable ? .inkAmberHi : .inkDim,
+                                  fontSize: 9)
+                        Text("· окупаемость \(game.countryPaybackText(def))")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkDim)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                    }
                 }
             }
             Spacer(minLength: 4)
@@ -191,7 +207,7 @@ struct CountryRow: View {
                     .font(.pixel(14))
                     .foregroundColor(captured ? .inkAmberHi : .inkDim)
             } else {
-                PixelBuyButton(title: "ОБРАТИТЬ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
+                PixelBuyButton(title: "ОБРАТИТЬ", caption: "\(Fmt.n(cost))", affordable: affordable, currency: "USDT") {
                     if game.buyCountry(def.id) { pulseFlash() }
                 }
             }

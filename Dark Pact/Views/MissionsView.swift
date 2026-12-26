@@ -42,6 +42,7 @@ struct MissionsView: View {
                 .padding(14)
             }
         }
+        .onAppear { game.acknowledgeCompletedMissions() }
         .preferredColorScheme(.dark)
     }
 

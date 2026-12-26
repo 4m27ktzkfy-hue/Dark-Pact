@@ -933,8 +933,11 @@ final class GameState: ObservableObject {
             }
             achievementCounters = restoredCounters
             if let savedSeen = data.badgeSeen {
+                // Новые счётчики показывают только происшествия; из старых
+                // сохранений оставляем отметки лишь для захватов и миссий.
+                let kept: Set<String> = [BadgeKey.worldCaptures.rawValue, BadgeKey.worldMissions.rawValue]
                 var restoredSeen: [String: [String]] = [:]
-                for (key, ids) in savedSeen where !ids.isEmpty {
+                for (key, ids) in savedSeen where kept.contains(key) && !ids.isEmpty {
                     restoredSeen[key] = Array(Set(ids))
                 }
                 badgeSeen = restoredSeen
@@ -1511,9 +1514,10 @@ final class GameState: ObservableObject {
         upgradePrice(def, level: level(def.id))
     }
 
-    /// Цена следующего уровня: 90–240 секунд текущего дохода USDT (не меньше минимума).
+    /// Цена следующего уровня зависит только от уровня этого улучшения:
+    /// тапы и рост дохода не поднимают цену — она меняется лишь после покупки.
     private func upgradePrice(_ def: UpgradeDef, level lvl: Int) -> Double {
-        ProgressionBalance.usdtPrice(seconds: def.priceSeconds(atLevel: lvl), income: incomePerSecond)
+        def.cost(level: lvl)
     }
 
     func isUpgradeMaxed(_ def: UpgradeDef) -> Bool {

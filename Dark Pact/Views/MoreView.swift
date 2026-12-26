@@ -194,7 +194,6 @@ struct MoreView: View {
 
     private var inquisitionButton: some View {
         Button {
-            game.acknowledgeBadge(.moreInquisition)
             showInquisition = true
         } label: {
             HStack(spacing: 12) {
@@ -446,7 +445,6 @@ struct MoreView: View {
             SectionHeader(title: "ДОСТИЖЕНИЯ",
                           subtitle: "Взято \(claimed) из \(total) · категорий пройдено \(game.claimedAchievementCategoryRewards.count) из \(AchievementCategory.allCases.count)")
             Button {
-                game.acknowledgeBadge(.moreAchievements)
                 showAchievements = true
             } label: {
                 VStack(spacing: 8) {

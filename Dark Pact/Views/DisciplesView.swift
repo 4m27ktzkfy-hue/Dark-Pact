@@ -149,8 +149,9 @@ struct UpgradeRow: View {
                     .foregroundColor(.inkAmberHi)
             } else if unlocked {
                 PixelBuyButton(title: lvl == 0 ? "КУПИТЬ" : "УЛУЧШИТЬ",
-                               caption: purchaseCount > 1 ? "×\(purchaseCount) · \(Fmt.n(purchaseCost)) USDT" : "\(Fmt.n(affordable ? purchaseCost : nextCost)) USDT",
-                               affordable: affordable) {
+                               caption: purchaseCount > 1 ? "×\(purchaseCount) · \(Fmt.n(purchaseCost))" : "\(Fmt.n(affordable ? purchaseCost : nextCost))",
+                               affordable: affordable,
+                               currency: "USDT") {
                     if game.buyUpgrade(def, amount: buyAmount) > 0 { pulseFlash() }
                 }
             } else {
@@ -170,15 +171,21 @@ struct UpgradeRow: View {
                     .font(.pixel(8, weight: .heavy))
                     .foregroundColor(affordable ? .inkBone : .inkDim)
                     .lineLimit(1)
-                Text("\(Fmt.n(affordable ? purchaseCost : nextCost))")
-                    .font(.pixel(8, weight: .heavy))
-                    .foregroundColor(affordable ? .inkAmberHi : .inkDim)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
+                HStack(spacing: 2) {
+                    Text("\(Fmt.n(affordable ? purchaseCost : nextCost))")
+                        .font(.pixel(8, weight: .heavy))
+                        .foregroundColor(affordable ? .inkAmberHi : .inkDim)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                    Text("USDT")
+                        .font(.pixel(8, weight: .heavy))
+                        .foregroundColor(.inkUsdt)
+                        .lineLimit(1)
+                }
             }
             .padding(.horizontal, 7)
             .padding(.vertical, 5)
-            .frame(minWidth: 64)
+            .frame(minWidth: 76)
             .background(affordable ? Color.inkRed : Color.inkPanelHi)
             .cornerRadius(UIStyle.smallRadius)
             .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
@@ -683,7 +690,7 @@ struct AcolyteRow: View {
                     .foregroundColor(game.acolytes > 0 ? .inkAmberHi : .inkDim)
             }
             Spacer()
-            PixelBuyButton(title: "НАНЯТЬ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
+            PixelBuyButton(title: "НАНЯТЬ", caption: "\(Fmt.n(cost))", affordable: affordable, currency: "USDT") {
                 if game.hireAcolyte() { pulseFlash() }
             }
         }
@@ -770,7 +777,7 @@ struct ChannelRow: View {
                     .foregroundColor(.inkAmberHi)
             } else {
                 PixelBuyButton(title: lvl == 0 ? "ОТКРЫТЬ" : "УЛУЧШИТЬ",
-                               caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
+                               caption: "\(Fmt.n(cost))", affordable: affordable, currency: "USDT") {
                     if game.buyChannel(def.id) { pulseFlash() }
                 }
             }

@@ -239,8 +239,8 @@ struct OrderCard: View {
                     VStack(spacing: 2) {
                         Text("УКРЕПИТЬ")
                             .font(.pixel(16, weight: .heavy))
-                        Text(Fmt.n(cost))
-                            .font(.pixel(11, weight: .heavy))
+                        Text("\(Fmt.n(cost)) влияния")
+                            .font(.pixel(10, weight: .heavy))
                             .opacity(0.9)
                     }
                     .padding(.vertical, 4)

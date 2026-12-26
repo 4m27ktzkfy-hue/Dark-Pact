@@ -85,8 +85,9 @@ struct PixelTabBar: View {
         .padding(.bottom, 3)
         .background(tabShape.fill(Color.inkPanel.opacity(0.97)).ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) {
-            ThemeDividerLine(style: theme.dividerStyle, tint: .inkAmber.opacity(0.35))
-                .frame(height: 6)
+            Rectangle()
+                .fill(Color.inkAmber.opacity(0.22))
+                .frame(height: 1)
                 .padding(.horizontal, 10)
         }
     }
@@ -102,14 +103,6 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             Color.inkBackground.ignoresSafeArea()
-            ThemeBackgroundPattern(intensity: UIStyle.isModern ? 0.09 : 0.14)
-                .equatable()
-            if UIStyle.isModern {
-                ModernAmbientBackground()
-            } else {
-                PixelAmbientBackground()
-            }
-            ThemeParticleLayer()
             VStack(spacing: 0) {
                 ZStack {
                     Group {
@@ -133,12 +126,7 @@ struct ContentView: View {
                         }
                     }
                     .id(selectedTab)
-                    .transition(reduceMotion
-                                ? .identity
-                                : .asymmetric(insertion: .opacity
-                                                .combined(with: .offset(y: 10))
-                                                .combined(with: .scale(scale: 0.99)),
-                                              removal: .opacity))
+                    .transition(reduceMotion ? .identity : .opacity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .animation(reduceMotion
@@ -180,14 +168,12 @@ struct ContentView: View {
             game.tick(0.25)
         }
         .onAppear {
-            game.acknowledgeTab(selectedTab)
             SoundManager.shared.updateAmbient(
                 on: selectedTab == .temple && game.ambientOn,
                 volume: game.ambientVolume
             )
         }
         .onChange(of: selectedTab) { _, tab in
-            game.acknowledgeTab(tab)
             SoundManager.shared.updateAmbient(
                 on: tab == .temple && game.ambientOn,
                 volume: game.ambientVolume
@@ -206,7 +192,6 @@ struct ContentView: View {
                 break
             }
         }
-        .crtOverlay()
         .preferredColorScheme(.dark)
         .tint(.inkAmber)
     }

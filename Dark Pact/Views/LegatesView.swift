@@ -77,7 +77,7 @@ struct LegatesView: View {
                     VStack(spacing: 2) {
                         Text("НАНЯТЬ ЛЕГАТА")
                             .font(.pixel(15, weight: .heavy))
-                        Text(Fmt.n(cost))
+                        Text("\(Fmt.n(cost)) влияния")
                             .font(.pixel(11, weight: .heavy))
                             .opacity(0.9)
                     }

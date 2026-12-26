@@ -6,6 +6,10 @@ struct Dark_PactApp: App {
     @StateObject private var game = GameState()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        EmbeddedFont.registerIfNeeded()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
