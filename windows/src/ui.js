@@ -1587,7 +1587,7 @@
         body +=
           '<div class="card">' +
             '<div class="row between"><span class="small bone">🏙 ' + esc(city) + '</span><span class="tiny muted">следующий филиал</span></div>' +
-            '<div class="tiny muted">Филиал усиливает особую сферу «' + esc(DATA.SPHERE_BY_ID[def.specialty] ? DATA.SPHERE_BY_ID[def.specialty].name : '') + '» на +50% и открывает структуры развития.</div>' +
+            '<div class="tiny muted">Филиал даёт +50% к доходу страны, усиливает особую сферу «' + esc(DATA.SPHERE_BY_ID[def.specialty] ? DATA.SPHERE_BY_ID[def.specialty].name : '') + '» на +50% и открывает структуры развития.</div>' +
             '<button class="btn small-btn" data-act="buy-branch" data-id="' + def.id + '"' + (can ? '' : ' disabled') + '>ОТКРЫТЬ ФИЛИАЛ<span class="sub">' + Fmt.n(bCost) + ' влияния</span></button>' +
           '</div>';
       }
@@ -2409,14 +2409,49 @@
     if (!m) return '';
     if (m.turnIsPlayer) {
       if (m.attackerIsPlayer) {
-        if (!m.table.length) return 'Твой ход: выбери карту и нажми «Подкинуть»';
-        return m.playerHand.length ? 'Соперник отбился. Подкинь карту или нажми «Пас»' : 'Карт нет — нажми «Пас»';
+        if (!m.table.length) return 'Выбери карту и выложи её на стол';
+        return m.playerHand.length ? 'Соперник отбился: подкинь карту в масть или нажми «Пас»' : 'Карт нет — нажми «Пас»';
       }
       const pending = m.table.filter((s) => !s.defense).length;
-      if (pending > 1) return 'Побей обе карты, переведи или возьми';
-      return 'Твой ход: побей карту, переведи или возьми';
+      if (pending > 1) return 'Побей все карты, переведи атаку или возьми';
+      return 'Побей карту, переведи атаку или возьми';
     }
-    return m.attackerIsPlayer ? 'Соперник отбивается…' : 'Соперник атакует…';
+    return m.attackerIsPlayer ? 'Соперник думает, чем отбиться…' : 'Соперник выбирает карту для атаки…';
+  }
+
+  function foolRoleText(m) {
+    if (!m) return '';
+    if (m.turnIsPlayer) return m.attackerIsPlayer ? 'ВЫ АТАКУЕТЕ' : 'ВЫ ЗАЩИЩАЕТЕСЬ';
+    return m.attackerIsPlayer ? 'СОПЕРНИК ЗАЩИЩАЕТСЯ' : 'СОПЕРНИК АТАКУЕТ';
+  }
+
+  function foolEventText(m) {
+    if (!m || !m.lastEvent) return '';
+    const cardTitle = () => {
+      if (!m.lastEventCardId) return '';
+      const all = [];
+      for (const slot of m.table || []) {
+        all.push(slot.attack);
+        if (slot.defense) all.push(slot.defense);
+      }
+      for (const c of m.playerHand || []) all.push(c);
+      const found = all.find((c) => c && c.id === m.lastEventCardId);
+      return found ? foolRankLabel(found.rank) + foolSuitInfo(found.suit).glyph : '';
+    };
+    const card = cardTitle();
+    switch (m.lastEvent) {
+      case 'deal': return 'Карты розданы';
+      case 'attack': return card ? 'Ты выложил ' + card : 'Ты атакуешь';
+      case 'beat': return card ? 'Ты побил ' + card : 'Ты отбился';
+      case 'aiAttack': return card ? 'Соперник подкинул ' + card : 'Соперник атакует';
+      case 'aiBeat': return card ? 'Соперник побил ' + card : 'Соперник отбился';
+      case 'transfer': return card ? 'Перевод: ' + card : 'Перевод атаки';
+      case 'take': return 'Ты забрал карты';
+      case 'aiTake': return 'Соперник забрал карты';
+      case 'pass': return 'Ты сказал «пас»';
+      case 'aiPass': return 'Соперник сказал «пас»';
+      default: return '';
+    }
   }
 
   function updateFoolTimerDom() {
@@ -2576,8 +2611,8 @@
       '<button class="btn small-btn ' + (extra || '') + '" data-act="' + act + '"' + (enabled ? '' : ' disabled') + '>' + label + '</button>';
     const actions =
       btn('fool-beat', 'БИТЬ', canBeat) +
-      (canTransfer ? btn('fool-transfer', 'ПЕРЕВЕСТИ', true, 'fool-transfer-btn') : '') +
-      btn('fool-add', 'ПОДКИНУТЬ', canAdd) +
+      (canTransfer ? btn('fool-transfer', 'ПЕРЕВЕСТИ', true, 'fool-transfer-btn') : '<button class="btn small-btn fool-transfer-btn" data-act="fool-transfer" disabled>ПЕРЕВЕСТИ</button>') +
+      btn('fool-add', m.attackerIsPlayer && !m.table.length ? 'ВЫЛОЖИТЬ КАРТУ' : 'ПОДКИНУТЬ', canAdd) +
       btn('fool-take', 'ВЗЯТЬ', game.foolCanTake()) +
       btn('fool-pass', 'ПАС', game.foolCanPass());
     const opponentCls = event === 'aiTake' ? ' fool-anim-take' : '';
@@ -2615,7 +2650,14 @@
           '</div>' +
           '<div class="fool-actions">' + actions + '</div>' +
         '</div>' +
-        '<div class="fool-status"><span>' + (m.turnIsPlayer ? '✋' : '💬') + '</span><b>' + esc(foolStatusText(m)) + '</b></div>' +
+        '<div class="fool-status">' +
+          '<span>' + (m.turnIsPlayer ? '✋' : '💬') + '</span>' +
+          '<div class="grow">' +
+            '<b>' + esc(foolStatusText(m)) + '</b>' +
+            (foolEventText(m) ? '<div class="tiny muted fool-event-line">ХОД: ' + esc(foolEventText(m)) + '</div>' : '') +
+          '</div>' +
+          '<span class="badge fool-role-chip">' + esc(foolRoleText(m)) + '</span>' +
+        '</div>' +
         '<div class="fool-hand' + handCls + '">' + handCards + '</div>' +
         '<div class="fool-footer">' +
           '<span>🔥 Серия: ' + prof.streak + ' · рекорд ' + prof.bestStreak + '</span>' +
@@ -3699,10 +3741,27 @@
         game.foolClearFinishedMatch();
         render();
         break;
-      case 'fool-select':
-        ui.foolSelectedCardId = ui.foolSelectedCardId === el.dataset.card ? null : el.dataset.card;
+      case 'fool-select': {
+        const cardId = el.dataset.card;
+        if (ui.foolSelectedCardId === cardId) {
+          const fm = game.state.foolMatch;
+          let acted = false;
+          if (fm && fm.turnIsPlayer) {
+            if (fm.attackerIsPlayer) acted = game.foolPlayerAdd(cardId);
+            else if (game.foolCanBeat(cardId)) acted = game.foolPlayerBeat(cardId);
+            else if (game.foolCanTransfer(cardId)) acted = game.foolPlayerTransfer(cardId);
+          }
+          if (acted) {
+            soundTap();
+            ui.foolSelectedCardId = null;
+            render();
+            break;
+          }
+        }
+        ui.foolSelectedCardId = ui.foolSelectedCardId === cardId ? null : cardId;
         render();
         break;
+      }
       case 'fool-beat':
         if (game.foolPlayerBeat(ui.foolSelectedCardId)) { soundBell(); ui.foolSelectedCardId = null; render(); }
         break;

@@ -238,7 +238,7 @@ struct TempleView: View {
                         .foregroundColor(.inkBone)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    Text(ready ? "Попыток: \(game.broadcastAttemptsLeft)" : "Через \(Fmt.clock(remain))")
+                    Text(ready ? "Попыток: \(game.broadcastAttemptsLeft) · ×\(Fmt.rate(game.broadcastRewardMultiplier(forCombo: game.broadcastCombo, accuracy: 1, hit: true)))" : "Через \(Fmt.clock(remain))")
                         .font(.pixel(8, weight: .heavy))
                         .foregroundColor(ready ? .inkAmberHi : .inkDim)
                         .lineLimit(1)

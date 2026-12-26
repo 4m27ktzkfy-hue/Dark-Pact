@@ -164,6 +164,29 @@ private struct FoolActionButton: View {
     }
 }
 
+// MARK: - Полоса времени хода
+
+private struct FoolTurnBar: View {
+    let remaining: Int
+    let total: Int
+
+    var body: some View {
+        let fraction = max(0, min(1, Double(remaining) / Double(max(1, total))))
+        let color: Color = remaining <= 5 ? .inkRedBright : .inkAmber
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.inkPanelHi)
+                Capsule()
+                    .fill(color)
+                    .frame(width: max(2, geo.size.width * CGFloat(fraction)))
+                    .animation(.linear(duration: 0.25), value: remaining)
+            }
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Экран «Дурак»
 
 struct FoolView: View {
@@ -551,25 +574,25 @@ struct FoolView: View {
         let dailyRule = match.dailyRule.flatMap(FoolDailyRule.init(rawValue:))
         let isDaily = match.isDailyChallenge == true
         let title = isDaily
-            ? "ДУРАК · ВЫЗОВ ДНЯ · \(character.name.uppercased())"
-            : "ДУРАК · СОПЕРНИК: \(character.name.uppercased())"
+            ? "ДУРАК · ВЫЗОВ ДНЯ"
+            : "ДУРАК · \(character.name.uppercased())"
         let trumpLine = match.effectiveTrump == nil ? "без козырей" : "козырь \(match.trump.glyph)"
         let subtitle = isDaily
-            ? "\(dailyRule?.title ?? "ОСОБЫЙ ВЫЗОВ") · ×2 · \(trumpLine) · колода \(match.deck.count)"
+            ? "\(dailyRule?.title ?? "ОСОБЫЙ ВЫЗОВ") · ×2 · \(trumpLine)"
             : "Подкидной · \(trumpLine) · колода \(match.deck.count)"
         return VStack(spacing: 0) {
             header(title: title, subtitle: subtitle)
             opponentPanel(match, character: character)
-            HStack(alignment: .top, spacing: 8) {
-                tableArea(match)
-                actionColumn(match, canBeat: canBeat, canAdd: canAdd, canTransfer: canTransfer)
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
+            tableArea(match)
+                .padding(.horizontal, 12)
+                .padding(.top, 4)
             statusStrip(match)
                 .padding(.horizontal, 12)
                 .padding(.top, 6)
-            Spacer(minLength: 4)
+            actionBar(match, canBeat: canBeat, canAdd: canAdd, canTransfer: canTransfer)
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+            Spacer(minLength: 2)
             handArea(match, validIDs: validIDs)
             footerBar(match, character: character)
         }
@@ -579,63 +602,78 @@ struct FoolView: View {
     }
 
     private func opponentPanel(_ match: FoolMatch, character: FoolCharacter) -> some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
-                FoolPortraitArt(character: character, size: 62)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        Text(character.name)
-                            .font(.pixel(11, weight: .heavy))
-                            .foregroundColor(.inkBone)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        PixelBadge(text: character.style.title.uppercased(), color: .inkAmber)
+        let line = match.opponentLine.isEmpty
+            ? (character.greetings.randomElement() ?? "")
+            : match.opponentLine
+        return HStack(alignment: .top, spacing: 9) {
+            FoolPortraitArt(character: character, size: 48)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Text(character.name)
+                        .font(.pixel(11, weight: .heavy))
+                        .foregroundColor(.inkBone)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                    PixelBadge(text: character.style.title.uppercased(), color: .inkAmber)
+                    Spacer(minLength: 2)
+                    HStack(spacing: -7) {
+                        ForEach(0..<min(5, max(1, match.aiHand.count)), id: \.self) { index in
+                            FoolCardView(card: FoolCard(suit: .spades, rank: 6), faceUp: false, width: 17)
+                                .zIndex(Double(index))
+                        }
                     }
-                    Text(match.opponentLine.isEmpty ? character.greetings.randomElement() ?? "" : match.opponentLine)
+                    Text("\(match.aiHand.count)")
                         .font(.pixel(9, weight: .heavy))
-                        .foregroundColor(.inkAmberHi.opacity(0.95))
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.75)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.inkBackground.opacity(0.55))
-                        .cornerRadius(UIStyle.smallRadius)
-                        .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.35), lineWidth: 1))
+                        .foregroundColor(.inkAmberHi)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(Color.inkPanelHi)
+                        .cornerRadius(4)
                 }
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 6) {
-                Text("КАРТЫ СОПЕРНИКА")
+                Text(line)
                     .font(.pixel(8, weight: .heavy))
-                    .foregroundColor(.inkDim)
-                HStack(spacing: -9) {
-                    ForEach(Array(match.aiHand.prefix(8).enumerated()), id: \.offset) { index, _ in
-                        FoolCardView(card: FoolCard(suit: .spades, rank: 6), faceUp: false, width: 23)
-                            .zIndex(Double(index))
-                    }
-                }
-                Text("\(match.aiHand.count)")
-                    .font(.pixel(10, weight: .heavy))
-                    .foregroundColor(.inkAmberHi)
-                Spacer(minLength: 0)
+                    .foregroundColor(.inkAmberHi.opacity(0.95))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.inkBackground.opacity(0.55))
+                    .cornerRadius(UIStyle.smallRadius)
+                    .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.3), lineWidth: 1))
             }
         }
-        .padding(10)
+        .padding(8)
         .background(Color.inkPanel.opacity(0.82))
         .cornerRadius(UIStyle.smallRadius)
         .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkPurple.opacity(0.55), lineWidth: 1.5))
         .padding(.horizontal, 12)
-        .padding(.bottom, 4)
+        .padding(.bottom, 2)
     }
 
     private func tableArea(_ match: FoolMatch) -> some View {
         VStack(spacing: 6) {
-            HStack(spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 deckView(match)
                 trumpView(match)
                 Spacer(minLength: 0)
-                turnIndicator(match)
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(game.foolRoleText(match))
+                        .font(.pixel(8, weight: .heavy))
+                        .foregroundColor(roleTint(match))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Color.inkPanelHi.opacity(0.9))
+                        .cornerRadius(4)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(roleTint(match).opacity(0.55), lineWidth: 1))
+                    turnIndicator(match)
+                }
+            }
+            if let remaining = game.foolRemainingSeconds(now: now) {
+                FoolTurnBar(remaining: remaining, total: Int(GameState.foolTurnSeconds))
             }
             ZStack {
                 RoundedRectangle(cornerRadius: UIStyle.smallRadius)
@@ -661,9 +699,14 @@ struct FoolView: View {
                     .padding(6)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 142)
+            .frame(maxWidth: .infinity, minHeight: 124)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func roleTint(_ match: FoolMatch) -> Color {
+        if match.turnIsPlayer { return .inkAmberHi }
+        return .inkDim
     }
 
     private func deckView(_ match: FoolMatch) -> some View {
@@ -743,21 +786,11 @@ struct FoolView: View {
             }
             .foregroundColor(urgent ? .inkRedBright : .inkAmberHi)
             .padding(.horizontal, 7)
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .background(Color.inkPanelHi)
             .cornerRadius(UIStyle.smallRadius)
             .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke((urgent ? Color.inkRedBright : Color.inkAmber).opacity(0.65), lineWidth: 1))
             .accessibilityLabel("Осталось \(remaining) секунд на ход")
-        } else if !match.finished {
-            HStack(spacing: 4) {
-                Image(systemName: "hourglass")
-                    .font(.pixel(9))
-                Text("Ходит соперник…")
-                    .font(.pixel(8, weight: .heavy))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .foregroundColor(.inkDim)
         }
     }
 
@@ -775,109 +808,203 @@ struct FoolView: View {
         .frame(width: 58, height: 68, alignment: .topLeading)
     }
 
-    private func actionColumn(_ match: FoolMatch, canBeat: Bool, canAdd: Bool, canTransfer: Bool) -> some View {
-        VStack(spacing: 6) {
-            FoolActionButton(title: "БИТЬ", enabled: canBeat, base: .inkRed) {
-                guard let id = selectedCardID else { return }
-                if game.foolPlayerBeat(id, now: Date()) {
-                    selectedCardID = nil
-                    now = Date()
-                }
-            }
-            if canTransfer {
-                FoolActionButton(title: "ПЕРЕВЕСТИ", enabled: true, base: .inkAmber.opacity(0.88)) {
-                    guard let id = selectedCardID else { return }
-                    if game.foolPlayerTransfer(id, now: Date()) {
-                        selectedCardID = nil
-                        now = Date()
+    private func actionBar(_ match: FoolMatch, canBeat: Bool, canAdd: Bool, canTransfer: Bool) -> some View {
+        Group {
+            if match.turnIsPlayer {
+                if match.attackerIsPlayer {
+                    HStack(spacing: 8) {
+                        FoolActionButton(title: match.table.isEmpty ? "ВЫЛОЖИТЬ КАРТУ" : "ПОДКИНУТЬ",
+                                         enabled: canAdd, base: .inkRed) {
+                            guard let id = selectedCardID else { return }
+                            performAdd(id)
+                        }
+                        FoolActionButton(title: "ПАС", enabled: game.foolCanPass,
+                                         base: .inkPurple.opacity(0.9)) {
+                            if game.foolPlayerPass(now: Date()) { resetAfterAction() }
+                        }
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        FoolActionButton(title: "БИТЬ", enabled: canBeat, base: .inkRed) {
+                            guard let id = selectedCardID else { return }
+                            performBeat(id)
+                        }
+                        FoolActionButton(title: "ПЕРЕВЕСТИ", enabled: canTransfer,
+                                         base: .inkAmber.opacity(0.88)) {
+                            guard let id = selectedCardID else { return }
+                            performTransfer(id)
+                        }
+                        FoolActionButton(title: "ВЗЯТЬ", enabled: game.foolCanTake,
+                                         base: .inkPurple.opacity(0.9)) {
+                            if game.foolPlayerTake(now: Date()) { resetAfterAction() }
+                        }
                     }
                 }
-            }
-            FoolActionButton(title: "ПОДКИНУТЬ", enabled: canAdd, base: .inkRed) {
-                guard let id = selectedCardID else { return }
-                if game.foolPlayerAdd(id, now: Date()) {
-                    selectedCardID = nil
-                    now = Date()
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "ellipsis.bubble.fill")
+                        .font(.pixel(10))
+                        .foregroundColor(.inkDim)
+                    Text(game.foolRoleText(match))
+                        .font(.pixel(10, weight: .heavy))
+                        .foregroundColor(.inkDim)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
                 }
-            }
-            FoolActionButton(title: "ВЗЯТЬ", enabled: game.foolCanTake, base: .inkPurple.opacity(0.9)) {
-                if game.foolPlayerTake(now: Date()) {
-                    selectedCardID = nil
-                    now = Date()
-                }
-            }
-            FoolActionButton(title: "ПАС", enabled: game.foolCanPass, base: .inkPurple.opacity(0.9)) {
-                if game.foolPlayerPass(now: Date()) {
-                    selectedCardID = nil
-                    now = Date()
-                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity)
+                .background(Color.inkPanel.opacity(0.65))
+                .cornerRadius(UIStyle.smallRadius)
+                .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
+                    .stroke(Color.inkPurple.opacity(0.35), lineWidth: 1))
             }
         }
-        .frame(width: 88)
+    }
+
+    private func performBeat(_ id: String) {
+        if game.foolPlayerBeat(id, now: Date()) { resetAfterAction() }
+    }
+
+    private func performAdd(_ id: String) {
+        if game.foolPlayerAdd(id, now: Date()) { resetAfterAction() }
+    }
+
+    private func performTransfer(_ id: String) {
+        if game.foolPlayerTransfer(id, now: Date()) { resetAfterAction() }
+    }
+
+    private func resetAfterAction() {
+        selectedCardID = nil
+        now = Date()
     }
 
     private func statusText(_ match: FoolMatch) -> String {
         if match.turnIsPlayer {
             if match.attackerIsPlayer {
                 if match.table.isEmpty {
-                    return "Твой ход: выбери карту и нажми «Подкинуть»"
+                    return "Выбери карту и выложи её на стол"
                 }
-                return match.playerHand.isEmpty ? "Карт нет — нажми «Пас»" : "Соперник отбился. Подкинь карту или нажми «Пас»"
+                if match.playerHand.isEmpty { return "Карт нет — нажми «Пас»" }
+                return "Соперник отбился: подкинь карту в масть или нажми «Пас»"
             }
             let pending = match.table.filter { $0.defense == nil }.count
-            if pending > 1 { return "Побей обе карты, переведи или возьми" }
-            return "Твой ход: побей карту, переведи или возьми"
+            if pending > 1 { return "Побей все карты, переведи атаку или возьми" }
+            return "Побей карту, переведи атаку или возьми"
         }
-        return match.attackerIsPlayer ? "Соперник отбивается…" : "Соперник атакует…"
+        return match.attackerIsPlayer ? "Соперник думает, чем отбиться…" : "Соперник выбирает карту для атаки…"
+    }
+
+    private func selectionHint(_ match: FoolMatch, canBeat: Bool, canAdd: Bool, canTransfer: Bool) -> String? {
+        guard match.turnIsPlayer, let id = selectedCardID,
+              let card = match.playerHand.first(where: { $0.id == id }) else { return nil }
+        let title = "\(card.rankLabel)\(card.suit.glyph)"
+        if canBeat { return "Выбрано: \(title) · нажми «БИТЬ» или тапни карту ещё раз" }
+        if canTransfer { return "Выбрано: \(title) · можно перевести атаку" }
+        if canAdd { return "Выбрано: \(title) · нажми «\(match.table.isEmpty ? "ВЫЛОЖИТЬ КАРТУ" : "ПОДКИНУТЬ")» или тапни ещё раз" }
+        return "Выбрано: \(title)"
     }
 
     private func statusStrip(_ match: FoolMatch) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: match.turnIsPlayer ? "hand.tap.fill" : "ellipsis.bubble.fill")
-                .font(.pixel(9))
-                .foregroundColor(match.turnIsPlayer ? .inkAmberHi : .inkDim)
-            Text(statusText(match))
-                .font(.pixel(9, weight: .heavy))
-                .foregroundColor(match.turnIsPlayer ? .inkBone : .inkDim)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-            Spacer(minLength: 0)
+        let hint = selectionHint(match, canBeat: game.foolCanBeat(selectedCardID),
+                                 canAdd: game.foolCanAdd(selectedCardID),
+                                 canTransfer: game.foolCanTransfer(selectedCardID))
+        let event = game.foolLastEventText(match)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Image(systemName: match.turnIsPlayer ? "hand.tap.fill" : "ellipsis.bubble.fill")
+                    .font(.pixel(9))
+                    .foregroundColor(match.turnIsPlayer ? .inkAmberHi : .inkDim)
+                Text(hint ?? statusText(match))
+                    .font(.pixel(9, weight: .heavy))
+                    .foregroundColor(hint != nil ? .inkAmberHi : (match.turnIsPlayer ? .inkBone : .inkDim))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.65)
+                Spacer(minLength: 0)
+            }
+            if let event, event != hint {
+                HStack(spacing: 4) {
+                    Text("ХОД:")
+                        .font(.pixel(7, weight: .heavy))
+                        .foregroundColor(.inkDim.opacity(0.8))
+                    Text(event)
+                        .font(.pixel(8, weight: .heavy))
+                        .foregroundColor(.inkAmber.opacity(0.9))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                }
+            }
         }
         .padding(.horizontal, 9)
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
         .background(Color.inkPanel.opacity(0.75))
         .cornerRadius(UIStyle.smallRadius)
         .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkPurple.opacity(0.4), lineWidth: 1))
     }
 
     private func handArea(_ match: FoolMatch, validIDs: Set<String>) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .bottom, spacing: 3) {
-                ForEach(match.playerHand) { card in
-                    Button {
-                        guard match.turnIsPlayer, !match.finished else { return }
-                        selectedCardID = selectedCardID == card.id ? nil : card.id
-                    } label: {
-                        FoolCardView(
-                            card: card,
-                            faceUp: true,
-                            width: 47,
-                            isPlayable: match.turnIsPlayer && validIDs.contains(card.id),
-                            isSelected: selectedCardID == card.id,
-                            dimmed: match.turnIsPlayer && !validIDs.contains(card.id)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!match.turnIsPlayer)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        VStack(spacing: 2) {
+            HStack(spacing: 5) {
+                Text("ТВОЯ РУКА")
+                    .font(.pixel(7, weight: .heavy))
+                    .foregroundColor(.inkDim)
+                Text("\(match.playerHand.count)")
+                    .font(.pixel(8, weight: .heavy))
+                    .foregroundColor(.inkAmberHi)
+                Spacer(minLength: 0)
+                if match.turnIsPlayer, !validIDs.isEmpty {
+                    Text("тап — выбрать · ещё тап — сыграть")
+                        .font(.pixel(7, weight: .heavy))
+                        .foregroundColor(.inkDim.opacity(0.85))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
-            .frame(maxWidth: .infinity, alignment: match.playerHand.count <= 6 ? .center : .leading)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(match.playerHand) { card in
+                        let playable = match.turnIsPlayer && validIDs.contains(card.id)
+                        Button {
+                            guard match.turnIsPlayer, !match.finished, playable else { return }
+                            if selectedCardID == card.id {
+                                if match.attackerIsPlayer {
+                                    performAdd(card.id)
+                                } else if game.foolCanBeat(card.id) {
+                                    performBeat(card.id)
+                                } else if game.foolCanTransfer(card.id) {
+                                    performTransfer(card.id)
+                                }
+                            } else {
+                                selectedCardID = card.id
+                                if game.hapticsOn { Haptics.tapBeat() }
+                            }
+                        } label: {
+                            FoolCardView(
+                                card: card,
+                                faceUp: true,
+                                width: 49,
+                                isPlayable: playable,
+                                isSelected: selectedCardID == card.id,
+                                dimmed: match.turnIsPlayer && !playable
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!match.turnIsPlayer)
+                        .accessibilityLabel("\(card.rankLabel) \(card.suit.title)")
+                        .accessibilityHint(playable ? "Нажмите, чтобы выбрать, затем ещё раз, чтобы сыграть" : "")
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 5)
+                .padding(.bottom, 3)
+                .frame(maxWidth: .infinity, alignment: match.playerHand.count <= 6 ? .center : .leading)
+            }
+            .frame(height: 88)
         }
-        .frame(height: 92)
     }
 
     private func footerBar(_ match: FoolMatch, character: FoolCharacter) -> some View {

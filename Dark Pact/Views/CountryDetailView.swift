@@ -30,7 +30,7 @@ struct CountryDetailView: View {
                         SphereRow(country: country, sphere: sphere)
                     }
                     SectionHeader(title: "ФИЛИАЛЫ В ГОРОДАХ",
-                                  subtitle: "Филиалы открываются по очереди, каждый стоит влияния соразмерно доходу страны и усиливает особую сферу «\(country.specialtyDef.name)» на +50% к её вкладу.")
+                                  subtitle: "Каждый филиал даёт +\(Fmt.rate(GameState.branchIncomeBonus * 100))% к доходу страны и усиливает особую сферу «\(country.specialtyDef.name)» на +50% к её вкладу.")
                     branchesProgressPanel
                     ForEach(country.cities.indices, id: \.self) { index in
                         BranchRow(country: country, cityIndex: index) {
@@ -260,7 +260,7 @@ struct CountryDetailView: View {
             }
             SegmentBar(total: total, filled: owned,
                        color: owned >= total ? .inkAmberHi : .inkRedBright, height: 8)
-            Text("Сейчас филиалы дают +\(currentBoost)% к вкладу сферы «\(specialtyName)».")
+            Text("Сейчас филиалы дают +\(Int((GameState.branchIncomeBonus * Double(owned) * 100).rounded()))% к доходу страны и +\(currentBoost)% к вкладу сферы «\(specialtyName)».")
                 .font(.pixel(9))
                 .foregroundColor(.inkDim)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -268,7 +268,7 @@ struct CountryDetailView: View {
                 let nextCity = country.cities[owned]
                 let nextCost = game.branchCost(country.id, index: owned)
                 let nextBoost = Int((Double(owned + 1) * GameState.branchSphereBoost * 100).rounded())
-                Text("Следующий филиал «\(nextCity)»: +50% к вкладу сферы «\(specialtyName)» (итого +\(nextBoost)%) · цена \(Fmt.n(nextCost)) влияния")
+                Text("Следующий филиал «\(nextCity)»: +\(Fmt.rate(GameState.branchIncomeBonus * 100))% к доходу страны и +50% к вкладу сферы «\(specialtyName)» (итого +\(nextBoost)%) · цена \(Fmt.n(nextCost)) влияния")
                     .font(.pixel(9, weight: .heavy))
                     .foregroundColor(.inkAmberHi.opacity(0.9))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -398,14 +398,14 @@ struct BranchRow: View {
                     .font(.pixel(13, weight: .heavy))
                     .foregroundColor(.inkBone)
                 if owned {
-                    Text("Филиал секты · +50% к вкладу сферы «\(country.specialtyDef.name)»")
+                    Text("Филиал секты · +\(Fmt.rate(GameState.branchIncomeBonus * 100))% к доходу страны и +50% к вкладу сферы «\(country.specialtyDef.name)»")
                         .font(.pixel(10))
                         .foregroundColor(.inkAmberHi)
                     Text("Развитие: \(game.branchTotalStructureLevels(countryID: country.id, cityIndex: cityIndex)) из \(game.branchMaxStructureLevels) · вид \(game.branchGrowthStage(countryID: country.id, cityIndex: cityIndex) + 1)/5")
                         .font(.pixel(9, weight: .heavy))
                         .foregroundColor(.inkDim)
                 } else if isNext {
-                    Text("Даёт: +50% к вкладу сферы «\(country.specialtyDef.name)»")
+                    Text("Даёт: +\(Fmt.rate(GameState.branchIncomeBonus * 100))% к доходу страны и +50% к вкладу сферы «\(country.specialtyDef.name)»")
                         .font(.pixel(10))
                         .foregroundColor(.inkAmberHi)
                 } else {

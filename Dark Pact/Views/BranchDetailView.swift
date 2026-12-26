@@ -199,23 +199,23 @@ struct BranchDetailView: View {
                        color: totalLevels >= maxLevels ? .inkAmberHi : .inkRedBright, height: 8)
             VStack(spacing: 5) {
                 if parish > 0 {
-                    StatRow(label: "Доход филиала",
-                            value: "+\(Fmt.rate(Double(parish) * 3))% к доходу страны",
+                    StatRow(label: "Приход",
+                            value: "+\(Fmt.rate(Double(parish) * 10))% к доходу страны",
                             valueColor: .inkAmberHi)
                 }
                 if printing > 0 {
                     StatRow(label: "Типография",
-                            value: "+\(Fmt.rate(Double(printing) * 0.5))% к сфере «СМИ»",
+                            value: "+\(Fmt.rate(Double(printing) * 2))% к сфере «СМИ»",
                             valueColor: .inkAmber)
                 }
                 if radio > 0 {
                     StatRow(label: "Радиостанция",
-                            value: "+\(Fmt.rate(Double(radio) * 0.5))% к сфере «Вера»",
+                            value: "+\(Fmt.rate(Double(radio) * 2))% к сфере «Вера»",
                             valueColor: .inkRedBright)
                 }
                 if school > 0 {
                     StatRow(label: "Школа",
-                            value: "+\(Fmt.rate(Double(school) * 2))% к притоку учеников",
+                            value: "+\(Fmt.rate(Double(school) * 5))% к притоку учеников",
                             valueColor: .inkAmberHi)
                 }
                 if shelter > 0 {
@@ -224,7 +224,7 @@ struct BranchDetailView: View {
                             valueColor: .inkRedBright)
                 }
                 if parish + printing + radio + school + shelter == 0 {
-                    Text("Структуры пока не развиты — начни улучшение любой из них.")
+                    Text("Структуры пока не развиты — начни улучшение любой из них. Сам филиал уже даёт +\(Fmt.rate(GameState.branchIncomeBonus * 100))% к доходу страны.")
                         .font(.pixel(9))
                         .foregroundColor(.inkDim)
                         .multilineTextAlignment(.center)

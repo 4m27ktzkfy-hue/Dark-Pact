@@ -6,11 +6,14 @@ struct BroadcastScaleArt: View {
     let marker: Double?
     let zoneHalfWidth: Double
 
+    private var perfectHalfWidth: Double { zoneHalfWidth * 0.35 }
+
     @ViewBuilder
     var body: some View {
         if UIStyle.isModern {
             GeometryReader { geo in
                 let zoneWidth = max(0.06, zoneHalfWidth * 2)
+                let perfectWidth = max(0.03, perfectHalfWidth * 2)
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.inkPanelHi.opacity(0.75))
                     Capsule()
@@ -22,6 +25,10 @@ struct BroadcastScaleArt: View {
                         .frame(width: geo.size.width * CGFloat(zoneWidth))
                         .offset(x: geo.size.width * CGFloat(0.5 - zoneHalfWidth))
                         .shadow(color: Color(red: 0.32, green: 0.82, blue: 0.42).opacity(0.5), radius: 8)
+                    Capsule()
+                        .fill(Color.inkAmberHi.opacity(0.85))
+                        .frame(width: geo.size.width * CGFloat(perfectWidth))
+                        .offset(x: geo.size.width * CGFloat(0.5 - perfectHalfWidth))
                     if let marker {
                         let x = geo.size.width * CGFloat(max(0, min(1, marker)))
                         Capsule()
@@ -34,7 +41,7 @@ struct BroadcastScaleArt: View {
             }
             .frame(height: 46)
         } else {
-            Canvas { context, size in
+            Canvas(rendersAsynchronously: true) { context, size in
                 let cols = 31
                 let cellW = size.width / CGFloat(cols)
                 let barH: CGFloat = max(24, size.height - 40)
@@ -43,12 +50,15 @@ struct BroadcastScaleArt: View {
                 for i in 0..<cols {
                     let pos = (Double(i) + 0.5) / Double(cols)
                     let inZone = abs(pos - 0.5) <= zoneHalfWidth
+                    let inPerfect = abs(pos - 0.5) <= perfectHalfWidth
                     let rect = CGRect(x: CGFloat(i) * cellW + 1,
                                       y: barY,
                                       width: max(1, cellW - 2),
                                       height: barH)
-                    context.fill(Path(rect),
-                                 with: .color(inZone ? Color(red: 0.32, green: 0.82, blue: 0.42) : Color.inkPanelHi))
+                    let color: Color = inPerfect
+                        ? Color.inkAmberHi
+                        : (inZone ? Color(red: 0.32, green: 0.82, blue: 0.42) : Color.inkPanelHi)
+                    context.fill(Path(rect), with: .color(color))
                 }
                 context.stroke(Path(CGRect(x: 0, y: barY, width: size.width, height: barH)),
                                with: .color(Color.inkPurple.opacity(0.7)), lineWidth: 2)
@@ -75,12 +85,15 @@ struct BroadcastScaleArt: View {
 struct BroadcastView: View {
     @EnvironmentObject private var game: GameState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var lastResult: BroadcastResult?
+    @State private var flash = false
 
-    /// Метка бегает по шкале туда-обратно; позиция считается от времени.
+    /// Метка бегает по шкале туда-обратно; с каждой попыткой эфир становится быстрее.
     private func markerPosition(at date: Date) -> Double {
-        let period: Double = 2.4
+        let used = GameState.broadcastMaxAttempts - game.broadcastAttemptsLeft
+        let period = max(1.2, 2.4 - 0.35 * Double(used))
         let t = date.timeIntervalSinceReferenceDate
         var phase = (t / period).truncatingRemainder(dividingBy: 1)
         if phase < 0 { phase += 1 }
@@ -93,8 +106,9 @@ struct BroadcastView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     SectionHeader(title: "ПРЯМОЙ ЭФИР",
-                                  subtitle: "Останови метку в зелёной зоне. Чем точнее попадание, тем мощнее всплеск влияния и учеников; промах даёт малый результат.")
+                                  subtitle: "Лови метку в золотой середине для идеального попадания. Серия попаданий усиливает награду: каждое следующее попадание выгоднее предыдущего.")
                     scalePanel
+                    comboPanel
                     accuracyPanel
                     if let result = lastResult {
                         resultPanel(result)
@@ -113,6 +127,9 @@ struct BroadcastView: View {
                 }
                 .padding(14)
             }
+            if flash {
+                Color.inkAmberHi.opacity(0.18).ignoresSafeArea().allowsHitTesting(false)
+            }
         }
         .preferredColorScheme(.dark)
     }
@@ -130,17 +147,66 @@ struct BroadcastView: View {
             } else {
                 BroadcastScaleArt(marker: nil, zoneHalfWidth: GameState.broadcastZoneHalfWidth)
             }
-            Text(active ? "Тапни по шкале или жми кнопку" : "Эфир завершён")
+            Text(active
+                 ? (game.broadcastAttemptsLeft < GameState.broadcastMaxAttempts ? "Метка ускорилась — не зевай" : "Тапни по шкале или жми кнопку")
+                 : "Эфир завершён")
                 .font(.pixel(9))
-                .foregroundColor(.inkDim)
+                .foregroundColor(active ? .inkAmberHi.opacity(0.9) : .inkDim)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .padding(12)
         .frame(maxWidth: .infinity)
         .background(Color.inkPanel)
         .cornerRadius(UIStyle.smallRadius)
-        .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.65), lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
+            .stroke(active ? Color.inkAmber.opacity(0.75) : Color.inkPurple.opacity(0.45),
+                    style: StrokeStyle(lineWidth: 2, dash: active ? [] : [4, 3])))
         .contentShape(Rectangle())
         .onTapGesture { fireTap() }
+    }
+
+    // MARK: Серия и множитель
+
+    private var comboPanel: some View {
+        let preview = game.broadcastPreviewReward()
+        let combo = game.broadcastCombo
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: "flame.fill")
+                    .font(.pixel(11))
+                    .foregroundColor(combo > 0 ? .inkAmberHi : .inkDim)
+                Text("НАКАЛ ЭФИРА")
+                    .font(.pixel(11, weight: .heavy))
+                    .foregroundColor(.inkDim)
+                Spacer()
+                HStack(spacing: 4) {
+                    ForEach(0..<GameState.broadcastMaxAttempts, id: \.self) { index in
+                        Circle()
+                            .fill(index < combo ? Color.inkAmberHi : Color.inkPurple.opacity(0.4))
+                            .frame(width: 9, height: 9)
+                    }
+                }
+                Text("×\(Fmt.rate(preview.multiplier))")
+                    .font(.pixel(12, weight: .heavy))
+                    .foregroundColor(preview.multiplier > 1.05 ? .inkAmberHi : .inkDim)
+            }
+            Text(game.broadcastAttemptsLeft > 0
+                 ? "Идеальное попадание: +\(Fmt.n(preview.influence)) влияния и +\(Fmt.n(preview.followers, decimals: 1)) учеников"
+                 : "Эфир закончен — следующий начнётся после отката")
+                .font(.pixel(9, weight: .heavy))
+                .foregroundColor(game.broadcastAttemptsLeft > 0 ? .inkBone.opacity(0.9) : .inkDim)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Промах сбрасывает накал. Серия из трёх попаданий — максимальный множитель ×\(Fmt.rate(game.broadcastRewardMultiplier(forCombo: 2, accuracy: 1, hit: true))).")
+                .font(.pixel(8))
+                .foregroundColor(.inkDim)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pixelPanel(border: combo > 0 ? .inkAmber.opacity(0.75) : .inkPurple.opacity(0.5))
     }
 
     // MARK: Точность
@@ -152,7 +218,9 @@ struct BroadcastView: View {
                 .foregroundColor(.inkDim)
             Spacer()
             if let result = lastResult {
-                Text(result.isHit ? "\(Int((result.accuracy * 100).rounded()))% · в зелёной зоне" : "0% · мимо")
+                Text(result.isHit
+                     ? "\(Int((result.accuracy * 100).rounded()))% · \(result.isPerfect ? "ИДЕАЛЬНО" : "в зелёной зоне")"
+                     : "0% · мимо")
                     .font(.pixel(12, weight: .heavy))
                     .foregroundColor(result.isHit ? .inkAmberHi : .inkRedBright)
             } else {
@@ -167,9 +235,17 @@ struct BroadcastView: View {
 
     private func resultPanel(_ result: BroadcastResult) -> some View {
         VStack(spacing: 5) {
-            Text(result.isHit ? "ВСПЛЕСК ЭФИРА" : "СЛАБЫЙ ОТКЛИК")
-                .font(.pixel(10, weight: .heavy))
-                .foregroundColor(result.isHit ? .inkAmberHi : .inkDim)
+            HStack(spacing: 6) {
+                Text(result.isHit ? (result.isPerfect ? "ИДЕАЛЬНЫЙ ЭФИР" : "ВСПЛЕСК ЭФИРА") : "СЛАБЫЙ ОТКЛИК")
+                    .font(.pixel(10, weight: .heavy))
+                    .foregroundColor(result.isHit ? .inkAmberHi : .inkDim)
+                if result.isPerfect {
+                    PixelBadge(text: "×1.4", color: .inkAmberHi)
+                }
+                if result.isHit, result.combo > 1 {
+                    PixelBadge(text: "СЕРИЯ ×\(result.combo)", color: .inkAmber)
+                }
+            }
             HStack(spacing: 12) {
                 Text("+\(Fmt.n(result.influence)) влияния")
                     .font(.pixel(12, weight: .heavy))
@@ -177,6 +253,11 @@ struct BroadcastView: View {
                 Text("+\(Fmt.n(result.followers, decimals: 1)) учеников")
                     .font(.pixel(12, weight: .heavy))
                     .foregroundColor(.inkRedBright)
+            }
+            if !result.isHit {
+                Text("Накал сброшен. Следующее попадание начнёт серию заново.")
+                    .font(.pixel(8))
+                    .foregroundColor(.inkDim)
             }
         }
         .padding(10)
@@ -211,6 +292,12 @@ struct BroadcastView: View {
                         .font(.pixel(11, weight: .heavy))
                         .foregroundColor(.inkAmber)
                 }
+            } else {
+                Text("Каждая попытка делает метку быстрее. Промах обнуляет серию.")
+                    .font(.pixel(8))
+                    .foregroundColor(.inkDim)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(12)
@@ -238,6 +325,12 @@ struct BroadcastView: View {
         let position = markerPosition(at: Date())
         if let result = game.performBroadcastTap(offset: abs(position - 0.5)) {
             lastResult = result
+            if result.isHit, !reduceMotion {
+                withAnimation(.easeOut(duration: 0.1)) { flash = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    withAnimation(.easeOut(duration: 0.25)) { flash = false }
+                }
+            }
         }
     }
 }

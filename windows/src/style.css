@@ -1467,11 +1467,11 @@ html[data-divider="wave"] .divider { background: radial-gradient(circle at 50% 0
 }
 .fool-opp-hand { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .fool-backs { display: inline-flex; }
-.fool-board { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 8px; align-items: start; }
+.fool-board { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 .fool-table-zone {
   background: rgba(0, 0, 0, 0.28); border: 2px solid #000;
   box-shadow: inset 0 0 0 1px var(--purple); border-radius: 8px;
-  padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 220px;
+  padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 190px;
 }
 .fool-deck-row { display: flex; align-items: flex-start; gap: 12px; }
 .fool-deck, .fool-trump { display: flex; flex-direction: column; align-items: center; gap: 3px; }
@@ -1510,14 +1510,19 @@ html[data-divider="wave"] .divider { background: radial-gradient(circle at 50% 0
 .fool-slot { position: relative; width: 62px; height: 74px; flex: 0 0 auto; }
 .fool-slot .fool-card { position: absolute; top: 0; left: 0; width: 44px; height: 64px; }
 .fool-slot .fool-card.defense { left: 15px; top: 9px; transform: rotate(4deg); }
-.fool-actions { display: flex; flex-direction: column; gap: 6px; }
-.fool-actions .btn { width: 100%; padding: 10px 6px; font-size: 10px; }
+.fool-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 6px; }
+.fool-actions .btn { width: 100%; padding: 11px 6px; font-size: 10px; }
 .fool-transfer-btn { background: var(--purple) !important; box-shadow: inset 0 0 0 1px var(--amber) !important; }
 .fool-status {
-  display: flex; align-items: center; gap: 7px; padding: 6px 9px;
+  display: flex; align-items: center; gap: 7px; padding: 7px 9px;
   background: var(--panel); border: 1px solid var(--purple); border-radius: 6px;
 }
 .fool-status b { font-size: 9px; color: var(--bone); font-weight: 700; line-height: 1.3; }
+.fool-event-line { margin-top: 2px; }
+.fool-role-chip { flex: 0 0 auto; font-size: 8px; }
+.fool-hand .fool-card.valid { box-shadow: 0 0 0 2px var(--amber), 0 3px 6px rgba(0, 0, 0, 0.45); }
+.fool-hand .fool-card.selected { transform: translateY(-12px) scale(1.06); box-shadow: 0 0 0 3px var(--amber-hi), 0 6px 14px rgba(0, 0, 0, 0.5); }
+.fool-hand .fool-card.dim { opacity: 0.45; }
 .fool-hand {
   display: flex; align-items: flex-end; gap: 5px; justify-content: center;
   overflow-x: auto; padding: 14px 4px 6px; min-height: 96px; scrollbar-width: thin;

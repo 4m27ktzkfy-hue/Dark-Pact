@@ -151,7 +151,7 @@ struct UpgradeRow: View {
                 PixelBuyButton(title: lvl == 0 ? "КУПИТЬ" : "УЛУЧШИТЬ",
                                caption: purchaseCount > 1 ? "×\(purchaseCount) · \(Fmt.n(purchaseCost))" : "\(Fmt.n(affordable ? purchaseCost : nextCost))",
                                affordable: affordable,
-                               currency: "USDT") {
+                               currency: def.currency.shortTitle) {
                     if game.buyUpgrade(def, amount: buyAmount) > 0 { pulseFlash() }
                 }
             } else {
@@ -177,10 +177,11 @@ struct UpgradeRow: View {
                         .foregroundColor(affordable ? .inkAmberHi : .inkDim)
                         .lineLimit(1)
                         .minimumScaleFactor(0.55)
-                    Text("USDT")
-                        .font(.pixel(8, weight: .heavy))
+                    Text(def.currency.compactTitle)
+                        .font(.pixel(7, weight: .heavy))
                         .foregroundColor(.inkUsdt)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.55)
                 }
             }
             .padding(.horizontal, 7)
@@ -658,7 +659,7 @@ struct AcolytesSection: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            SectionHeader(title: "СЛУЖКИ", subtitle: "Служки сами проводят проповедь раз в секунду — с твоей текущей силой тапа. Их доход приходит в USDT.")
+            SectionHeader(title: "СЛУЖКИ", subtitle: "Каждый служка сам проводит проповедь: +20% силы твоей проповеди в секунду. Доход приходит в USDT.")
             AcolyteRow()
         }
     }

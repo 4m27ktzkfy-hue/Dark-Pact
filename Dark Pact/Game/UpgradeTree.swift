@@ -156,6 +156,36 @@ enum UpgradeCategory: String, CaseIterable, Identifiable {
 
 // MARK: - Эффекты улучшений
 
+enum UpgradeCurrency: String, CaseIterable {
+    case usdt, influence, both
+
+    /// Короткая подпись валюты для кнопок покупки.
+    var shortTitle: String {
+        switch self {
+        case .usdt: return "USDT"
+        case .influence: return "ВЛИЯНИЕ"
+        case .both: return "USDT+ВЛИЯНИЕ"
+        }
+    }
+
+    /// Компактная подпись для узких строк.
+    var compactTitle: String {
+        switch self {
+        case .usdt: return "USDT"
+        case .influence: return "ВЛ."
+        case .both: return "USDT+ВЛ."
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .usdt: return "dollarsign.circle.fill"
+        case .influence: return "flame.fill"
+        case .both: return "arrow.triangle.2.circlepath"
+        }
+    }
+}
+
 enum UpgradeEffect {
     case tapAdd(Double)              // +X к силе проповеди за уровень
     case tapMult(Double)             // +X доли к силе проповеди за уровень (суммируется в ветви)
@@ -186,6 +216,33 @@ enum UpgradeEffect {
             return true
         default:
             return false
+        }
+    }
+
+    /// Усиливает эффект улучшения, чтобы вложения ощутимо меняли игру.
+    /// Ограничитель частоты всплесков и скидки растут мягче, чтобы не ломать баланс.
+    func scaled(_ factor: Double) -> UpgradeEffect {
+        switch self {
+        case .tapAdd(let v): return .tapAdd(v * factor)
+        case .tapMult(let v): return .tapMult(v * factor)
+        case .followerTapAdd(let v): return .followerTapAdd(v * factor)
+        case .followerRateAdd(let v): return .followerRateAdd(v * factor)
+        case .followerIncomeAdd(let v): return .followerIncomeAdd(v * factor)
+        case .followerIncomeMult(let v): return .followerIncomeMult(v * factor)
+        case .allMult(let v): return .allMult(v * factor)
+        case .countryMult(let v): return .countryMult(v * factor)
+        case .acolyteMult(let v): return .acolyteMult(v * factor)
+        case .eventRewardAdd(let v): return .eventRewardAdd(v * factor)
+        case .eventRateMul(let v): return .eventRateMul(pow(v, min(factor, 1.5)))
+        case .ritualPowerMult(let v): return .ritualPowerMult(v * factor)
+        case .raidPowerAdd(let v): return .raidPowerAdd(v * factor)
+        case .sphereEfficiencyAdd(let v): return .sphereEfficiencyAdd(v * factor)
+        case .mediaReachAdd(let v): return .mediaReachAdd(v * factor)
+        case .starPowerAdd(let v): return .starPowerAdd(v * factor)
+        case .costReduce(let v): return .costReduce(v * min(factor, 2.0))
+        case .influenceRateAdd(let v): return .influenceRateAdd(v * factor)
+        case .templeDefenseAdd(let v): return .templeDefenseAdd(v * min(factor, 2.0))
+        case .peopleLimitAdd(let v): return .peopleLimitAdd(max(1, Int((Double(v) * factor).rounded())))
         }
     }
 
@@ -232,32 +289,50 @@ struct UpgradeDef: Identifiable {
     let requires: String?
     let requiresLevel: Int
     let unlockAt: Double
+    let currency: UpgradeCurrency
 
     var tint: Color { category.tint }
+
+    /// Улучшения приносят в 3 раза больше пользы за уровень.
+    static let effectScale: Double = 3.0
+    /// Все улучшения стали на 40% дешевле.
+    static let costScale: Double = 0.6
 
     /// Рост цены уровня задаётся категорией: 1,55–1,90.
     var growth: Double { category.priceGrowth }
 
     init(id: String, name: String, flavor: String, symbol: String, category: UpgradeCategory,
          effect: UpgradeEffect, maxLevel: Int, requires: String? = nil, requiresLevel: Int = 0,
-         unlockAt: Double, baseCost: Double = 45) {
+         unlockAt: Double, baseCost: Double = 45, currency: UpgradeCurrency? = nil) {
         self.id = id
         self.name = name
         self.flavor = flavor
         self.symbol = symbol
         self.category = category
-        self.effect = effect
+        let rawEffect = effect
+        self.effect = rawEffect.scaled(UpgradeDef.effectScale)
         self.maxLevel = maxLevel
         self.requires = requires
         self.requiresLevel = requiresLevel
         self.unlockAt = unlockAt
+        if let currency {
+            self.currency = currency
+        } else if category == .passive {
+            self.currency = .influence
+        } else if rawEffect.isBranchMultiplier {
+            self.currency = .both
+        } else if category == .sermon || category == .flock {
+            self.currency = .influence
+        } else {
+            self.currency = .usdt
+        }
         let rawBase: Double
         if unlockAt > 0 {
             rawBase = ProgressionBalance.baseCost(unlockAt: unlockAt, seconds: category.purchaseSeconds)
         } else {
             rawBase = max(ProgressionBalance.minBaseCost, ceil(baseCost))
         }
-        if effect.isBranchMultiplier {
+        if rawEffect.isBranchMultiplier {
             self.baseCost = ceil(rawBase * ProgressionBalance.multiplierPriceFactor)
         } else {
             self.baseCost = rawBase
@@ -265,7 +340,7 @@ struct UpgradeDef: Identifiable {
     }
 
     func cost(level: Int) -> Double {
-        ProgressionBalance.cost(base: baseCost, growth: growth, level: level)
+        ceil(ProgressionBalance.cost(base: baseCost, growth: growth, level: level) * UpgradeDef.costScale)
     }
 
     /// Диапазон цены уровня в секундах текущего дохода (90–240 секунд)

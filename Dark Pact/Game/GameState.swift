@@ -451,6 +451,7 @@ private struct SaveData: Codable {
     var upgradeCooldowns: [String: Date]?
     var broadcastAttemptsLeft: Int?
     var broadcastNextAt: Date?
+    var broadcastCombo: Int?
     var borderGuards: [String: Int]?
     var borderGuardEnds: [String: Date]?
     var abyssEssence: Int?
@@ -686,6 +687,7 @@ final class GameState: ObservableObject {
     // Прямой эфир: живая проповедь
     @Published private(set) var broadcastAttemptsLeft: Int = 3
     @Published private(set) var broadcastNextAt: Date = Date()
+    @Published private(set) var broadcastCombo: Int = 0
 
     // Стражи границ
     @Published private(set) var borderGuards: [String: Int] = [:]
@@ -821,6 +823,10 @@ final class GameState: ObservableObject {
 
     static let maxLegates = 6
     static let legateInterval: TimeInterval = 25
+    /// Доход стран усилен, чтобы владение странами было заметной частью экономики.
+    static let countryIncomeBoost: Double = 8.0
+    /// Каждый филиал добавляет +50% к доходу своей страны.
+    static let branchIncomeBonus: Double = 0.50
     /// Одновременно в пути может быть не больше трёх групп паломников:
     /// это держит доход от паломничества в пределах общего бюджета побочных систем.
     static let maxActivePilgrimages = 3
@@ -832,8 +838,9 @@ final class GameState: ObservableObject {
     static let cathedralBaseSeconds: Double = 2700
 
     static let broadcastMaxAttempts = 3
-    static let broadcastCooldown: TimeInterval = 180
+    static let broadcastCooldown: TimeInterval = 120
     static let broadcastZoneHalfWidth: Double = 0.12
+    static let broadcastPerfectAccuracy: Double = 0.65
 
     static let maxBorderGuards = 3
     static let borderGuardDuration: TimeInterval = 24 * 3600
@@ -1037,6 +1044,7 @@ final class GameState: ObservableObject {
             upgradeCooldowns = [:]
             broadcastAttemptsLeft = min(Self.broadcastMaxAttempts, max(0, data.broadcastAttemptsLeft ?? Self.broadcastMaxAttempts))
             broadcastNextAt = data.broadcastNextAt ?? Date()
+            broadcastCombo = min(Self.broadcastMaxAttempts, max(0, data.broadcastCombo ?? 0))
             var guards: [String: Int] = [:]
             for (key, value) in data.borderGuards ?? [:] where ownedCountries.contains(key) {
                 let count = min(Self.maxBorderGuards, max(0, value))
@@ -1521,15 +1529,36 @@ final class GameState: ObservableObject {
         return total
     }
 
+    /// Сколько улучшений можно оплатить выбранной валютой.
+    private func upgradeBudget(for def: UpgradeDef) -> Double {
+        switch def.currency {
+        case .usdt: return usdt
+        case .influence: return influence
+        case .both: return min(usdt, influence)
+        }
+    }
+
+    private func payUpgrade(_ def: UpgradeDef, amount: Double) {
+        switch def.currency {
+        case .usdt:
+            usdt -= amount
+        case .influence:
+            influence -= amount
+        case .both:
+            usdt -= amount
+            influence -= amount
+        }
+    }
+
     /// Сколько уровней реально купится за один тап при выбранном количестве:
-    /// покупает до указанного лимита, пока хватает влияния и не достигнут максимум.
+    /// покупает до указанного лимита, пока хватает валюты и не достигнут максимум.
     func upgradePurchaseCount(_ def: UpgradeDef, amount: UpgradeBuyAmount) -> Int {
         guard isUpgradeUnlocked(def) else { return 0 }
         let remaining = max(0, def.maxLevel - level(def.id))
         guard remaining > 0 else { return 0 }
         let limit = min(remaining, amount.limit ?? remaining)
         var lvl = level(def.id)
-        var budget = usdt
+        var budget = upgradeBudget(for: def)
         var count = 0
         while count < limit {
             let cost = upgradePrice(def, level: lvl)
@@ -1556,13 +1585,13 @@ final class GameState: ObservableObject {
     func canBuyUpgrade(_ def: UpgradeDef) -> Bool {
         isUpgradeUnlocked(def)
             && !isUpgradeMaxed(def)
-            && usdt >= upgradeCost(def)
+            && upgradeBudget(for: def) >= upgradeCost(def)
     }
 
     @discardableResult
     func buyUpgrade(_ def: UpgradeDef) -> Bool {
         guard canBuyUpgrade(def) else { return false }
-        usdt -= upgradeCost(def)
+        payUpgrade(def, amount: upgradeCost(def))
         levels[def.id] = level(def.id) + 1
         cachedUpgradeTotals = nil
         needsSave = true
@@ -1580,7 +1609,7 @@ final class GameState: ObservableObject {
     func buyUpgrade(_ def: UpgradeDef, amount: UpgradeBuyAmount) -> Int {
         let count = upgradePurchaseCount(def, amount: amount)
         guard count > 0 else { return 0 }
-        usdt -= upgradeBulkCost(def, count: count)
+        payUpgrade(def, amount: upgradeBulkCost(def, count: count))
         levels[def.id] = level(def.id) + count
         cachedUpgradeTotals = nil
         needsSave = true
@@ -1705,7 +1734,7 @@ final class GameState: ObservableObject {
     }
 
     var acolyteIncomePerSecond: Double {
-        Double(acolytes) * tapValue * 0.015 * acolyteMultTotal * rivalWarBoost * festivalAllIncomeMultiplier * cathedralIncomeMultiplier * abyssIncomeMultiplier * peopleIncomeMultiplier * blackMarketIncomeMultiplier * omenIncomeMultiplier * reliquaryIncomeMultiplier * faithSphereMultiplier * treasurerPositionMultiplier * buildingsIncomeMultiplier
+        Double(acolytes) * tapValue * 0.20 * acolyteMultTotal * rivalWarBoost * festivalAllIncomeMultiplier * cathedralIncomeMultiplier * abyssIncomeMultiplier * peopleIncomeMultiplier * blackMarketIncomeMultiplier * omenIncomeMultiplier * reliquaryIncomeMultiplier * faithSphereMultiplier * treasurerPositionMultiplier * buildingsIncomeMultiplier
     }
 
     var countryIncomePerSecond: Double {
@@ -1735,6 +1764,8 @@ final class GameState: ObservableObject {
     func countryIncome(_ def: CountryDef) -> Double {
         guard ownedCountries.contains(def.id) else { return 0 }
         return countryBaseIncome(def)
+            * Self.countryIncomeBoost
+            * branchIncomeMultiplier(def.id)
             * incomeBoost
             * countryRitualBoost
             * rivalWarBoost
@@ -1837,7 +1868,8 @@ final class GameState: ObservableObject {
     /// Примерная окупаемость захвата с учётом текущих скидок.
     func countryPaybackSeconds(_ def: CountryDef) -> TimeInterval {
         let missionFactor = missionCompletedCountries.contains(def.id) ? MissionRule.discountFactor : 1.0
-        return def.paybackSeconds * (1 - costDiscount) * missionFactor
+        let boost = Self.countryIncomeBoost * branchIncomeMultiplier(def.id)
+        return def.paybackSeconds / max(1, boost) * (1 - costDiscount) * missionFactor
     }
 
     func countryPaybackText(_ def: CountryDef) -> String {
@@ -1864,6 +1896,11 @@ final class GameState: ObservableObject {
     // Филиалы (реальные города)
 
     func branchCount(_ id: String) -> Int { branches[id] ?? 0 }
+
+    /// Прямой множитель дохода страны от открытых в ней филиалов.
+    func branchIncomeMultiplier(_ id: String) -> Double {
+        1 + Self.branchIncomeBonus * Double(branchCount(id))
+    }
 
     /// Цена филиала — 900 секунд базового дохода страны × сложность, каждый следующий ×2.
     /// Филиалы покупаются за влияние и открываются по очереди.
@@ -1986,7 +2023,7 @@ final class GameState: ObservableObject {
 
     /// Прибавка к доходу страны от «Приходов» во всех её филиалах.
     func branchParishIncomeBonus(_ countryID: String) -> Double {
-        Double(branchStructureSum(countryID: countryID, structureID: .parish)) * 0.03
+        Double(branchStructureSum(countryID: countryID, structureID: .parish)) * 0.10
     }
 
     /// Общая прибавка к притоку учеников от «Школ» во всех филиалах.
@@ -1994,7 +2031,7 @@ final class GameState: ObservableObject {
         let total = ownedCountries.reduce(0) { sum, id in
             sum + branchStructureSum(countryID: id, structureID: .school)
         }
-        return Double(total) * 0.02
+        return Double(total) * 0.05
     }
 
     func branchStructureSphereBonus(countryID: String, sphere: SphereID) -> Double {
@@ -2840,8 +2877,32 @@ final class GameState: ObservableObject {
     private func refreshBroadcast(now: Date = Date()) {
         if broadcastAttemptsLeft <= 0 && now >= broadcastNextAt {
             broadcastAttemptsLeft = Self.broadcastMaxAttempts
+            broadcastCombo = 0
             needsSave = true
         }
+    }
+
+    /// Множитель награды эфира с учётом текущей серии попаданий и идеального тапа.
+    func broadcastRewardMultiplier(forCombo combo: Int, accuracy: Double, hit: Bool) -> Double {
+        guard hit else { return 0.2 }
+        let comboMul = 1 + 0.75 * Double(max(0, combo))
+        let perfectMul = accuracy >= Self.broadcastPerfectAccuracy ? 1.4 : 1.0
+        return (0.4 + 0.6 * accuracy) * comboMul * perfectMul
+    }
+
+    /// Следующая награда эфира при точном попадании в центр — для подсказки на экране.
+    func broadcastPreviewReward() -> (influence: Double, followers: Double, multiplier: Double) {
+        let systemLevel = Double(mediaTotalLevels + channelTotalLevels)
+        let baseInfluence = SideReward.influence(
+            fixed: ceil(25 * (1 + 0.10 * systemLevel)),
+            incomeSeconds: SideReward.maxIncomeSeconds,
+            income: incomePerSecond)
+        let baseFollowers = SideReward.followers(
+            fixed: 2 * (1 + 0.08 * systemLevel),
+            rateSeconds: SideReward.maxIncomeSeconds,
+            rate: followersPerSecond)
+        let mult = broadcastRewardMultiplier(forCombo: broadcastCombo, accuracy: 1, hit: true)
+        return (baseInfluence * mult, baseFollowers * mult, mult)
     }
 
     /// Тап в прямом эфире: offset — расстояние от центра шкалы (0...0.5).
@@ -2852,15 +2913,17 @@ final class GameState: ObservableObject {
         let zone = Self.broadcastZoneHalfWidth
         let hit = dist <= zone
         let accuracy = hit ? max(0, min(1, 1 - dist / zone)) : 0
-        let factor: Double = hit ? (0.5 + 0.5 * accuracy) : 0.15
+        let isPerfect = hit && accuracy >= Self.broadcastPerfectAccuracy
+        let comboBefore = broadcastCombo
+        let factor = broadcastRewardMultiplier(forCombo: comboBefore, accuracy: accuracy, hit: hit)
         let systemLevel = Double(mediaTotalLevels + channelTotalLevels)
         let baseInfluence = SideReward.influence(
-            fixed: ceil(4 * (1 + 0.06 * systemLevel)),
-            incomeSeconds: 4,
+            fixed: ceil(25 * (1 + 0.10 * systemLevel)),
+            incomeSeconds: SideReward.maxIncomeSeconds,
             income: incomePerSecond)
         let baseFollowers = SideReward.followers(
-            fixed: 0.5 * (1 + 0.05 * systemLevel),
-            rateSeconds: 4,
+            fixed: 2 * (1 + 0.08 * systemLevel),
+            rateSeconds: SideReward.maxIncomeSeconds,
             rate: followersPerSecond)
         let gainInfluence = baseInfluence * factor
         let gainFollowers = baseFollowers * factor
@@ -2872,6 +2935,7 @@ final class GameState: ObservableObject {
         followers += gainFollowers
         totalFollowersGained += gainFollowers
         peakFollowers = max(peakFollowers, followers)
+        broadcastCombo = hit ? min(Self.broadcastMaxAttempts, comboBefore + 1) : 0
         broadcastAttemptsLeft -= 1
         if broadcastAttemptsLeft <= 0 {
             broadcastNextAt = Date().addingTimeInterval(Self.broadcastCooldown)
@@ -2880,12 +2944,14 @@ final class GameState: ObservableObject {
         if hit {
             if effectsOn { SoundManager.shared.playBell() }
             if hapticsOn {
-                if accuracy >= 0.5 { Haptics.success() } else { Haptics.purchase() }
+                if isPerfect { Haptics.success() } else { Haptics.purchase() }
             }
         } else {
             if hapticsOn { Haptics.warning() }
         }
-        return BroadcastResult(accuracy: accuracy, isHit: hit, influence: gainInfluence, followers: gainFollowers, attemptsLeft: broadcastAttemptsLeft)
+        return BroadcastResult(accuracy: accuracy, isHit: hit, isPerfect: isPerfect,
+                               influence: gainInfluence, followers: gainFollowers,
+                               attemptsLeft: broadcastAttemptsLeft, combo: broadcastCombo)
     }
 
     // MARK: Стражи границ
@@ -4058,14 +4124,13 @@ final class GameState: ObservableObject {
         switch chosen {
         case "income":
             let magnitude = Double.random(in: BeyondRule.incomeMagnitude)
-            let positive = Bool.random()
-            let factor = 1 + (positive ? magnitude : -magnitude)
+            let factor = 1 + magnitude
             let duration = Double.random(in: BeyondRule.incomeDuration)
             beyondIncomeFactor = factor
             beyondIncomeEnds = now.addingTimeInterval(duration)
             let pct = Int((magnitude * 100).rounded())
             let mins = max(1, Int((duration / 60).rounded()))
-            addChronicle("Тот, кто за пределами, \(positive ? "дышит рядом: доход +" : "отвёл взгляд: доход −")\(pct)% на \(mins) мин", icon: "eye.fill")
+            addChronicle("Тот, кто за пределами, дышит рядом: доход +\(pct)% на \(mins) мин", icon: "eye.fill")
         case "distortion":
             let kind = BeyondDistortionKind.allCases.randomElement() ?? .flicker
             beyondDistortionKind = kind
@@ -4391,7 +4456,7 @@ final class GameState: ObservableObject {
         return max(0, min(100, sectMood))
     }
 
-    /// Влияние настроения на доход: от ×0,8 при унынии до ×1,2 при подъёме.
+    /// Влияние настроения на доход: от ×1,0 при унынии до ×1,25 при подъёме.
     var moodIncomeMultiplier: Double {
         SectLifeInfo.moodIncomeMinFactor
             + (SectLifeInfo.moodIncomeMaxFactor - SectLifeInfo.moodIncomeMinFactor) * communityMood / 100
@@ -7020,6 +7085,7 @@ final class GameState: ObservableObject {
         branchStructureLevels = [:]
         branchStructureEnds = [:]
         broadcastAttemptsLeft = Self.broadcastMaxAttempts
+        broadcastCombo = 0
         broadcastNextAt = Date()
         ensureRaidTargets()
         theme = .crimsonPact
@@ -7252,6 +7318,7 @@ final class GameState: ObservableObject {
             upgradeCooldowns: upgradeCooldowns,
             broadcastAttemptsLeft: broadcastAttemptsLeft,
             broadcastNextAt: broadcastNextAt,
+            broadcastCombo: broadcastCombo,
             borderGuards: borderGuards,
             borderGuardEnds: borderGuardEnds,
             abyssEssence: abyssEssence,

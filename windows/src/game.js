@@ -584,7 +584,7 @@
       }
       return '';
     }
-    upgradeCost(def) { return progressionCost(def.baseCost, def.growth, this.level(def.id)); }
+    upgradeCost(def) { return Math.ceil(progressionCost(def.baseCost, def.growth, this.level(def.id)) * 0.6); }
     isUpgradeMaxed(def) { return this.level(def.id) >= def.maxLevel; }
     upgradeCooldownDuration(level) { return Math.min(480, 6.0 * Math.pow(1.12, Math.max(1, level) - 1)); }
     upgradeCooldownRemaining(def) {
@@ -1524,7 +1524,7 @@
         * this.buildingsMediaMultiplier * this.buildingsIncomeMultiplier * this.raidRewardIncomeMultiplier;
     }
     get acolyteIncomePerSecond() {
-      return this.state.acolytes * this.tapValue * this.acolyteMultTotal * this.commonIncomeBuff
+      return this.state.acolytes * 2 * this.tapValue * this.acolyteMultTotal * this.commonIncomeBuff
         * this.faithSphereMultiplier * this.buildingsIncomeMultiplier * this.raidRewardIncomeMultiplier;
     }
     get countryIncomePerSecond() {
@@ -1551,6 +1551,8 @@
     countryIncome(def) {
       if (!this.state.ownedCountries.includes(def.id)) return 0;
       return this.countryBaseIncome(def)
+        * 8
+        * this.branchMultiplier(def.id)
         * this.incomeBoost
         * this.countryRitualBoost
         * this.festivalCountryMultiplier
@@ -1602,7 +1604,7 @@
     missionCompleted(id) { return this.state.missionCompletedCountries.includes(id); }
     countryPaybackSeconds(def) {
       const missionFactor = this.missionCompleted(def.id) ? DATA.MISSIONS.discount : 1;
-      return 48 * 3600 * def.difficulty * (1 - this.costDiscount) * missionFactor;
+      return (48 * 3600 * def.difficulty * (1 - this.costDiscount) * missionFactor) / (8 * this.branchMultiplier(def.id));
     }
     countryPaybackText(def) {
       const seconds = this.countryPaybackSeconds(def);
@@ -1730,12 +1732,12 @@
       return 0;
     }
     branchParishIncomeBonus(countryID) {
-      return this.branchStructureSum(countryID, 'parish') * 0.03;
+      return this.branchStructureSum(countryID, 'parish') * 0.10;
     }
     get branchSchoolFollowerBonus() {
       let total = 0;
       for (const id of this.state.ownedCountries) total += this.branchStructureSum(id, 'school');
-      return total * 0.02;
+      return total * 0.05;
     }
     branchStructureSphereBonus(countryID, sphere) {
       let total = 0;
@@ -2440,14 +2442,13 @@
       else chosen = canVisit ? 'visit' : 'whisper';
       if (chosen === 'income') {
         const mag = rand(0.10, 0.25);
-        const positive = Math.random() < 0.5;
-        const factor = 1 + (positive ? mag : -mag);
+        const factor = 1 + mag;
         const duration = rand(120, 240);
         this.state.beyondIncomeFactor = factor;
         this.state.beyondIncomeEnds = now + duration * 1000;
         const pct = Math.round(mag * 100);
         const mins = Math.max(1, Math.round(duration / 60));
-        this.addChronicle('Тот, кто за пределами, ' + (positive ? 'дышит рядом: доход +' : 'отвёл взгляд: доход −') + pct + '% на ' + mins + ' мин', '👁');
+        this.addChronicle('Тот, кто за пределами, дышит рядом: доход +' + pct + '% на ' + mins + ' мин', '👁');
       } else if (chosen === 'distortion') {
         const kinds = ['flicker', 'eye', 'scramble'];
         const kind = kinds[Math.floor(Math.random() * kinds.length)];
@@ -3766,9 +3767,9 @@
     foolCanTransfer(cardId) {
       const m = this.state.foolMatch;
       if (!m || m.finished || !m.turnIsPlayer || m.attackerIsPlayer || !cardId) return false;
-      if (m.table.length !== 1 || m.table[0].defense) return false;
+      if (!m.table.length || !m.table.every((s) => !s.defense)) return false;
       const card = m.playerHand.find((c) => c.id === cardId);
-      return !!card && card.rank === m.table[0].attack.rank;
+      return !!card && m.table.some((s) => s.attack.rank === card.rank);
     }
     foolCanTake() {
       const m = this.state.foolMatch;
@@ -3830,6 +3831,10 @@
       this.bumpAchievementCounter('foolCardsBeaten');
       m.lastEvent = 'beat';
       m.lastEventCardId = card.id;
+      if (!m.deck.length && !m.playerHand.length && foolPendingIndex(m) < 0) {
+        this._foolFinishMatch(m, true, now);
+        return true;
+      }
       if (foolPendingIndex(m) >= 0) {
         m.turnDeadline = now + FOOL_TURN_SECONDS * 1000;
       } else {
@@ -3859,11 +3864,11 @@
     }
     _foolPerformTransfer(m, cardId, now) {
       if (!m.turnIsPlayer || m.attackerIsPlayer) return false;
-      if (m.table.length !== 1 || m.table[0].defense) return false;
+      if (!m.table.length || !m.table.every((s) => !s.defense)) return false;
       const hi = m.playerHand.findIndex((c) => c.id === cardId);
       if (hi < 0) return false;
       const card = m.playerHand[hi];
-      if (card.rank !== m.table[0].attack.rank) return false;
+      if (!m.table.some((s) => s.attack.rank === card.rank)) return false;
       const ch = this.foolCharacter(m.opponentID);
       m.playerHand.splice(hi, 1);
       m.table.push({ attack: card, defense: null });
@@ -3938,8 +3943,16 @@
     }
     _foolCheckGameOver(m, now) {
       if (m.deck.length) return false;
-      if (!m.playerHand.length || !m.aiHand.length) {
-        this._foolFinishMatch(m, !m.playerHand.length, now);
+      if (!m.playerHand.length && !m.aiHand.length) {
+        this._foolFinishMatch(m, !m.attackerIsPlayer, now);
+        return true;
+      }
+      if (!m.playerHand.length) {
+        this._foolFinishMatch(m, true, now);
+        return true;
+      }
+      if (!m.aiHand.length) {
+        this._foolFinishMatch(m, false, now);
         return true;
       }
       return false;
@@ -4044,13 +4057,13 @@
       return best;
     }
     _foolAITransferCard(m, ch) {
-      if (m.table.length !== 1 || m.table[0].defense) return null;
-      const attack = m.table[0].attack;
+      if (!m.table.length || !m.table.every((s) => !s.defense)) return null;
+      const ranks = new Set(m.table.map((s) => s.attack.rank));
       const trump = foolMatchTrump(m);
-      const same = m.aiHand.filter((c) => c.rank === attack.rank)
+      const same = m.aiHand.filter((c) => ranks.has(c.rank))
         .sort((a, b) => foolCardStrength(a, trump) - foolCardStrength(b, trump))[0];
       if (!same) return null;
-      const canBeat = m.aiHand.some((c) => foolCanBeatCard(c, attack, trump));
+      const canBeat = m.table.some((slot) => m.aiHand.some((c) => foolCanBeatCard(c, slot.attack, trump)));
       if (!canBeat) return same;
       if (ch.style.transfer >= 0.70) return same;
       if (m.playerHand.length <= 2 && ch.style.transfer >= 0.30) return same;
@@ -4075,7 +4088,7 @@
           m.aiActionAt = null;
           return true;
         }
-        if (m.table.length === 1 && !m.table[0].defense) {
+        if (m.table.length && m.table.every((s) => !s.defense)) {
           const transfer = this._foolAITransferCard(m, ch);
           if (transfer) {
             m.aiHand = m.aiHand.filter((c) => c.id !== transfer.id);
@@ -4098,6 +4111,10 @@
           m.lastEvent = 'aiBeat';
           m.lastEventCardId = beat.id;
           m.opponentLine = foolPickLine(ch.beatLines);
+          if (!m.deck.length && !m.aiHand.length && foolPendingIndex(m) < 0) {
+            this._foolFinishMatch(m, false, now);
+            return true;
+          }
           if (foolPendingIndex(m) >= 0) {
             m.aiActionAt = now + 650;
           } else {

@@ -3,8 +3,8 @@ import Foundation
 // MARK: - Настроение общины
 
 enum SectLifeInfo {
-    static let moodIncomeMinFactor = 0.8
-    static let moodIncomeMaxFactor = 1.2
+    static let moodIncomeMinFactor = 1.0
+    static let moodIncomeMaxFactor = 1.25
     static let moodTrainingMinFactor = 0.8
     static let moodTrainingMaxFactor = 1.2
     static let moodLeaveChanceMinFactor = 0.5

@@ -562,16 +562,18 @@ extension GameState {
 
     func foolCanTransfer(_ cardID: String?) -> Bool {
         guard let cardID, let match = foolMatch, !match.finished, match.turnIsPlayer, !match.attackerIsPlayer,
-              match.table.count == 1, match.table[0].defense == nil,
+              !match.table.isEmpty,
+              match.table.allSatisfy({ $0.defense == nil }),
               let card = match.playerHand.first(where: { $0.id == cardID })
         else { return false }
-        return card.rank == match.table[0].attack.rank
+        return match.table.contains(where: { $0.attack.rank == card.rank })
     }
 
     func foolPlayerBeat(_ cardID: String?, now: Date = Date()) -> Bool {
         guard let cardID, var match = foolMatch, !match.finished else { return false }
         guard foolPerformBeat(&match, cardID: cardID, now: now) else { return false }
         commitFoolMatch(&match, now: now, saveNow: true)
+        if hapticsOn { Haptics.tapBeat() }
         return true
     }
 
@@ -579,6 +581,7 @@ extension GameState {
         guard let cardID, var match = foolMatch, !match.finished else { return false }
         guard foolPerformAdd(&match, cardID: cardID, now: now) else { return false }
         commitFoolMatch(&match, now: now, saveNow: true)
+        if hapticsOn { Haptics.tapBeat() }
         return true
     }
 
@@ -586,6 +589,7 @@ extension GameState {
         guard let cardID, var match = foolMatch, !match.finished else { return false }
         guard foolPerformTransfer(&match, cardID: cardID, now: now) else { return false }
         commitFoolMatch(&match, now: now, saveNow: true)
+        if hapticsOn { Haptics.tapBeat() }
         return true
     }
 
@@ -593,6 +597,7 @@ extension GameState {
         guard var match = foolMatch, !match.finished else { return false }
         guard foolPerformTake(&match, now: now) else { return false }
         commitFoolMatch(&match, now: now, saveNow: true)
+        if hapticsOn { Haptics.warning() }
         return true
     }
 
@@ -600,7 +605,44 @@ extension GameState {
         guard var match = foolMatch, !match.finished else { return false }
         guard foolPerformPass(&match, now: now) else { return false }
         commitFoolMatch(&match, now: now, saveNow: true)
+        if hapticsOn { Haptics.tapBeat() }
         return true
+    }
+
+    /// Короткая строка о последнем событии за столом для ленты статуса.
+    func foolLastEventText(_ match: FoolMatch) -> String? {
+        let cardTitle: String? = {
+            guard let cardID = match.lastEventCardID else { return nil }
+            if let card = match.table.flatMap({ [$0.attack, $0.defense].compactMap { $0 } }).first(where: { $0.id == cardID }) {
+                return "\(card.rankLabel)\(card.suit.glyph)"
+            }
+            if let card = match.playerHand.first(where: { $0.id == cardID }) {
+                return "\(card.rankLabel)\(card.suit.glyph)"
+            }
+            return nil
+        }()
+        switch match.lastEvent {
+        case "deal": return "Карты розданы"
+        case "attack": return cardTitle.map { "Ты выложил \($0)" } ?? "Ты атакуешь"
+        case "beat": return cardTitle.map { "Ты побил \($0)" } ?? "Ты отбился"
+        case "aiAttack": return cardTitle.map { "Соперник подкинул \($0)" } ?? "Соперник атакует"
+        case "aiBeat": return cardTitle.map { "Соперник побил \($0)" } ?? "Соперник отбился"
+        case "transfer": return cardTitle.map { "Перевод: \($0)" } ?? "Перевод атаки"
+        case "take": return "Ты забрал карты"
+        case "aiTake": return "Соперник забрал карты"
+        case "pass": return "Ты сказал «пас»"
+        case "aiPass": return "Соперник сказал «пас»"
+        default: return nil
+        }
+    }
+
+    /// Кто сейчас атакует и кто защищается — для наглядной плашки за столом.
+    func foolRoleText(_ match: FoolMatch) -> String {
+        if match.finished { return match.playerWon == true ? "ПОБЕДА" : "ПОРАЖЕНИЕ" }
+        if match.turnIsPlayer {
+            return match.attackerIsPlayer ? "ВЫ АТАКУЕТЕ" : "ВЫ ЗАЩИЩАЕТЕСЬ"
+        }
+        return match.attackerIsPlayer ? "СОПЕРНИК ЗАЩИЩАЕТСЯ" : "СОПЕРНИК АТАКУЕТ"
     }
 
     func foolRemainingSeconds(now: Date = Date()) -> Int? {
@@ -648,6 +690,12 @@ extension GameState {
         bumpAchievementCounter("foolCardsBeaten")
         match.lastEvent = "beat"
         match.lastEventCardID = card.id
+        if match.deck.isEmpty && match.playerHand.isEmpty, FoolMatchEngine.pendingIndex(match) == nil {
+            match.opponentLine = "Ты вышел из-за стола без карт. Чистая победа."
+            match.lastEvent = "win"
+            foolFinishMatch(&match, playerWon: true, now: now)
+            return true
+        }
         if FoolMatchEngine.pendingIndex(match) != nil {
             match.turnDeadline = now.addingTimeInterval(Self.foolTurnSeconds)
         } else {
@@ -669,29 +717,29 @@ extension GameState {
         }
         match.playerHand.remove(at: handIndex)
         match.table.append(FoolTableSlot(attack: card, defense: nil))
+        match.lastEvent = "attack"
+        match.lastEventCardID = card.id
         match.turnIsPlayer = false
         match.turnDeadline = nil
         match.aiActionAt = now.addingTimeInterval(Self.foolAIDelay)
-        match.lastEvent = "attack"
-        match.lastEventCardID = card.id
         return true
     }
 
     private func foolPerformTransfer(_ match: inout FoolMatch, cardID: String, now: Date) -> Bool {
         guard match.turnIsPlayer, !match.attackerIsPlayer,
-              match.table.count == 1, match.table[0].defense == nil,
+              !match.table.isEmpty, match.table.allSatisfy({ $0.defense == nil }),
               let handIndex = match.playerHand.firstIndex(where: { $0.id == cardID })
         else { return false }
         let card = match.playerHand[handIndex]
-        guard card.rank == match.table[0].attack.rank else { return false }
+        guard match.table.contains(where: { $0.attack.rank == card.rank }) else { return false }
         match.playerHand.remove(at: handIndex)
         match.table.append(FoolTableSlot(attack: card, defense: nil))
         match.attackerIsPlayer.toggle()
+        match.lastEvent = "transfer"
+        match.lastEventCardID = card.id
         match.turnIsPlayer = false
         match.turnDeadline = nil
         match.aiActionAt = now.addingTimeInterval(Self.foolAIDelay)
-        match.lastEvent = "transfer"
-        match.lastEventCardID = card.id
         let character = FoolCharacter.def(match.opponentID) ?? FoolCharacter.all[0]
         match.opponentLine = character.beatLines.randomElement() ?? ""
         return true
@@ -751,7 +799,8 @@ extension GameState {
     private func checkFoolGameOver(_ match: inout FoolMatch, now: Date) -> Bool {
         guard match.deck.isEmpty else { return false }
         if match.playerHand.isEmpty && match.aiHand.isEmpty {
-            foolFinishMatch(&match, playerWon: true, now: now)
+            // Оба вышли из рук одновременно — побеждает защищавшийся, только что побивший карту.
+            foolFinishMatch(&match, playerWon: !match.attackerIsPlayer, now: now)
             return true
         }
         if match.playerHand.isEmpty {
@@ -823,17 +872,17 @@ extension GameState {
                 match.aiActionAt = nil
                 return true
             }
-            if match.table.count == 1, match.table[0].defense == nil,
+            if !match.table.isEmpty, match.table.allSatisfy({ $0.defense == nil }),
                let transferCard = FoolMatchEngine.aiTransferCard(match, character: character) {
                 match.aiHand.removeAll { $0.id == transferCard.id }
                 match.table.append(FoolTableSlot(attack: transferCard, defense: nil))
                 match.attackerIsPlayer = false
-                match.turnIsPlayer = true
-                match.turnDeadline = now.addingTimeInterval(Self.foolTurnSeconds)
-                match.aiActionAt = nil
                 match.lastEvent = "transfer"
                 match.lastEventCardID = transferCard.id
                 match.opponentLine = character.beatLines.randomElement() ?? ""
+                match.turnIsPlayer = true
+                match.turnDeadline = now.addingTimeInterval(Self.foolTurnSeconds)
+                match.aiActionAt = nil
                 return true
             }
             let attack = match.table[index].attack
@@ -843,6 +892,10 @@ extension GameState {
                 match.lastEvent = "aiBeat"
                 match.lastEventCardID = beat.id
                 match.opponentLine = character.beatLines.randomElement() ?? ""
+                if match.deck.isEmpty && match.aiHand.isEmpty, FoolMatchEngine.pendingIndex(match) == nil {
+                    foolFinishMatch(&match, playerWon: false, now: now)
+                    return true
+                }
                 if FoolMatchEngine.pendingIndex(match) != nil {
                     match.aiActionAt = now.addingTimeInterval(0.65)
                 } else {
@@ -905,12 +958,12 @@ extension GameState {
                 let card = FoolMatchEngine.aiChooseLead(match.aiHand, trump: match.effectiveTrump, style: character.style)
                 match.aiHand.removeAll { $0.id == card.id }
                 match.table.append(FoolTableSlot(attack: card, defense: nil))
-                match.turnIsPlayer = true
-                match.turnDeadline = now.addingTimeInterval(Self.foolTurnSeconds)
-                match.aiActionAt = nil
                 match.lastEvent = "aiAttack"
                 match.lastEventCardID = card.id
                 match.opponentLine = character.attackLines.randomElement() ?? ""
+                match.turnIsPlayer = true
+                match.turnDeadline = now.addingTimeInterval(Self.foolTurnSeconds)
+                match.aiActionAt = nil
                 return true
             }
             let defenderCards = match.playerHand.count
@@ -918,12 +971,12 @@ extension GameState {
                let add = FoolMatchEngine.aiChooseAdd(hand: match.aiHand, table: match.table, trump: match.effectiveTrump, defenderCards: defenderCards, style: character.style) {
                 match.aiHand.removeAll { $0.id == add.id }
                 match.table.append(FoolTableSlot(attack: add, defense: nil))
-                match.turnIsPlayer = true
-                match.turnDeadline = now.addingTimeInterval(Self.foolTurnSeconds)
-                match.aiActionAt = nil
                 match.lastEvent = "aiAttack"
                 match.lastEventCardID = add.id
                 match.opponentLine = character.attackLines.randomElement() ?? ""
+                match.turnIsPlayer = true
+                match.turnDeadline = now.addingTimeInterval(Self.foolTurnSeconds)
+                match.aiActionAt = nil
                 return true
             }
             match.table.removeAll()
@@ -1081,13 +1134,15 @@ private enum FoolMatchEngine {
     }
 
     static func aiTransferCard(_ match: FoolMatch, character: FoolCharacter) -> FoolCard? {
-        guard match.table.count == 1, match.table[0].defense == nil else { return nil }
-        let attack = match.table[0].attack
+        guard !match.table.isEmpty, match.table.allSatisfy({ $0.defense == nil }) else { return nil }
+        let ranks = Set(match.table.map { $0.attack.rank })
         guard let sameRank = match.aiHand
-            .filter({ $0.rank == attack.rank })
+            .filter({ ranks.contains($0.rank) })
             .sorted(by: { $0.strength(trump: match.effectiveTrump) < $1.strength(trump: match.effectiveTrump) })
             .first else { return nil }
-        let canBeat = match.aiHand.contains { $0.canBeat(attack, trump: match.effectiveTrump) }
+        let canBeat = match.table.contains { slot in
+            match.aiHand.contains { $0.canBeat(slot.attack, trump: match.effectiveTrump) }
+        }
         if !canBeat { return sameRank }
         if character.style.transfer >= 0.70 { return sameRank }
         if match.playerHand.count <= 2 && character.style.transfer >= 0.30 { return sameRank }
