@@ -32,7 +32,7 @@ struct AltarDecorationsLayer: View {
         if reduceMotion {
             canvas(time: 0)
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 10.0)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                 canvas(time: timeline.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: 3600))
             }
@@ -40,7 +40,7 @@ struct AltarDecorationsLayer: View {
     }
 
     private func canvas(time: Double) -> some View {
-        Canvas { context, size in
+        Canvas(rendersAsynchronously: true) { context, size in
             let metrics = AltarMetrics(size)
             AltarLifeArt.drawBackdrop(theme: theme, context: &context, metrics: metrics, t: time)
         }
@@ -59,7 +59,7 @@ struct AltarInhabitantsLayer: View {
         if reduceMotion {
             canvas(time: 0, tapAge: nil)
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                 let now = timeline.date
                 let age = tapTime.map { now.timeIntervalSince($0) }
                 canvas(time: now.timeIntervalSinceReferenceDate
@@ -69,7 +69,7 @@ struct AltarInhabitantsLayer: View {
     }
 
     private func canvas(time: Double, tapAge: Double?) -> some View {
-        Canvas { context, size in
+        Canvas(rendersAsynchronously: true) { context, size in
             let metrics = AltarMetrics(size)
             AltarLifeArt.drawInhabitants(theme: theme, context: &context,
                                          metrics: metrics, t: time, tapAge: tapAge)

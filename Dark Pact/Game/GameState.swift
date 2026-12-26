@@ -682,7 +682,6 @@ final class GameState: ObservableObject {
 
     // Откаты улучшений и пульс интерфейса (обновляет таймеры)
     @Published private(set) var upgradeCooldowns: [String: Date] = [:]
-    @Published private(set) var uiPulse: Int = 0
 
     // Прямой эфир: живая проповедь
     @Published private(set) var broadcastAttemptsLeft: Int = 3
@@ -874,6 +873,7 @@ final class GameState: ObservableObject {
             totalInfluence = data.totalInfluence
             totalTaps = data.totalTaps
             levels = data.levels
+            cachedUpgradeTotals = nil
             var re: [RitualID: Date] = [:]
             for (key, value) in data.ritualEnds ?? [:] {
                 if let id = RitualID(rawValue: key) { re[id] = value }
@@ -1332,159 +1332,144 @@ final class GameState: ObservableObject {
 
     // MARK: Улучшения — расчёт эффектов
 
-    private func upgradeSum(_ transform: (UpgradeEffect, Int) -> Double) -> Double {
-        var sum = 0.0
-        for def in UpgradeDef.all {
-            let lvl = levels[def.id] ?? 0
-            if lvl > 0 { sum += transform(def.effect, lvl) }
-        }
-        return sum
+    private struct UpgradeTotals {
+        var tapAdd = 0.0
+        var tapMult = 0.0
+        var followerTapAdd = 0.0
+        var followerRateAdd = 0.0
+        var followerIncomeAdd = 0.0
+        var followerIncomeMult = 0.0
+        var allMult = 0.0
+        var countryMult = 0.0
+        var acolyteMult = 0.0
+        var eventRewardAdd = 0.0
+        var eventRateMul = 1.0
+        var ritualPowerMult = 0.0
+        var raidPowerAdd = 0.0
+        var sphereEfficiencyAdd = 0.0
+        var mediaReachAdd = 0.0
+        var starPowerAdd = 0.0
+        var costReduce = 0.0
+        var influenceRateAdd = 0.0
+        var templeDefenseAdd = 0.0
+        var peopleLimitAdd = 0.0
     }
 
-    private func upgradeProduct(_ transform: (UpgradeEffect, Int) -> Double) -> Double {
-        var product = 1.0
+    private var cachedUpgradeTotals: UpgradeTotals?
+
+    /// Все суммы эффектов улучшений считаются один раз за покупку,
+    /// а не при каждом обращении из интерфейса и тика.
+    private var upgradeTotals: UpgradeTotals {
+        if let cached = cachedUpgradeTotals { return cached }
+        var t = UpgradeTotals()
         for def in UpgradeDef.all {
-            let lvl = levels[def.id] ?? 0
-            if lvl > 0 { product *= transform(def.effect, lvl) }
+            guard let lvl = levels[def.id], lvl > 0 else { continue }
+            let d = Double(lvl)
+            switch def.effect {
+            case .tapAdd(let v): t.tapAdd += v * d
+            case .tapMult(let v): t.tapMult += v * d
+            case .followerTapAdd(let v): t.followerTapAdd += v * d
+            case .followerRateAdd(let v): t.followerRateAdd += v * d
+            case .followerIncomeAdd(let v): t.followerIncomeAdd += v * d
+            case .followerIncomeMult(let v): t.followerIncomeMult += v * d
+            case .allMult(let v): t.allMult += v * d
+            case .countryMult(let v): t.countryMult += v * d
+            case .acolyteMult(let v): t.acolyteMult += v * d
+            case .eventRewardAdd(let v): t.eventRewardAdd += v * d
+            case .eventRateMul(let v): t.eventRateMul *= pow(v, d)
+            case .ritualPowerMult(let v): t.ritualPowerMult += v * d
+            case .raidPowerAdd(let v): t.raidPowerAdd += v * d
+            case .sphereEfficiencyAdd(let v): t.sphereEfficiencyAdd += v * d
+            case .mediaReachAdd(let v): t.mediaReachAdd += v * d
+            case .starPowerAdd(let v): t.starPowerAdd += v * d
+            case .costReduce(let v): t.costReduce += v * d
+            case .influenceRateAdd(let v): t.influenceRateAdd += v * d
+            case .templeDefenseAdd(let v): t.templeDefenseAdd += v * d
+            case .peopleLimitAdd(let v): t.peopleLimitAdd += Double(v) * d
+            }
         }
-        return product
+        cachedUpgradeTotals = t
+        return t
     }
 
     var tapAddTotal: Double {
-        1 + upgradeSum { effect, lvl in
-            if case .tapAdd(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        1 + upgradeTotals.tapAdd
     }
 
     /// Ветви множителей складываются: итог = 1 + сумма процентов за все уровни.
     var tapMultTotal: Double {
-        1 + upgradeSum { effect, lvl in
-            if case .tapMult(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        1 + upgradeTotals.tapMult
     }
 
     var followersPerTap: Double {
-        0.01 + upgradeSum { effect, lvl in
-            if case .followerTapAdd(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        0.01 + upgradeTotals.followerTapAdd
     }
 
     var followersPerSecond: Double {
-        let base = upgradeSum { effect, lvl in
-            if case .followerRateAdd(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        let base = upgradeTotals.followerRateAdd
         return base * orderFollowerMultiplier * festivalFollowerRateMultiplier * buildingsFollowerRateMultiplier * (1 + branchSchoolFollowerBonus) * raidRewardFollowerMultiplier * sectCurseFollowerRateFactor
     }
 
     var followerIncomeBase: Double {
-        0.02 + upgradeSum { effect, lvl in
-            if case .followerIncomeAdd(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        0.02 + upgradeTotals.followerIncomeAdd
     }
 
     var followerIncomeMultTotal: Double {
-        1 + upgradeSum { effect, lvl in
-            if case .followerIncomeMult(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        1 + upgradeTotals.followerIncomeMult
     }
 
     var allMultTotal: Double {
-        1 + upgradeSum { effect, lvl in
-            if case .allMult(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        1 + upgradeTotals.allMult
     }
 
     var countryMultTotal: Double {
-        1 + upgradeSum { effect, lvl in
-            if case .countryMult(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        1 + upgradeTotals.countryMult
     }
 
     var acolyteMultTotal: Double {
-        1 + upgradeSum { effect, lvl in
-            if case .acolyteMult(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        1 + upgradeTotals.acolyteMult
     }
 
     var eventRewardUpgradeAdd: Double {
-        upgradeSum { effect, lvl in
-            if case .eventRewardAdd(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        upgradeTotals.eventRewardAdd
     }
 
     var eventRateUpgradeMul: Double {
-        upgradeProduct { effect, lvl in
-            if case .eventRateMul(let v) = effect { return pow(v, Double(lvl)) }
-            return 1
-        }
+        upgradeTotals.eventRateMul
     }
 
     var ritualPowerMultTotal: Double {
-        1 + upgradeSum { effect, lvl in
-            if case .ritualPowerMult(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        1 + upgradeTotals.ritualPowerMult
     }
 
     var raidPowerUpgradeAdd: Double {
-        upgradeSum { effect, lvl in
-            if case .raidPowerAdd(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        upgradeTotals.raidPowerAdd
     }
 
     var sphereEfficiencyAdd: Double {
-        upgradeSum { effect, lvl in
-            if case .sphereEfficiencyAdd(let v) = effect { return v * Double(lvl) }
-            return 0
-        } + 0.10 * Double(cryptLevel(.legateBrand)) + cathedralSphereEfficiencyAdd + abyssSphereEfficiencyAdd
+        upgradeTotals.sphereEfficiencyAdd + 0.10 * Double(cryptLevel(.legateBrand)) + cathedralSphereEfficiencyAdd + abyssSphereEfficiencyAdd
     }
 
     var mediaReachUpgrade: Double {
-        upgradeSum { effect, lvl in
-            if case .mediaReachAdd(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        upgradeTotals.mediaReachAdd
     }
 
     var starPowerUpgradeAdd: Double {
-        upgradeSum { effect, lvl in
-            if case .starPowerAdd(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        upgradeTotals.starPowerAdd
     }
 
     /// Бонус улучшений к шансу отбить облаву на храм.
     var upgradeTempleDefenseBonus: Double {
-        upgradeSum { effect, lvl in
-            if case .templeDefenseAdd(let v) = effect { return v * Double(lvl) }
-            return 0
-        }
+        upgradeTotals.templeDefenseAdd
     }
 
     /// Бонус улучшений к предельному числу людей в секте.
     var upgradePeopleLimitBonus: Int {
-        Int(upgradeSum { effect, lvl in
-            if case .peopleLimitAdd(let v) = effect { return Double(v) * Double(lvl) }
-            return 0
-        })
+        Int(upgradeTotals.peopleLimitAdd)
     }
 
     var costDiscount: Double {
-        min(0.6, upgradeSum { effect, lvl in
-            if case .costReduce(let v) = effect { return v * Double(lvl) }
-            return 0
-        })
+        min(0.6, upgradeTotals.costReduce)
     }
 
     var ritualPower: Double { ritualPowerMultTotal }
@@ -1579,6 +1564,7 @@ final class GameState: ObservableObject {
         guard canBuyUpgrade(def) else { return false }
         usdt -= upgradeCost(def)
         levels[def.id] = level(def.id) + 1
+        cachedUpgradeTotals = nil
         needsSave = true
         noteBeyondActivity(0.25)
         if hapticsOn { Haptics.purchase() }
@@ -1596,6 +1582,7 @@ final class GameState: ObservableObject {
         guard count > 0 else { return 0 }
         usdt -= upgradeBulkCost(def, count: count)
         levels[def.id] = level(def.id) + count
+        cachedUpgradeTotals = nil
         needsSave = true
         noteBeyondActivity(0.25 * Double(count))
         if hapticsOn { Haptics.purchase() }
@@ -5797,6 +5784,7 @@ final class GameState: ObservableObject {
         usdt = max(0, startCapital)
         followers = 0
         levels = [:]
+        cachedUpgradeTotals = nil
         upgradeCooldowns = [:]
         ritualEnds = [:]
         cooldownEnds = [:]
@@ -6794,14 +6782,15 @@ final class GameState: ObservableObject {
     }
 
     func tick(_ dt: Double) {
-        uiPulse &+= 1
         pruneExpired()
-        let inc = incomePerSecond * dt
+        let currentIncome = incomePerSecond
+        let inc = currentIncome * dt
         if inc > 0 {
             usdt += inc
             needsSave = true
         }
-        let f = followersPerSecond * dt
+        let followersRate = followersPerSecond
+        let f = followersRate * dt
         if f > 0 {
             followers += f
             totalFollowersGained += f
@@ -6817,7 +6806,6 @@ final class GameState: ObservableObject {
             weeklyInfluence += passiveInfluence
             needsSave = true
         }
-        let currentIncome = incomePerSecond
         if currentIncome > bestIncome { bestIncome = currentIncome }
         if followers > peakFollowers { peakFollowers = followers }
         trackWeeklyIncome(dt)
@@ -6852,7 +6840,7 @@ final class GameState: ObservableObject {
             refreshThemes(announce: true)
         }
         badgeRefreshTicks += 1
-        if badgeRefreshTicks >= 2 {
+        if badgeRefreshTicks >= 4 {
             badgeRefreshTicks = 0
             refreshBadges()
         }
@@ -6863,7 +6851,7 @@ final class GameState: ObservableObject {
         }
 
         let now = Date()
-        if followersPerSecond > 0 {
+        if followersRate > 0 {
             if pendingEvent == nil && now >= nextEventAt {
                 pendingEvent = makeEvent()
                 nextEventAt = now + Double.random(in: 150...300) * eventIntervalMultiplier
@@ -6885,6 +6873,7 @@ final class GameState: ObservableObject {
         totalInfluence = 0
         totalTaps = 0
         levels = [:]
+        cachedUpgradeTotals = nil
         upgradeCooldowns = [:]
         ritualEnds = [:]
         cooldownEnds = [:]

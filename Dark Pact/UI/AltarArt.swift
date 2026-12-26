@@ -7,8 +7,8 @@ struct AltarArt: View {
     var theme: GameTheme = .crimsonPact
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 15.0)) { timeline in
-            Canvas { context, size in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            Canvas(rendersAsynchronously: true) { context, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 switch theme {
                 case .crimsonPact:

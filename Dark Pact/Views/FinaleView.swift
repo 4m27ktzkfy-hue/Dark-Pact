@@ -39,8 +39,8 @@ struct CrownGlobeArt: View {
             }
             .frame(height: 220)
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 15.0)) { timeline in
-                Canvas { context, size in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                Canvas(rendersAsynchronously: true) { context, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     let pulse = 0.5 + 0.5 * sin(t * 1.6)
                     let cols: CGFloat = 24

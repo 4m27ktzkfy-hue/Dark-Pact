@@ -24,8 +24,8 @@ struct CandleArt: View {
             }
             .onAppear { flicker = true }
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 10.0)) { timeline in
-                Canvas { context, size in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                Canvas(rendersAsynchronously: true) { context, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     let flick = sin(t * 9) * 0.5 + sin(t * 17) * 0.5
                     let cols: CGFloat = 7

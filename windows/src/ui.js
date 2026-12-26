@@ -3960,7 +3960,7 @@
     let last = 0;
     const loop = (ts) => {
       const stamp = typeof ts === 'number' ? ts : Date.now();
-      if (stamp - last >= 66) {
+      if (stamp - last >= 32) {
         last = stamp;
         const modalOpen = !!(ui.modal || ui.raidOutcome || game.offlineGain || game.state.pendingEvent);
         if (ui.tab === 'temple' && !modalOpen) {
@@ -4016,6 +4016,7 @@
     }, 250);
     setInterval(() => {
       if (ui.pointerDown) return;
+      if (typeof document.hidden === 'boolean' && document.hidden) return;
       render();
     }, 700);
     applyTheme();

@@ -20,7 +20,7 @@ struct RaidOperationScene: View {
             RoundedRectangle(cornerRadius: UIStyle.smallRadius)
                 .fill(Color.black.opacity(0.4))
             if playing {
-                TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     sceneCanvas(time: timeline.date.timeIntervalSinceReferenceDate)
                 }
             } else {
@@ -37,7 +37,7 @@ struct RaidOperationScene: View {
     }
 
     private func sceneCanvas(time: TimeInterval) -> some View {
-        Canvas { context, canvasSize in
+        Canvas(rendersAsynchronously: true) { context, canvasSize in
             let glyph = RaidSceneArt.glyph(for: op)
             let rows = glyph.count
             let cols = glyph.map(\.count).max() ?? 9
@@ -244,7 +244,7 @@ struct RaidWeakeningBar: View {
                     .font(.pixel(9, weight: .heavy))
                     .foregroundColor(stage == .intact ? .inkAmberHi : color)
             }
-            Canvas { context, size in
+            Canvas(rendersAsynchronously: true) { context, size in
                 let segments = 20
                 let gap: CGFloat = 1.5
                 let segW = max(1, (size.width - gap * CGFloat(segments - 1)) / CGFloat(segments))

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Пиксельные иконки и тематические мотивы
 
@@ -527,6 +528,63 @@ enum PixelGlyphLibrary {
 
     private static func pentagramBitmap() -> GlyphBitmap { pentagramCache }
 
+    private static let imageCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 400
+        cache.totalCostLimit = 16 * 1024 * 1024
+        return cache
+    }()
+
+    /// Растеризует глиф один раз в UIImage и кладёт в кеш:
+    /// повторные отрисовки идут одним слоем без сотен прямоугольников на кадр.
+    static func cachedImage(_ bitmap: GlyphBitmap, cacheKey: String, size: CGFloat,
+                            tint: Color, opacity: Double = 1) -> UIImage? {
+        let scale = UIScreen.main.scale
+        let pixelSize = max(1, Int((size * scale).rounded()))
+        let key = "\(cacheKey)|\(pixelSize)|\(ThemeManager.currentTheme.rawValue)|\(ThemeManager.style.rawValue)|\(tint)|\(opacity)" as NSString
+        if let cached = imageCache.object(forKey: key) { return cached }
+        let cols = bitmap.width
+        let rows = bitmap.height
+        guard cols > 0, rows > 0 else { return nil }
+        let cellPx = max(1, Int(floor(Double(pixelSize) / Double(max(cols, rows)))))
+        let gridW = CGFloat(cols * cellPx)
+        let gridH = CGFloat(rows * cellPx)
+        let ox = (CGFloat(pixelSize) - gridW) / 2
+        let oy = (CGFloat(pixelSize) - gridH) / 2
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: pixelSize, height: pixelSize),
+                                               format: format)
+        let palette = ThemeManager.current
+        let image = renderer.image { context in
+            let cg = context.cgContext
+            for (y, row) in bitmap.rows.enumerated() {
+                for (x, ch) in row.enumerated() {
+                    let color: Color?
+                    switch ch {
+                    case "#": color = tint
+                    case "o": color = tint.opacity(0.55)
+                    case "+": color = palette.bone.opacity(0.9)
+                    case "r": color = palette.redBright
+                    case "a": color = palette.amberHi
+                    case "x": color = Color.black.opacity(0.75)
+                    case "b": color = palette.bone
+                    default: color = nil
+                    }
+                    guard let color else { continue }
+                    UIColor(color.opacity(opacity)).setFill()
+                    cg.fill(CGRect(x: ox + CGFloat(x * cellPx),
+                                   y: oy + CGFloat(y * cellPx),
+                                   width: CGFloat(cellPx),
+                                   height: CGFloat(cellPx)))
+                }
+            }
+        }
+        imageCache.setObject(image, forKey: key, cost: pixelSize * pixelSize * 4)
+        return image
+    }
+
     static func draw(_ bitmap: GlyphBitmap, in context: inout GraphicsContext,
                      size: CGSize, tint: Color, opacity: Double = 1) {
         let cols = bitmap.width
@@ -567,7 +625,14 @@ struct PixelGlyph: View {
     var size: CGFloat = 18
 
     var body: some View {
-        if let bitmap = PixelGlyphLibrary.bitmap(for: symbol) {
+        if let bitmap = PixelGlyphLibrary.bitmap(for: symbol),
+           let image = PixelGlyphLibrary.cachedImage(bitmap, cacheKey: "g:\(symbol)",
+                                                     size: size, tint: tint) {
+            Image(uiImage: image)
+                .interpolation(.none)
+                .resizable()
+                .frame(width: size, height: size)
+        } else if let bitmap = PixelGlyphLibrary.bitmap(for: symbol) {
             Canvas { context, canvasSize in
                 PixelGlyphLibrary.draw(bitmap, in: &context, size: canvasSize, tint: tint)
             }
@@ -590,9 +655,24 @@ struct ThemeMotifMark: View {
     var theme: GameTheme? = nil
 
     var body: some View {
-        if let motif = PixelGlyphLibrary.motif(for: theme ?? ThemeManager.currentTheme) {
-            Canvas { context, canvasSize in
-                PixelGlyphLibrary.draw(motif, in: &context, size: canvasSize, tint: tint, opacity: opacity)
+        let resolved = theme ?? ThemeManager.currentTheme
+        if let motif = PixelGlyphLibrary.motif(for: resolved) {
+            GeometryReader { geo in
+                let side = max(1, min(geo.size.width, geo.size.height))
+                if let image = PixelGlyphLibrary.cachedImage(motif,
+                                                             cacheKey: "m:\(resolved.rawValue)",
+                                                             size: side, tint: tint,
+                                                             opacity: opacity) {
+                    Image(uiImage: image)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                } else {
+                    Canvas { context, canvasSize in
+                        PixelGlyphLibrary.draw(motif, in: &context, size: canvasSize,
+                                               tint: tint, opacity: opacity)
+                    }
+                }
             }
         }
     }

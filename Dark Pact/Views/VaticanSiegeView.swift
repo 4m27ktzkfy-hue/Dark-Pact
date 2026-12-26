@@ -20,8 +20,8 @@ struct VaticanFortressArt: View {
                 .padding(.vertical, 10)
             }
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { timeline in
-                Canvas { context, size in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                Canvas(rendersAsynchronously: true) { context, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     let pulse = 0.5 + 0.5 * sin(t * 2.4)
                     let cols: CGFloat = 31
