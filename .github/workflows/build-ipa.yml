@@ -32,7 +32,6 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            SWIFT_COMPILATION_MODE=incremental \
             -quiet \
             clean build 2>&1 | tee build.log
           status=${PIPESTATUS[0]}

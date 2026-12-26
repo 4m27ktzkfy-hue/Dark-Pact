@@ -706,9 +706,9 @@ enum AltarLifeArt {
             var prev: (CGFloat, CGFloat)?
             for i in 0...steps {
                 let f = CGFloat(i) / CGFloat(steps)
-                let wave = sin(t * 0.9 + phase + Double(f) * 4.2) * 0.85 * f
+                let wave = CGFloat(sin(t * 0.9 + phase + Double(f) * 4.2)) * 0.85 * f
                 let x = startX + dir * length * f
-                let y = startY + wave + sin(Double(f) * .pi) * 1.2 * dir
+                let y = startY + wave + CGFloat(sin(Double(f) * .pi)) * 1.2 * dir
                 if let prev {
                     let thick = 0.78 - f * 0.5
                     pixelLine(&ctx, m, from: prev, to: (x, y), thickness: thick,
