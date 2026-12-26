@@ -22,6 +22,7 @@ jobs:
         run: |
           set -uo pipefail
           xcodebuild -version
+          set +e
           xcodebuild \
             -project "Dark Pact.xcodeproj" \
             -scheme "Dark Pact" \
@@ -31,9 +32,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            SWIFT_COMPILATION_MODE=incremental \
             -quiet \
             clean build 2>&1 | tee build.log
           status=${PIPESTATUS[0]}
+          set -e
           if [ "$status" -ne 0 ]; then
             echo "---- build failure diagnostics ----"
             grep -nE "error:|fatal error|PLEASE submit|Stack dump|While evaluating|assertion|signal|killed|failed with|The following build commands failed" build.log | awk '{ if (length($0) > 300) print substr($0, 1, 300) " [truncated]"; else print }' | tail -n 60 || true
