@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'Pixelify Sans';
+  src: url('fonts/PixelifySans-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg: #08050d;
   --panel: #160c21;
@@ -26,7 +34,7 @@ html, body {
   height: 100%;
   background: var(--black);
   color: var(--bone);
-  font-family: Consolas, "Courier New", ui-monospace, monospace;
+  font-family: 'Pixelify Sans', Consolas, "Courier New", ui-monospace, monospace;
   font-weight: 700;
   overflow: hidden;
   user-select: none;
@@ -782,6 +790,34 @@ button {
   white-space: nowrap;
 }
 
+.notif-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--red-bright);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65), 0 2px 5px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  flex: 0 0 auto;
+}
+
+.notif-badge.corner {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 3;
+}
+
+.tab-btn .notif-badge { margin-left: auto; }
+
 .stat-line { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; padding: 2px 0; }
 .stat-line .lbl { color: var(--dim); font-weight: 400; }
 .stat-line .val { color: var(--bone); }
@@ -872,3 +908,708 @@ button {
   .tab-btn { flex: 1 0 auto; flex-direction: column; gap: 2px; padding: 6px 8px; font-size: 8px; text-align: center; }
   .scroll { grid-column: 1; grid-row: 2; }
 }
+
+/* ============================================================
+   Синхронизация с iOS: глобальные частицы, живая типографика,
+   графическая структура тем и новые элементы систем
+   ============================================================ */
+
+.particles-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.95;
+}
+
+.section-title .st-main {
+  letter-spacing: var(--tracking, 2.4px);
+}
+
+.modal .modal-title {
+  letter-spacing: var(--tracking, 2px);
+}
+
+.panel, .card, .nav-btn, .shrine-card, .theme-card, .modal, .chip, .seg-btn, .tab-btn, .btn {
+  position: relative;
+}
+
+/* Угловые орнаменты и структура панелей по теме */
+.panel::after, .card::after, .nav-btn::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  pointer-events: none;
+  opacity: 0.55;
+  border-radius: inherit;
+}
+
+html[data-corner="gothic"] .panel::after,
+html[data-corner="gothic"] .card::after,
+html[data-corner="gothic"] .nav-btn::after {
+  background:
+    radial-gradient(circle at 7px 7px, var(--amber) 1.6px, transparent 2px),
+    radial-gradient(circle at calc(100% - 7px) 7px, var(--amber) 1.6px, transparent 2px),
+    radial-gradient(circle at 7px calc(100% - 7px), var(--amber) 1.6px, transparent 2px),
+    radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), var(--amber) 1.6px, transparent 2px);
+  background-repeat: no-repeat;
+}
+
+html[data-corner="bone"] .panel::after,
+html[data-corner="bone"] .card::after,
+html[data-corner="bone"] .nav-btn::after {
+  background:
+    linear-gradient(var(--bone), var(--bone)) 6px 4px / 12px 1px no-repeat,
+    linear-gradient(var(--bone), var(--bone)) calc(100% - 18px) calc(100% - 5px) / 12px 1px no-repeat,
+    radial-gradient(circle at 4px 4px, var(--bone) 1.3px, transparent 1.8px),
+    radial-gradient(circle at calc(100% - 4px) calc(100% - 4px), var(--bone) 1.3px, transparent 1.8px);
+  background-repeat: no-repeat;
+}
+
+html[data-corner="silk"] .panel::after,
+html[data-corner="silk"] .card::after,
+html[data-corner="silk"] .nav-btn::after {
+  background:
+    radial-gradient(ellipse 9px 4px at 10px 8px, var(--amber) 0 45%, transparent 50%),
+    radial-gradient(ellipse 9px 4px at calc(100% - 10px) calc(100% - 8px), var(--amber) 0 45%, transparent 50%);
+  background-repeat: no-repeat;
+}
+
+html[data-corner="crystal"] .panel::after,
+html[data-corner="crystal"] .card::after,
+html[data-corner="crystal"] .nav-btn::after {
+  background:
+    linear-gradient(135deg, transparent 47%, var(--amber) 48% 52%, transparent 53%) 4px 4px / 12px 12px no-repeat,
+    linear-gradient(135deg, transparent 47%, var(--amber) 48% 52%, transparent 53%) calc(100% - 16px) calc(100% - 16px) / 12px 12px no-repeat;
+  background-repeat: no-repeat;
+}
+
+html[data-corner="banner"] .panel::after,
+html[data-corner="banner"] .card::after,
+html[data-corner="banner"] .nav-btn::after {
+  background:
+    repeating-linear-gradient(135deg, var(--amber) 0 2px, transparent 2px 6px) 8px 3px / calc(100% - 16px) 3px no-repeat,
+    repeating-linear-gradient(135deg, var(--amber) 0 2px, transparent 2px 6px) 8px calc(100% - 6px) / calc(100% - 16px) 3px no-repeat;
+  background-repeat: no-repeat;
+}
+
+html[data-corner="arch"] .panel::after,
+html[data-corner="arch"] .card::after,
+html[data-corner="arch"] .nav-btn::after {
+  background:
+    radial-gradient(circle at 9px 9px, transparent 4px, var(--amber) 4.5px 5.3px, transparent 5.8px),
+    radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), transparent 4px, var(--amber) 4.5px 5.3px, transparent 5.8px);
+  background-repeat: no-repeat;
+}
+
+html[data-corner="plate"] .panel::after,
+html[data-corner="plate"] .card::after,
+html[data-corner="plate"] .nav-btn::after {
+  background:
+    radial-gradient(circle at 7px 4px, var(--bone) 1.2px, transparent 1.7px) 0 0 / 18px 100% repeat-x,
+    radial-gradient(circle at 7px calc(100% - 4px), var(--bone) 1.2px, transparent 1.7px) 0 0 / 18px 100% repeat-x;
+  background-repeat: repeat-x;
+}
+
+html[data-corner="portal"] .panel::after,
+html[data-corner="portal"] .card::after,
+html[data-corner="portal"] .nav-btn::after {
+  background:
+    radial-gradient(circle at 8px 8px, var(--amber) 0 1.4px, transparent 1.8px 3.2px, var(--red-bright) 3.6px 4.2px, transparent 4.6px),
+    radial-gradient(circle at calc(100% - 8px) calc(100% - 8px), var(--amber) 0 1.4px, transparent 1.8px 3.2px, var(--red-bright) 3.6px 4.2px, transparent 4.6px);
+  background-repeat: no-repeat;
+}
+
+html[data-corner="organic"] .panel::after,
+html[data-corner="organic"] .card::after,
+html[data-corner="organic"] .nav-btn::after {
+  background:
+    radial-gradient(ellipse 5px 2.5px at 8px 7px, var(--amber) 0 70%, transparent 75%),
+    radial-gradient(ellipse 5px 2.5px at 12px 11px, var(--amber) 0 70%, transparent 75%),
+    radial-gradient(ellipse 5px 2.5px at calc(100% - 10px) calc(100% - 8px), var(--amber) 0 70%, transparent 75%);
+  background-repeat: no-repeat;
+}
+
+html[data-corner="wave"] .panel::after,
+html[data-corner="wave"] .card::after,
+html[data-corner="wave"] .nav-btn::after {
+  background: radial-gradient(circle, var(--amber) 1.1px, transparent 1.6px) 0 calc(100% - 4px) / 16px 4px repeat-x;
+  background-repeat: repeat-x;
+}
+
+/* Геометрия компонентов по теме */
+html[data-corner="gothic"] .panel,
+html[data-corner="gothic"] .card,
+html[data-corner="gothic"] .nav-btn,
+html[data-corner="gothic"] .modal {
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+}
+
+html[data-corner="bone"] .panel,
+html[data-corner="bone"] .card,
+html[data-corner="bone"] .nav-btn,
+html[data-corner="bone"] .modal {
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, calc(100% - 6px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 4px) calc(100% - 6px), calc(100% - 4px) calc(100% - 4px), calc(100% - 6px) calc(100% - 4px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 6px), 0 calc(100% - 6px), 0 6px, 4px 6px, 4px 4px, 6px 4px);
+}
+
+html[data-corner="silk"] .panel,
+html[data-corner="silk"] .card,
+html[data-corner="silk"] .nav-btn,
+html[data-corner="silk"] .modal {
+  border-radius: 22px 5px 22px 5px;
+}
+
+html[data-corner="crystal"] .panel,
+html[data-corner="crystal"] .card,
+html[data-corner="crystal"] .nav-btn,
+html[data-corner="crystal"] .modal {
+  clip-path: polygon(12px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 4px 100%, 0 calc(100% - 4px), 0 12px);
+}
+
+html[data-corner="banner"] .panel,
+html[data-corner="banner"] .card,
+html[data-corner="banner"] .nav-btn,
+html[data-corner="banner"] .modal {
+  clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(50% - 7px), calc(100% - 7px) 50%, 100% calc(50% + 7px), 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 calc(50% + 7px), 7px 50%, 0 calc(50% - 7px), 0 7px);
+}
+
+html[data-corner="arch"] .panel,
+html[data-corner="arch"] .card,
+html[data-corner="arch"] .nav-btn,
+html[data-corner="arch"] .modal {
+  border-radius: 20px 20px 4px 4px;
+}
+
+html[data-corner="plate"] .panel,
+html[data-corner="plate"] .card,
+html[data-corner="plate"] .nav-btn,
+html[data-corner="plate"] .modal {
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 8px);
+}
+
+html[data-corner="portal"] .panel,
+html[data-corner="portal"] .card,
+html[data-corner="portal"] .nav-btn,
+html[data-corner="portal"] .modal {
+  border-radius: 18px;
+}
+
+html[data-corner="organic"] .panel,
+html[data-corner="organic"] .card,
+html[data-corner="organic"] .nav-btn,
+html[data-corner="organic"] .modal {
+  border-radius: 26px 13px 24px 15px;
+}
+
+html[data-corner="wave"] .panel,
+html[data-corner="wave"] .card,
+html[data-corner="wave"] .nav-btn,
+html[data-corner="wave"] .modal {
+  border-radius: 5px 5px 18px 18px;
+}
+
+html[data-corner="gothic"] .btn,
+html[data-corner="gothic"] .tab-btn {
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+}
+html[data-corner="crystal"] .btn,
+html[data-corner="crystal"] .tab-btn {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+html[data-corner="silk"] .btn,
+html[data-corner="silk"] .tab-btn { border-radius: 14px 4px 14px 4px; }
+html[data-corner="arch"] .btn,
+html[data-corner="arch"] .tab-btn { border-radius: 14px 14px 4px 4px; }
+html[data-corner="banner"] .btn,
+html[data-corner="banner"] .tab-btn {
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(50% - 5px), calc(100% - 5px) 50%, 100% calc(50% + 5px), 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 calc(50% + 5px), 5px 50%, 0 calc(50% - 5px), 0 6px);
+}
+html[data-corner="plate"] .btn,
+html[data-corner="plate"] .tab-btn { border-radius: 4px; }
+html[data-corner="portal"] .btn,
+html[data-corner="portal"] .tab-btn { border-radius: 13px; }
+html[data-corner="organic"] .btn,
+html[data-corner="organic"] .tab-btn { border-radius: 20px 10px 18px 11px; }
+html[data-corner="wave"] .btn,
+html[data-corner="wave"] .tab-btn { border-radius: 4px 4px 12px 12px; }
+html[data-corner="bone"] .btn,
+html[data-corner="bone"] .tab-btn { border-radius: 3px; }
+
+/* Узор фонового полотна темы */
+html[data-theme="crimsonPact"] #app::before {
+  background:
+    radial-gradient(circle at 50% 8%, rgba(250, 170, 46, 0.10), transparent 38%),
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(199, 22, 41, 0.05) 0 6deg, transparent 6deg 18deg);
+}
+html[data-theme="ashBone"] #app::before {
+  background: repeating-linear-gradient(115deg, rgba(237, 230, 212, 0.05) 0 2px, transparent 2px 14px);
+}
+html[data-theme="venomSilk"] #app::before {
+  background: repeating-radial-gradient(circle at 20% 30%, rgba(107, 219, 92, 0.06) 0 2px, transparent 2px 26px);
+}
+html[data-theme="frostObelisk"] #app::before {
+  background:
+    linear-gradient(rgba(128, 209, 255, 0.06) 1px, transparent 1px) 0 0 / 44px 44px,
+    linear-gradient(90deg, rgba(128, 209, 255, 0.06) 1px, transparent 1px) 0 0 / 44px 44px;
+}
+html[data-theme="goldenHorde"] #app::before {
+  background: repeating-linear-gradient(45deg, rgba(242, 184, 51, 0.07) 0 3px, transparent 3px 18px);
+}
+html[data-theme="bloodMoon"] #app::before {
+  background:
+    radial-gradient(circle at 82% 16%, rgba(255, 64, 97, 0.14), transparent 22%),
+    radial-gradient(circle at 12% 84%, rgba(255, 230, 245, 0.06), transparent 26%);
+}
+html[data-theme="emberForge"] #app::before {
+  background:
+    linear-gradient(rgba(255, 122, 31, 0.07) 1px, transparent 1px) 0 0 / 60px 24px,
+    linear-gradient(90deg, rgba(255, 122, 31, 0.055) 1px, transparent 1px) 0 0 / 60px 24px;
+}
+html[data-theme="abyssVoid"] #app::before {
+  background: repeating-radial-gradient(circle at 50% 50%, rgba(184, 92, 255, 0.06) 0 3px, transparent 3px 32px);
+}
+html[data-theme="plagueGarden"] #app::before {
+  background: radial-gradient(circle at 20% 30%, rgba(194, 224, 66, 0.07) 0 2px, transparent 3px) 0 0 / 46px 46px;
+}
+html[data-theme="sunkenTemple"] #app::before {
+  background: repeating-linear-gradient(178deg, rgba(77, 204, 214, 0.06) 0 2px, transparent 2px 24px);
+}
+
+/* Разделители темы */
+html[data-divider="ashDots"] .divider { background: repeating-linear-gradient(90deg, var(--purple) 0 4px, transparent 4px 8px); }
+html[data-divider="icicle"] .divider { background: repeating-linear-gradient(120deg, var(--amber) 0 2px, transparent 2px 10px); }
+html[data-divider="zigzag"] .divider { background: repeating-linear-gradient(135deg, var(--amber) 0 2px, transparent 2px 8px), repeating-linear-gradient(45deg, var(--amber) 0 2px, transparent 2px 8px); background-size: 12px 100%; }
+html[data-divider="moonArc"] .divider { background: radial-gradient(ellipse at 50% 100%, transparent 68%, var(--amber) 70% 100%) 0 0 / 32px 8px repeat-x; }
+html[data-divider="gearBar"] .divider { background: repeating-linear-gradient(90deg, var(--amber) 0 6px, var(--purple) 6px 10px); }
+html[data-divider="tentacle"] .divider { background: radial-gradient(circle at 50% 50%, var(--red-bright) 2px, transparent 2.5px) 0 0 / 14px 100% repeat-x; }
+html[data-divider="vine"] .divider { background: repeating-linear-gradient(90deg, #6fbf58 0 7px, var(--purple) 7px 11px); }
+html[data-divider="twig"] .divider { background: repeating-linear-gradient(90deg, var(--purple) 0 9px, transparent 9px 13px); }
+html[data-divider="wave"] .divider { background: radial-gradient(circle at 50% 0, var(--amber) 1.8px, transparent 2.2px) 0 0 / 12px 100% repeat-x; }
+
+/* Живые анимации */
+.tab-view.tab-enter > * {
+  animation: dpRise 0.28s ease-out both;
+}
+.tab-view.tab-enter > *:nth-child(2) { animation-delay: 0.03s; }
+.tab-view.tab-enter > *:nth-child(3) { animation-delay: 0.06s; }
+.tab-view.tab-enter > *:nth-child(4) { animation-delay: 0.09s; }
+@keyframes dpRise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.tab-btn.active {
+  animation: dpGlow 2.6s ease-in-out infinite;
+}
+@keyframes dpGlow {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.35), 0 0 0 rgba(250, 173, 46, 0); }
+  50% { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.4), 0 0 12px rgba(250, 173, 46, 0.25); }
+}
+
+.btn:hover:not(:disabled) {
+  filter: brightness(1.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 3px 0 rgba(0, 0, 0, 0.45), 0 0 12px rgba(250, 173, 46, 0.22);
+}
+
+.modal-backdrop {
+  animation: dpFade 0.16s ease-out both;
+}
+.modal {
+  animation: dpRise 0.2s ease-out both;
+}
+@keyframes dpFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Новые элементы систем */
+.building-card .building-glyph {
+  width: 66px;
+  height: 66px;
+  image-rendering: pixelated;
+  border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px var(--purple);
+  border-radius: 6px;
+  background: rgba(2, 1, 6, 0.45);
+  flex: 0 0 auto;
+}
+
+.target-glyph {
+  width: 42px;
+  height: 42px;
+  image-rendering: pixelated;
+  border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px var(--purple);
+  border-radius: 6px;
+  background: rgba(2, 1, 6, 0.45);
+  flex: 0 0 auto;
+}
+.target-glyph.large { width: 66px; height: 66px; }
+
+.cathedral-glyph {
+  width: 66px;
+  height: 66px;
+  image-rendering: pixelated;
+  border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px var(--purple);
+  border-radius: 6px;
+  background: rgba(2, 1, 6, 0.45);
+  flex: 0 0 auto;
+}
+
+.order-glyph {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+  border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px var(--purple);
+  border-radius: 6px;
+  background: var(--panel-hi);
+  flex: 0 0 auto;
+}
+
+.order-card .order-stages {
+  gap: 4px;
+}
+
+.order-seg {
+  flex: 1 1 0;
+  height: 9px;
+  border-radius: 2px;
+  background: rgba(87, 36, 122, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.order-seg.filled {
+  background: var(--red-bright);
+}
+
+.order-seg.filled.maxed {
+  background: var(--amber-hi);
+}
+
+.legate-row .legate-spheres {
+  display: flex;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.legate-sphere {
+  flex: 1 1 0;
+  height: 5px;
+  border-radius: 1px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+  display: block;
+}
+
+.legate-status {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 3px;
+  background: rgba(250, 173, 46, 0.10);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cathedral-card .cathedral-stages {
+  gap: 4px;
+}
+
+.cathedral-seg {
+  flex: 1 1 0;
+  height: 9px;
+  border-radius: 2px;
+  background: rgba(87, 36, 122, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.cathedral-seg.filled {
+  background: var(--red-bright);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.cathedral-seg.filled.built {
+  background: var(--amber-hi);
+}
+
+.pilgrimage-canvas {
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  display: block;
+  margin: 4px auto 6px;
+  image-rendering: pixelated;
+  border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px var(--purple), 0 6px 16px rgba(0, 0, 0, 0.4);
+  border-radius: 8px;
+  background: rgba(2, 1, 6, 0.45);
+}
+
+.raid-scene-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  image-rendering: pixelated;
+  border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px var(--purple), 0 6px 16px rgba(0, 0, 0, 0.4);
+  border-radius: 8px;
+  background: #05030a;
+}
+
+.altar-canvas {
+  filter: drop-shadow(0 0 26px rgba(242, 61, 51, 0.36));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .particles-canvas { display: none; }
+}
+
+/* ---------- Тот, кто за пределами: искажение интерфейса ---------- */
+.beyond-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 45;
+  opacity: 0;
+}
+
+.ach-search {
+  flex: 1;
+  min-width: 0;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--purple);
+  color: var(--bone);
+  font-family: inherit;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 4px;
+  outline: none;
+}
+.ach-search:focus {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 1px var(--amber);
+}
+.ach-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.ach-tabs .seg-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.beyond-overlay.flicker.active {
+  opacity: 1;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 219, 122, 0.10) 0px, rgba(255, 219, 122, 0.10) 2px, transparent 2px, transparent 6px),
+    linear-gradient(180deg, rgba(250, 69, 56, 0.14), transparent 45%, rgba(250, 173, 46, 0.12));
+  animation: beyondFlicker 0.32s steps(2, end) infinite;
+}
+@keyframes beyondFlicker {
+  0% { opacity: 0.22; }
+  50% { opacity: 0.72; }
+  100% { opacity: 0.30; }
+}
+
+/* ---------- Дурак: карточная мини-игра ---------- */
+.fool-lobby { display: flex; flex-direction: column; gap: 12px; }
+.fool-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.fool-stat {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 4px; background: var(--panel); border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px var(--purple); border-radius: 8px; text-align: center;
+}
+.fool-stat b { font-size: 16px; color: var(--amber-hi); }
+.fool-stat span { font-size: 8px; color: var(--dim); letter-spacing: 0.4px; }
+.fool-char-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fool-char-card {
+  display: flex; flex-direction: column; gap: 6px; text-align: left;
+  background: var(--panel); border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px var(--purple); border-radius: 8px;
+  padding: 9px; color: var(--bone); cursor: pointer; font-family: inherit;
+  transition: background 0.12s ease, box-shadow 0.12s ease, transform 0.08s ease;
+}
+.fool-char-card:hover { background: var(--panel-hi); }
+.fool-char-card:active { transform: scale(0.985); }
+.fool-char-card.selected {
+  background: rgba(199, 22, 41, 0.38);
+  box-shadow: inset 0 0 0 1px var(--amber-hi), 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+.fool-char-bio { line-height: 1.35; }
+.fool-portrait {
+  border: 2px solid #000; box-shadow: inset 0 0 0 1px var(--amber);
+  border-radius: 8px; image-rendering: pixelated; flex: 0 0 auto;
+  background: rgba(2, 1, 6, 0.35);
+}
+.fool-screen { display: flex; flex-direction: column; gap: 8px; }
+.fool-opponent {
+  background: var(--panel); border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px var(--purple); border-radius: 8px;
+  padding: 10px; display: flex; flex-direction: column; gap: 7px;
+}
+.fool-speech {
+  margin-top: 4px; padding: 6px 8px; background: rgba(8, 5, 13, 0.55);
+  border: 1px solid rgba(250, 173, 46, 0.35); border-radius: 6px; line-height: 1.4;
+}
+.fool-opp-hand { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fool-backs { display: inline-flex; }
+.fool-board { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 8px; align-items: start; }
+.fool-table-zone {
+  background: rgba(0, 0, 0, 0.28); border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px var(--purple); border-radius: 8px;
+  padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 220px;
+}
+.fool-deck-row { display: flex; align-items: flex-start; gap: 12px; }
+.fool-deck, .fool-trump { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.fool-deck-stack { position: relative; width: 38px; height: 54px; }
+.fool-deck-stack .fool-card.deck-back { position: absolute; top: 0; left: 0; width: 36px; height: 52px; }
+.fool-deck-stack .fool-card.deck-back.offset { left: 3px; top: -2px; opacity: 0.95; }
+.fool-deck-empty {
+  width: 36px; height: 52px; border: 1px dashed var(--dim); border-radius: 4px;
+  display: flex; align-items: center; justify-content: center; color: var(--dim);
+}
+.fool-trump-card .fool-card.trump-card { width: 36px; height: 52px; }
+.fool-trump-badge {
+  width: 36px; height: 52px; border-radius: 4px; background: var(--panel-hi);
+  border: 2px solid #000; box-shadow: inset 0 0 0 1px var(--amber);
+  display: flex; align-items: center; justify-content: center; font-size: 22px;
+}
+.fool-turn { margin-left: auto; }
+.fool-timer {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 5px 9px; border-radius: 8px; background: var(--panel-hi);
+  border: 1px solid var(--amber); color: var(--amber-hi);
+  font-size: 11px; font-weight: 900;
+}
+.fool-timer.urgent { border-color: var(--red-bright); color: var(--red-bright); animation: foolPulse 0.5s steps(2, end) infinite; }
+.fool-thinking { font-size: 9px; color: var(--dim); }
+.fool-table {
+  position: relative; flex: 1 1 auto; min-height: 122px;
+  display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px 12px; padding: 4px 2px;
+}
+.fool-table-empty {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 4px;
+  color: var(--dim); font-size: 9px; letter-spacing: 1px;
+}
+.fool-table-empty i { font-style: normal; font-size: 22px; opacity: 0.4; }
+.fool-slot { position: relative; width: 62px; height: 74px; flex: 0 0 auto; }
+.fool-slot .fool-card { position: absolute; top: 0; left: 0; width: 44px; height: 64px; }
+.fool-slot .fool-card.defense { left: 15px; top: 9px; transform: rotate(4deg); }
+.fool-actions { display: flex; flex-direction: column; gap: 6px; }
+.fool-actions .btn { width: 100%; padding: 10px 6px; font-size: 10px; }
+.fool-transfer-btn { background: var(--purple) !important; box-shadow: inset 0 0 0 1px var(--amber) !important; }
+.fool-status {
+  display: flex; align-items: center; gap: 7px; padding: 6px 9px;
+  background: var(--panel); border: 1px solid var(--purple); border-radius: 6px;
+}
+.fool-status b { font-size: 9px; color: var(--bone); font-weight: 700; line-height: 1.3; }
+.fool-hand {
+  display: flex; align-items: flex-end; gap: 5px; justify-content: center;
+  overflow-x: auto; padding: 14px 4px 6px; min-height: 96px; scrollbar-width: thin;
+}
+.fool-hand .fool-card { flex: 0 0 auto; cursor: pointer; }
+.fool-hand .fool-card:disabled { cursor: default; }
+.fool-footer {
+  display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  font-size: 9px; color: var(--dim); padding: 2px 2px 0;
+}
+.fool-result { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.fool-result-title { font-size: 26px; font-weight: 900; letter-spacing: 3px; }
+.fool-result-title.win { color: var(--amber-hi); text-shadow: 0 0 16px rgba(250, 173, 46, 0.6); }
+.fool-result-title.lose { color: var(--red-bright); text-shadow: 0 0 16px rgba(250, 69, 56, 0.5); }
+.fool-result .panel { width: 100%; }
+.fool-daily.done { box-shadow: inset 0 0 0 1px var(--purple), 0 4px 10px rgba(0, 0, 0, 0.35); }
+.fool-daily-rule {
+  padding: 4px 7px; text-align: center; border-radius: 6px;
+  background: rgba(250, 173, 46, 0.12); border: 1px solid rgba(250, 173, 46, 0.4);
+}
+.fool-no-trump { font-size: 18px; }
+.fool-card {
+  position: relative; width: 50px; height: 72px; border-radius: 5px;
+  border: 2px solid rgba(0, 0, 0, 0.85); background: #f2e6d4; color: #1a121b;
+  display: inline-flex; flex-direction: column; justify-content: space-between;
+  padding: 4px; box-sizing: border-box; font-family: inherit; font-weight: 900;
+  line-height: 1; user-select: none; box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+}
+.fool-card.red { color: #b3191f; }
+.fool-card.black { color: #17111a; }
+.fool-card .fc-rank { font-size: 13px; display: flex; align-items: center; gap: 2px; }
+.fool-card .fc-suit { font-size: 11px; }
+.fool-card .fc-center {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  font-size: 24px; line-height: 1;
+}
+.fool-card .fc-rank.bottom { align-self: flex-end; transform: rotate(180deg); }
+.fool-card.back {
+  background: repeating-linear-gradient(45deg, #7c1835 0 5px, #3d143f 5px 10px);
+  color: var(--amber-hi); align-items: center; justify-content: center; border-color: #000;
+  box-shadow: inset 0 0 0 1px rgba(255, 219, 122, 0.55), 0 3px 6px rgba(0, 0, 0, 0.4);
+}
+.fool-card.back .fc-back-mark { font-size: 16px; text-shadow: 0 0 6px rgba(255, 219, 122, 0.6); }
+.fool-card.mini { width: 22px; height: 32px; padding: 0; border-radius: 3px; margin-left: -8px; }
+.fool-card.mini:first-child { margin-left: 0; }
+.fool-card.mini .fc-back-mark { font-size: 10px; }
+.fool-card.table-card { width: 44px; height: 64px; padding: 3px; }
+.fool-card.table-card .fc-center { font-size: 20px; }
+.fool-card.trump-card { width: 36px; height: 52px; padding: 2px; }
+.fool-card.trump-card .fc-center { font-size: 17px; }
+.fool-card.trump-card .fc-rank { font-size: 10px; }
+.fool-card.valid {
+  box-shadow: 0 0 0 2px var(--amber-hi), 0 0 12px rgba(250, 173, 46, 0.65), 0 3px 6px rgba(0, 0, 0, 0.45);
+  transform: translateY(-4px);
+}
+.fool-card.selected {
+  box-shadow: 0 0 0 2px var(--amber-hi), 0 0 16px rgba(250, 173, 46, 0.85), 0 4px 8px rgba(0, 0, 0, 0.5);
+  transform: translateY(-11px) scale(1.06); z-index: 2;
+}
+.fool-card.dim { opacity: 0.42; }
+button.fool-card { font-family: inherit; cursor: pointer; }
+button.fool-card:focus-visible { outline: 2px solid var(--amber-hi); outline-offset: 2px; }
+@keyframes foolPlay {
+  from { transform: translateY(22px) scale(0.78); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes foolBeat {
+  from { transform: translate(14px, -22px) scale(0.72) rotate(8deg); opacity: 0; }
+  to { transform: rotate(4deg); opacity: 1; }
+}
+@keyframes foolDeal {
+  from { transform: translateY(26px) scale(0.8); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes foolTake {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@keyframes foolPass {
+  0% { box-shadow: inset 0 0 0 1px var(--amber); }
+  50% { box-shadow: inset 0 0 0 2px var(--amber-hi); }
+  100% { box-shadow: inset 0 0 0 1px var(--purple); }
+}
+@keyframes foolPulse {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+.fool-anim-play { animation: foolPlay 0.28s ease-out; }
+.fool-slot .fool-card.defense.fool-anim-beat { animation: foolBeat 0.26s ease-out; }
+.fool-anim-deal { animation: foolDeal 0.3s ease-out backwards; }
+.fool-hand .fool-anim-deal:nth-child(1) { animation-delay: 0.03s; }
+.fool-hand .fool-anim-deal:nth-child(2) { animation-delay: 0.07s; }
+.fool-hand .fool-anim-deal:nth-child(3) { animation-delay: 0.11s; }
+.fool-hand .fool-anim-deal:nth-child(4) { animation-delay: 0.15s; }
+.fool-hand .fool-anim-deal:nth-child(5) { animation-delay: 0.19s; }
+.fool-hand .fool-anim-deal:nth-child(6) { animation-delay: 0.23s; }
+.fool-anim-take { animation: foolTake 0.35s ease-out; }
+.fool-anim-pass { animation: foolPass 0.45s ease-out; }

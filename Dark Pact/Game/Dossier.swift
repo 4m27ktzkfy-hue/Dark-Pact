@@ -34,35 +34,50 @@ struct DossierDef: Identifiable {
             w("mr2", "Держит летописи в скитах", "+50% к сжиганию архивов", "archivebox.fill", .archives),
             w("mr3", "Вожди падки на золото", "+50% к подкупу жрецов", "banknote.fill", .bribe),
         ]),
-        DossierDef(targetID: "crimsonCross", weaknesses: [
-            w("cc1", "Боится публичности", "+50% к чёрному пиару", "megaphone.fill", .blackPR),
-            w("cc2", "Держит всё в архивах", "+50% к сжиганию архивов", "archivebox.fill", .archives),
-            w("cc3", "Жрецы продажны", "+50% к подкупу жрецов", "banknote.fill", .bribe),
+        DossierDef(targetID: "ashChoir", weaknesses: [
+            w("ac1", "Проповедуют за медяк", "+50% к подкупу жрецов", "banknote.fill", .bribe),
+            w("ac2", "Боятся чужой молвы", "+50% к пропаганде о вреде в СМИ", "megaphone.fill", .blackPR),
+            w("ac3", "Пепел хранит их тайны", "+50% к сжиганию архивов", "archivebox.fill", .archives),
         ]),
-        DossierDef(targetID: "voidBrethren", weaknesses: [
-            w("vb1", "Проповедует на публике", "+50% к публичному разоблачению", "star.fill", .exposure),
-            w("vb2", "Сомневается в вере", "+50% к пропаганде вглубь секты", "person.2.fill", .indoctrinate),
-            w("vb3", "Убежища из дерева", "+50% к поджогу убежища", "flame.fill", .arson),
+        DossierDef(targetID: "goldenCandle", weaknesses: [
+            w("gc1", "Жрецы любят роскошь", "+50% к истреблению", "skull.fill", .purge),
+            w("gc2", "Свечные лавки из дерева", "+50% к поджогу убежища", "flame.fill", .arson),
+            w("gc3", "Всё записано в приходные книги", "+50% к сжиганию архивов", "archivebox.fill", .archives),
         ]),
-        DossierDef(targetID: "glassEye", weaknesses: [
-            w("ge1", "Следит за всеми, кроме себя", "+50% к шпионажу", "eye.fill", .espionage),
-            w("ge2", "Держит реликвии на виду", "+50% к похищению реликвии", "diamond.fill", .relicTheft),
-            w("ge3", "Зависит от слухов", "+50% к чёрному пиару", "megaphone.fill", .blackPR),
+        DossierDef(targetID: "hollowFaces", weaknesses: [
+            w("hf1", "Старые роли хранятся в архивах", "+50% к сжиганию архивов", "archivebox.fill", .archives),
+            w("hf2", "Не выдерживают прямого штурма", "+50% к крестовому походу", "shield.fill", .crusade),
+            w("hf3", "Труппа зависит от слухов", "+50% к чёрному пиару", "megaphone.fill", .blackPR),
         ]),
-        DossierDef(targetID: "lastDay", weaknesses: [
-            w("ld1", "Держит паству в казармах", "+50% к истреблению", "skull.fill", .purge),
-            w("ld2", "Слабая охрана убежищ", "+50% к налёту на убежище", "figure.run", .raid),
-            w("ld3", "Пророк боится сцены", "+50% к публичному разоблачению", "star.fill", .exposure),
+        DossierDef(targetID: "ironHeel", weaknesses: [
+            w("ih1", "Воеводы скрывают планы в шатрах", "+50% к шпионажу", "eye.fill", .espionage),
+            w("ih2", "Боятся дурной славы", "+50% к чёрному пиару", "megaphone.fill", .blackPR),
+            w("ih3", "Летописи походов хранятся в шатрах", "+50% к сжиганию архивов", "archivebox.fill", .archives),
         ]),
-        DossierDef(targetID: "silenceLegion", weaknesses: [
-            w("sl1", "Молчание легко нарушить", "+50% к пропаганде вглубь секты", "person.2.fill", .indoctrinate),
-            w("sl2", "Не выдерживает открытого боя", "+50% к крестовому походу", "shield.fill", .crusade),
-            w("sl3", "Старейшины любят золото", "+50% к подкупу жрецов", "banknote.fill", .bribe),
+        DossierDef(targetID: "quietOffice", weaknesses: [
+            w("qo1", "Писцы не умеют держать оружие", "+50% к истреблению", "skull.fill", .purge),
+            w("qo2", "Боятся публичного разоблачения", "+50% к публичному разоблачению", "star.fill", .exposure),
+            w("qo3", "Вся бухгалтерия в архивах", "+50% к сжиганию архивов", "archivebox.fill", .archives),
         ]),
-        DossierDef(targetID: "blackStar", weaknesses: [
-            w("bs1", "Вся сила в древних свитках", "+50% к сжиганию архивов", "archivebox.fill", .archives),
-            w("bs2", "Прячет реликвии в одном месте", "+50% к похищению реликвии", "diamond.fill", .relicTheft),
-            w("bs3", "Армия разрознена", "+50% к крестовому походу", "shield.fill", .crusade),
+        DossierDef(targetID: "lastBreath", weaknesses: [
+            w("lb1", "Реликвии лежат на виду", "+50% к похищению реликвии", "diamond.fill", .relicTheft),
+            w("lb2", "Летописи часовни не защищены", "+50% к сжиганию архивов", "archivebox.fill", .archives),
+            w("lb3", "Вера держится на страхе смерти", "+50% к пропаганде вглубь секты", "person.2.fill", .indoctrinate),
+        ]),
+        DossierDef(targetID: "wellOfEyes", weaknesses: [
+            w("we1", "Колодец боится огня", "+50% к поджогу убежища", "flame.fill", .arson),
+            w("we2", "Слепые служители без охраны", "+50% к истреблению", "skull.fill", .purge),
+            w("we3", "Питаются чужими слухами", "+50% к чёрному пиару", "megaphone.fill", .blackPR),
+        ]),
+        DossierDef(targetID: "northHammer", weaknesses: [
+            w("nh1", "Вожди падки на золото", "+50% к подкупу жрецов", "banknote.fill", .bribe),
+            w("nh2", "Дружинники сомневаются в стуже", "+50% к пропаганде вглубь секты", "person.2.fill", .indoctrinate),
+            w("nh3", "Хроники походов вырезаны на досках", "+50% к сжиганию архивов", "archivebox.fill", .archives),
+        ]),
+        DossierDef(targetID: "blackSun", weaknesses: [
+            w("bs1", "Реликвии собраны в одном месте", "+50% к похищению реликвии", "diamond.fill", .relicTheft),
+            w("bs2", "Шпионы уже внутри храма", "+50% к шпионажу", "eye.fill", .espionage),
+            w("bs3", "Пророчества записаны в свитках", "+50% к сжиганию архивов", "archivebox.fill", .archives),
         ]),
     ]
 }

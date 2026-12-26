@@ -17,7 +17,7 @@ struct SphereDef: Identifiable {
     let symbol: String
     /// Во что превращается бонус сферы: каждая сфера усиливает свою область.
     let bonusText: String
-    /// Доля от 45 секунд дохода страны для первой операции (30–60 секунд).
+    /// Доля от 240 секунд дохода страны для первой операции.
     let costFactor: Double
 
     static func def(_ id: SphereID) -> SphereDef {
@@ -65,7 +65,7 @@ struct CountryDef: Identifiable {
     let name: String
     let desc: String
     let symbol: String
-    let cost: Double
+    /// Базовый доход страны в USDT/с без множителей.
     let income: Double
     let cities: [String]
     let difficulty: Double
@@ -80,87 +80,131 @@ struct CountryDef: Identifiable {
 
     var rect: (x: Int, y: Int, w: Int, h: Int) { (mapX, mapY, mapW, mapH) }
 
-    /// Цены стран растут ×3 от страны к стране, доход = цена / 900
-    /// (окупаемость ~15 минут): страны остаются заметной долей общего дохода
-    /// на всех этапах. Особые сферы распределены так, чтобы у каждой сферы
-    /// было по 2–3 страны.
+    /// Окупаемость захвата: 48 часов пассивного дохода страны × сложность.
+    /// У простых стран 48–60 часов, у самых сложных — дольше.
+    static let basePaybackHours: Double = 48.0
+    var paybackHours: Double { CountryDef.basePaybackHours * difficulty }
+    var paybackSeconds: TimeInterval { paybackHours * 3600 }
+
+    /// Условный этап влияния (для наград паломничества): растёт ×3 от страны к стране.
+    var stageInfluence: Double {
+        let index = CountryDef.all.firstIndex(where: { $0.id == id }) ?? 0
+        return 2_400 * pow(3, Double(index))
+    }
+
+    /// Доходы стран растут ×3 от страны к стране, а цена захвата считается от дохода
+    /// страны и сложности (окупаемость 48–79 часов пассивного дохода). Особые сферы
+    /// распределены так, чтобы у каждой сферы было по 2–3 страны.
     static let all: [CountryDef] = [
         CountryDef(id: "russia", name: "Россия",
                    desc: "Просторы, где верят тихо и до конца.",
-                   symbol: "snowflake", cost: 2_400, income: 2.7,
-                   cities: ["Москва", "Санкт-Петербург", "Новосибирск"],
+                   symbol: "snowflake", income: 0.5,
+                   cities: ["Москва", "Санкт-Петербург", "Новосибирск", "Екатеринбург",
+                            "Казань", "Нижний Новгород", "Челябинск", "Самара",
+                            "Омск", "Ростов-на-Дону", "Уфа", "Красноярск",
+                            "Пермь", "Воронеж", "Волгоград", "Краснодар",
+                            "Саратов", "Тюмень", "Тольятти", "Ижевск"],
                    difficulty: 1.00, mapX: 20, mapY: 1, mapW: 8, mapH: 3,
                    specialty: .faith),
         CountryDef(id: "germany", name: "Германия",
                    desc: "Порядок, пиво и очень серьёзные собрания.",
-                   symbol: "building.columns.fill", cost: 7_200, income: 8,
-                   cities: ["Берлин", "Мюнхен", "Гамбург"],
+                   symbol: "building.columns.fill", income: 1.5,
+                   cities: ["Берлин", "Мюнхен", "Гамбург", "Кёльн",
+                            "Франкфурт-на-Майне", "Штутгарт", "Дюссельдорф", "Дортмунд",
+                            "Эссен", "Лейпциг", "Дрезден", "Нюрнберг"],
                    difficulty: 1.05, mapX: 15, mapY: 6, mapW: 2, mapH: 2,
                    specialty: .money),
         CountryDef(id: "france", name: "Франция",
                    desc: "Революции здесь начинаются с листовок.",
-                   symbol: "flag.fill", cost: 21_600, income: 24,
-                   cities: ["Париж", "Марсель", "Лион"],
+                   symbol: "flag.fill", income: 4.5,
+                   cities: ["Париж", "Марсель", "Лион", "Тулуза",
+                            "Ницца", "Нант", "Страсбург", "Монпелье",
+                            "Бордо", "Лилль"],
                    difficulty: 1.10, mapX: 14, mapY: 8, mapW: 2, mapH: 2,
                    specialty: .media),
         CountryDef(id: "uk", name: "Великобритания",
                    desc: "Туман, клубы и старые тайные общества.",
-                   symbol: "cloud.fog.fill", cost: 64_800, income: 72,
-                   cities: ["Лондон", "Манчестер", "Глазго"],
+                   symbol: "cloud.fog.fill", income: 13.5,
+                   cities: ["Лондон", "Манчестер", "Глазго", "Бирмингем",
+                            "Ливерпуль", "Лидс", "Шеффилд", "Бристоль",
+                            "Эдинбург", "Кардифф"],
                    difficulty: 1.15, mapX: 13, mapY: 6, mapW: 2, mapH: 2,
                    specialty: .media),
         CountryDef(id: "italy", name: "Италия",
                    desc: "Колыбель чужих богов — и идеальное место для своих.",
-                   symbol: "building.columns", cost: 194_400, income: 216,
-                   cities: ["Рим", "Милан", "Неаполь"],
+                   symbol: "building.columns", income: 40.5,
+                   cities: ["Рим", "Милан", "Неаполь", "Турин",
+                            "Палермо", "Генуя", "Болонья", "Флоренция",
+                            "Бари", "Венеция"],
                    difficulty: 1.20, mapX: 16, mapY: 8, mapW: 2, mapH: 2,
                    specialty: .faith),
         CountryDef(id: "usa", name: "США",
                    desc: "Сорок миллионов глаз и ни одного вопроса.",
-                   symbol: "star.circle.fill", cost: 583_200, income: 648,
-                   cities: ["Нью-Йорк", "Лос-Анджелес", "Чикаго"],
+                   symbol: "star.circle.fill", income: 121.5,
+                   cities: ["Нью-Йорк", "Лос-Анджелес", "Чикаго", "Хьюстон",
+                            "Финикс", "Филадельфия", "Сан-Антонио", "Сан-Диего",
+                            "Даллас", "Сан-Хосе", "Остин", "Джексонвилл",
+                            "Форт-Уэрт", "Колумбус", "Шарлотт", "Сан-Франциско",
+                            "Индианаполис", "Сиэтл", "Денвер", "Вашингтон"],
                    difficulty: 1.30, mapX: 4, mapY: 4, mapW: 5, mapH: 2,
                    specialty: .stars),
         CountryDef(id: "brazil", name: "Бразилия",
                    desc: "Карнавал веры длится круглый год.",
-                   symbol: "leaf.fill", cost: 1_749_600, income: 1_944,
-                   cities: ["Сан-Паулу", "Рио-де-Жанейро", "Бразилиа"],
+                   symbol: "leaf.fill", income: 364.5,
+                   cities: ["Сан-Паулу", "Рио-де-Жанейро", "Бразилиа", "Салвадор",
+                            "Форталеза", "Белу-Оризонти", "Манаус", "Куритиба",
+                            "Ресифи", "Порту-Алегри", "Белен", "Гояния",
+                            "Гуарульюс", "Кампинас", "Сан-Луис"],
                    difficulty: 1.32, mapX: 6, mapY: 10, mapW: 2, mapH: 3,
                    specialty: .streets),
         CountryDef(id: "turkey", name: "Турция",
                    desc: "Перекрёсток, где встречаются все проповедники.",
-                   symbol: "moon.stars.fill", cost: 5_248_800, income: 5_832,
-                   cities: ["Стамбул", "Анкара", "Измир"],
+                   symbol: "moon.stars.fill", income: 1_093.5,
+                   cities: ["Стамбул", "Анкара", "Измир", "Бурса",
+                            "Анталья", "Адана", "Конья", "Газиантеп"],
                    difficulty: 1.36, mapX: 20, mapY: 7, mapW: 2, mapH: 2,
                    specialty: .faith),
         CountryDef(id: "egypt", name: "Египет",
                    desc: "Тысячелетние пирамиды ждут нового культа.",
-                   symbol: "sun.haze.fill", cost: 15_746_400, income: 17_496,
-                   cities: ["Каир", "Александрия", "Луксор"],
+                   symbol: "sun.haze.fill", income: 3_280.5,
+                   cities: ["Каир", "Александрия", "Луксор", "Гиза",
+                            "Порт-Саид", "Суэц"],
                    difficulty: 1.40, mapX: 15, mapY: 10, mapW: 2, mapH: 2,
                    specialty: .power),
         CountryDef(id: "india", name: "Индия",
                    desc: "Миллиард душ и тысяча готовых ритуалов.",
-                   symbol: "sparkles", cost: 47_239_200, income: 52_488,
-                   cities: ["Мумбаи", "Дели", "Калькутта"],
+                   symbol: "sparkles", income: 9_841.5,
+                   cities: ["Мумбаи", "Дели", "Калькутта", "Бангалор",
+                            "Хайдарабад", "Ченнаи", "Ахмадабад", "Пуна",
+                            "Сурат", "Джайпур", "Лакхнау", "Канпур",
+                            "Нагпур", "Индаур", "Тхане", "Бхопал",
+                            "Вишакхапатнам", "Патна", "Вадодара", "Лудхияна"],
                    difficulty: 1.46, mapX: 22, mapY: 7, mapW: 2, mapH: 3,
                    specialty: .streets),
         CountryDef(id: "china", name: "Китай",
                    desc: "Дисциплина, масштаб и тень на каждом углу.",
-                   symbol: "building.2.fill", cost: 141_717_600, income: 157_464,
-                   cities: ["Пекин", "Шанхай", "Гонконг"],
+                   symbol: "building.2.fill", income: 29_524.5,
+                   cities: ["Пекин", "Шанхай", "Гонконг", "Гуанчжоу",
+                            "Шэньчжэнь", "Чэнду", "Чунцин", "Тяньцзинь",
+                            "Ухань", "Сиань", "Ханчжоу", "Нанкин",
+                            "Шэньян", "Харбин", "Циндао", "Далянь",
+                            "Сямынь", "Куньмин", "Чанша", "Сучжоу"],
                    difficulty: 1.52, mapX: 24, mapY: 5, mapW: 3, mapH: 3,
                    specialty: .power),
         CountryDef(id: "japan", name: "Япония",
                    desc: "Здесь новые культы вырастают за одну ночь.",
-                   symbol: "circle.circle.fill", cost: 425_152_800, income: 472_392,
-                   cities: ["Токио", "Осака", "Киото"],
+                   symbol: "circle.circle.fill", income: 88_573.5,
+                   cities: ["Токио", "Осака", "Киото", "Иокогама",
+                            "Нагоя", "Саппоро", "Фукуока", "Кобе",
+                            "Хиросима", "Сендай", "Кавасаки", "Сайтама",
+                            "Тиба", "Кумамото", "Ниигата"],
                    difficulty: 1.58, mapX: 28, mapY: 5, mapW: 2, mapH: 2,
                    specialty: .stars),
         CountryDef(id: "australia", name: "Австралия",
                    desc: "Последний континент, который ещё не слышал Пакта.",
-                   symbol: "sun.max.fill", cost: 1_275_458_400, income: 1_417_176,
-                   cities: ["Сидней", "Мельбурн", "Канберра"],
+                   symbol: "sun.max.fill", income: 265_720.5,
+                   cities: ["Сидней", "Мельбурн", "Канберра", "Брисбен",
+                            "Перт", "Аделаида", "Хобарт"],
                    difficulty: 1.65, mapX: 25, mapY: 13, mapW: 4, mapH: 3,
                    specialty: .money),
     ]

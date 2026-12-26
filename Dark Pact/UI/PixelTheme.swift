@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Палитра (читается из активной темы)
 
@@ -18,15 +19,36 @@ extension Color {
     static var inkUsdt: Color { Color(red: 0.28, green: 0.86, blue: 0.60) }
 }
 
-// MARK: - Пиксельный шрифт
+// MARK: - Жирный пиксельный шрифт с кириллицей
+
+private enum PixelFontFace {
+    /// PostScript-имя подключённого шрифта; семейство — запасной вариант.
+    static let name: String? = {
+        if UIFont(name: "PixelifySans-Bold", size: 12) != nil { return "PixelifySans-Bold" }
+        if UIFont(name: "Pixelify Sans", size: 12) != nil { return "Pixelify Sans" }
+        return nil
+    }()
+
+    /// Небольшая поправка кегля: пиксельные глифы уже системных,
+    /// поэтому мелкие подписи чуть поднимаются для читаемости.
+    static func adjustedSize(_ size: CGFloat) -> CGFloat {
+        switch size {
+        case ..<8: return size + 1.0
+        case ..<12: return size + 0.8
+        case ..<18: return size + 0.5
+        default: return size
+        }
+    }
+}
 
 extension Font {
+    /// Единый жирный пиксельный шрифт для всех надписей, цифр, кнопок и заголовков.
     static func pixel(_ size: CGFloat, weight: Font.Weight = .heavy) -> Font {
-        if ThemeManager.style == .modern {
-            let modernWeight: Font.Weight = (weight == .heavy || weight == .bold) ? .semibold : weight
-            return .system(size: size, weight: modernWeight, design: .rounded)
+        let adjusted = PixelFontFace.adjustedSize(size)
+        if let name = PixelFontFace.name {
+            return .custom(name, fixedSize: adjusted)
         }
-        return .system(size: size, weight: weight, design: .monospaced)
+        return .system(size: adjusted, weight: .heavy, design: .monospaced)
     }
 }
 
@@ -35,57 +57,35 @@ extension Font {
 struct PixelPanelModifier: ViewModifier {
     var border: Color = .inkPurple
     var fill: Color = .inkPanel
+    var appear: Bool = true
     @ViewBuilder
     func body(content: Content) -> some View {
+        let theme = ThemeManager.currentTheme
+        let shape = ThemePanelShape(style: theme.cornerStyle)
         if UIStyle.isModern {
             content
                 .background {
                     ZStack {
-                        RoundedRectangle(cornerRadius: UIStyle.cardRadius, style: .continuous)
-                            .fill(.ultraThinMaterial)
-                        RoundedRectangle(cornerRadius: UIStyle.cardRadius, style: .continuous)
-                            .fill(fill.opacity(0.55))
+                        shape.fill(.ultraThinMaterial)
+                        shape.fill(fill.opacity(0.55))
                     }
                     .compositingGroup()
                     .shadow(color: Color.black.opacity(0.38), radius: 16, x: 0, y: 8)
                 }
-                .overlay(
-                    RoundedRectangle(cornerRadius: UIStyle.cardRadius, style: .continuous)
-                        .stroke(
-                            LinearGradient(colors: [Color.white.opacity(0.22),
-                                                    Color.white.opacity(0.04),
-                                                    border.opacity(0.35)],
-                                           startPoint: .topLeading,
-                                           endPoint: .bottomTrailing),
-                            lineWidth: 1
-                        )
-                )
+                .overlay(ThemePanelBorder(border: border, style: theme.cornerStyle, modern: true))
+                .themeAppear(active: appear)
         } else {
-            let radius: CGFloat = 6
             content
                 .background {
                     ZStack {
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .fill(fill)
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .fill(Color.white.opacity(0.022))
+                        shape.fill(fill)
+                        shape.fill(Color.white.opacity(0.022))
                     }
                     .compositingGroup()
                     .shadow(color: Color.black.opacity(0.42), radius: 7, x: 0, y: 4)
                 }
-                .overlay(
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(Color.black.opacity(0.8), lineWidth: 3)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(border.opacity(0.85), lineWidth: 1.2)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: radius - 2, style: .continuous)
-                        .stroke(Color.white.opacity(0.055), lineWidth: 1)
-                        .padding(2)
-                )
+                .overlay(ThemePanelBorder(border: border, style: theme.cornerStyle, modern: false))
+                .themeAppear(active: appear)
         }
     }
 }
@@ -93,6 +93,7 @@ struct PixelPanelModifier: ViewModifier {
 // MARK: - Атмосферный фон в пиксельном стиле
 
 struct PixelAmbientBackground: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drift = false
 
     var body: some View {
@@ -108,30 +109,16 @@ struct PixelAmbientBackground: View {
                                center: UnitPoint(x: drift ? 0.82 : 0.18, y: 0.72),
                                startRadius: 12,
                                endRadius: w * 0.8)
-                TimelineView(.animation(minimumInterval: 1.0 / 8.0)) { timeline in
-                    Canvas { context, size in
-                        let t = timeline.date.timeIntervalSinceReferenceDate
-                        for i in 0..<26 {
-                            let baseX = Double((i * 53 + 17) % 100) / 100.0
-                            let baseY = Double((i * 29 + 41) % 100) / 100.0
-                            let phase = (t * 0.03 + Double(i) * 0.17).truncatingRemainder(dividingBy: 1)
-                            let x = CGFloat(baseX) * size.width + CGFloat(sin(t * 0.2 + Double(i))) * 12
-                            let y = CGFloat(baseY) * size.height - CGFloat(phase) * 46
-                            let alpha = 0.09 + 0.13 * (1 - phase)
-                            let sizePx: CGFloat = i % 5 == 0 ? 2.2 : 1.4
-                            context.fill(
-                                Path(ellipseIn: CGRect(x: x, y: y, width: sizePx, height: sizePx)),
-                                with: .color((i % 3 == 0 ? Color.inkAmberHi : Color.inkRedBright).opacity(alpha))
-                            )
-                        }
-                    }
-                }
             }
             .frame(width: w, height: h)
             .onAppear {
                 guard !drift else { return }
-                withAnimation(.easeInOut(duration: 12).repeatForever(autoreverses: true)) {
+                if reduceMotion {
                     drift = true
+                } else {
+                    withAnimation(.easeInOut(duration: 12).repeatForever(autoreverses: true)) {
+                        drift = true
+                    }
                 }
             }
         }
@@ -141,8 +128,8 @@ struct PixelAmbientBackground: View {
 }
 
 extension View {
-    func pixelPanel(border: Color = .inkPurple, fill: Color = .inkPanel) -> some View {
-        modifier(PixelPanelModifier(border: border, fill: fill))
+    func pixelPanel(border: Color = .inkPurple, fill: Color = .inkPanel, appear: Bool = true) -> some View {
+        modifier(PixelPanelModifier(border: border, fill: fill, appear: appear))
     }
 }
 
@@ -195,6 +182,8 @@ struct PixelButtonStyle: ButtonStyle {
 
     @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
+        let theme = ThemeManager.currentTheme
+        let shape = ThemePanelShape(style: theme.cornerStyle)
         if UIStyle.isModern {
             configuration.label
                 .font(.pixel(16, weight: .heavy))
@@ -202,15 +191,12 @@ struct PixelButtonStyle: ButtonStyle {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
                 .background(
-                    RoundedRectangle(cornerRadius: UIStyle.buttonRadius, style: .continuous)
-                        .fill(base)
+                    shape.fill(base)
                         .shadow(color: base.opacity(configuration.isPressed ? 0.15 : 0.4),
                                 radius: 10, x: 0, y: 5)
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: UIStyle.buttonRadius, style: .continuous)
-                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                )
+                .overlay(ThemeButtonBorder(style: theme.cornerStyle, modern: true))
+                .overlay(ThemeButtonGlow(color: base))
                 .scaleEffect(configuration.isPressed ? 0.96 : 1)
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
         } else {
@@ -220,19 +206,11 @@ struct PixelButtonStyle: ButtonStyle {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(base)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .stroke(Color.black.opacity(0.68), lineWidth: 2)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .stroke(Color.white.opacity(0.13), lineWidth: 1)
-                                .padding(2)
-                        )
+                    shape.fill(base)
                         .shadow(color: Color.black.opacity(0.45), radius: 0, x: 0, y: 4)
                 )
+                .overlay(ThemeButtonBorder(style: theme.cornerStyle, modern: false))
+                .overlay(ThemeButtonGlow(color: base))
                 .offset(y: configuration.isPressed ? 2 : 0)
                 .scaleEffect(configuration.isPressed ? 0.985 : 1)
                 .animation(.easeOut(duration: 0.06), value: configuration.isPressed)

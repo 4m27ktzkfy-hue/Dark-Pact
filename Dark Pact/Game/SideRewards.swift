@@ -23,12 +23,12 @@ enum RaidPowerCurve {
 // MARK: - Награды побочных систем
 
 /// Награда побочной системы: фиксированная часть по её уровню
-/// плюс ограниченный процент текущего дохода (не больше 60 секунд дохода
+/// плюс ограниченный процент текущего дохода (не больше 20 секунд дохода
 /// за одно событие). Это не даёт наградам расти бесконтрольно.
 enum SideReward {
-    static let maxIncomeSeconds = 60.0
+    static let maxIncomeSeconds = 20.0
     /// Целевой предел доли дохода секты, которую даёт побочная система за час.
-    static let hourlyShareCap = 0.15
+    static let hourlyShareCap = 0.10
     static var hourlyIncomeSecondsCap: Double { 3600.0 * hourlyShareCap }
 
     static func influence(fixed: Double, incomeSeconds: Double, income: Double) -> Double {
@@ -38,6 +38,6 @@ enum SideReward {
 
     static func followers(fixed: Double, rateSeconds: Double, rate: Double) -> Double {
         let seconds = min(maxIncomeSeconds, max(0, rateSeconds))
-        return ceil(max(0, fixed) + max(0, rate) * seconds)
+        return max(0, fixed) + max(0, rate) * seconds
     }
 }

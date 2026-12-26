@@ -6,10 +6,12 @@ struct TempleView: View {
     @State private var floats: [FloatText] = []
     @State private var pulsing = false
     @State private var breathing = false
+    @State private var lastAltarTap: Date?
     @State private var showCalendar = false
     @State private var showBroadcast = false
     @State private var showOmen = false
     @State private var showReliquary = false
+    @State private var showSacrifice = false
 
     private let cleanTimer = Timer.publish(every: 0.3, on: .main, in: .common).autoconnect()
 
@@ -29,16 +31,19 @@ struct TempleView: View {
                     SectionHeader(title: "ПРОПОВЕДЬ У АЛТАРЯ",
                                   subtitle: "Тапни по алтарю: каждая проповедь приносит влияние и учеников.")
                     altar
+                        .frame(maxWidth: .infinity)
                         .frame(height: 215)
                     tapInfo
                     incomePanel
                     templeDefensePanel
+                    sectCursesPanel
                     HStack(spacing: 8) {
                         calendarButton
                         broadcastButton
                         reliquaryButton
                     }
                     omenButton
+                    sacrificeButton
                     preachButton
                 }
                 .padding(.horizontal, 16)
@@ -59,6 +64,10 @@ struct TempleView: View {
         }
         .sheet(isPresented: $showReliquary) {
             ReliquaryView()
+                .presentationBackground(Color.inkBackground)
+        }
+        .sheet(isPresented: $showSacrifice) {
+            SacrificeView()
                 .presentationBackground(Color.inkBackground)
         }
         .onReceive(cleanTimer) { _ in
@@ -129,6 +138,34 @@ struct TempleView: View {
         }
     }
 
+    /// Блок «Проклятия побеждённых сект»: таймеры, описание и досрочное снятие.
+    @ViewBuilder
+    private var sectCursesPanel: some View {
+        let curses = game.activeSectCurses
+        if !curses.isEmpty {
+            VStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.pixel(11))
+                        .foregroundColor(.inkRedBright)
+                    Text("ПРОКЛЯТИЯ ПОБЕЖДЁННЫХ СЕКТ")
+                        .font(.pixel(9, weight: .heavy))
+                        .foregroundColor(.inkBone)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 4)
+                    PixelBadge(text: "\(curses.count)", color: .inkRedBright)
+                }
+                ForEach(curses, id: \.targetID) { curse in
+                    SectCurseCard(curse: curse)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity)
+            .pixelPanel(border: .inkRed.opacity(0.75))
+        }
+    }
+
     private func shieldButton(title: String, can: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
@@ -150,6 +187,7 @@ struct TempleView: View {
     private var calendarButton: some View {
         let festival = game.currentFestival
         return Button {
+            game.acknowledgeBadge(.templeCalendar)
             showCalendar = true
         } label: {
             HStack(spacing: 7) {
@@ -179,6 +217,7 @@ struct TempleView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.templeCalendar))
         .accessibilityLabel("Календарь праздников")
     }
 
@@ -187,6 +226,7 @@ struct TempleView: View {
         let ready = game.broadcastReady
         let remain = game.broadcastCooldownRemaining()
         return Button {
+            game.acknowledgeBadge(.templeBroadcast)
             showBroadcast = true
         } label: {
             HStack(spacing: 7) {
@@ -217,6 +257,7 @@ struct TempleView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.templeBroadcast))
         .accessibilityLabel("Прямой эфир")
     }
 
@@ -259,6 +300,7 @@ struct TempleView: View {
     private var omenButton: some View {
         let available = game.omenAvailable
         return Button {
+            game.acknowledgeBadge(.templeOmen)
             showOmen = true
         } label: {
             HStack(spacing: 8) {
@@ -300,7 +342,67 @@ struct TempleView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.templeOmen))
         .accessibilityLabel("Знамение дня")
+    }
+
+    /// Кнопка жертвенника: раз в сутки три подношения и выбор дара.
+    private var sacrificeButton: some View {
+        let offered = game.sacrificeOfferedToday != nil
+        let boosts = SacrificeBoostDef.all.filter { game.sacrificeBoostActive($0.id) }
+        return Button {
+            game.acknowledgeBadge(.templeSacrifice)
+            showSacrifice = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "flame.fill")
+                    .font(.pixel(12))
+                    .foregroundColor(offered ? .inkDim : .inkRedBright)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("ЖЕРТВЕННИК")
+                        .font(.pixel(9, weight: .heavy))
+                        .foregroundColor(.inkBone)
+                    if boosts.isEmpty {
+                        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                            Text(offered
+                                 ? "Дар принесён · обновление через \(Fmt.duration(game.secondsUntilNextSacrifice(now: timeline.date)))"
+                                 : "Три подношения и два дара · раз в сутки")
+                                .font(.pixel(8, weight: .heavy))
+                                .foregroundColor(offered ? .inkDim : .inkAmberHi.opacity(0.9))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                        }
+                    } else {
+                        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                            let next = boosts.compactMap { def -> (SacrificeBoostDef, TimeInterval)? in
+                                let remain = game.sacrificeBoostRemaining(def.id, now: timeline.date)
+                                return remain > 0 ? (def, remain) : nil
+                            }.min(by: { $0.1 < $1.1 })
+                            Text(next.map { "\($0.0.name) · \(Fmt.clock($0.1))" } ?? "Дар принесён")
+                                .font(.pixel(8, weight: .heavy))
+                                .foregroundColor(.inkAmberHi)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.pixel(10))
+                    .foregroundColor(.inkDim)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(Color.inkPanel)
+            .cornerRadius(UIStyle.smallRadius)
+            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
+                .stroke(offered ? Color.inkPurple.opacity(0.5) : Color.inkRed.opacity(0.7), lineWidth: 2))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.templeSacrifice))
+        .accessibilityLabel("Жертвенник")
     }
 
     /// Индикатор активных обрядов и военных бустов под верхней панелью.
@@ -311,7 +413,8 @@ struct TempleView: View {
         let warBoost = game.rivalWarBoost
         let omenIncome = game.omenIncomeActive
         let omenTap = game.omenTapActive
-        if !actives.isEmpty || warBoost > 1 || omenIncome || omenTap {
+        let beyondIncome = game.beyondIncomeMultiplier != 1
+        if !actives.isEmpty || warBoost > 1 || omenIncome || omenTap || beyondIncome {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(actives) { def in
@@ -377,6 +480,23 @@ struct TempleView: View {
                             .cornerRadius(2)
                         }
                     }
+                    if beyondIncome {
+                        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                            let pct = Int(((game.beyondIncomeMultiplier - 1) * 100).rounded())
+                            HStack(spacing: 4) {
+                                Image(systemName: "eye.fill")
+                                    .font(.pixel(9))
+                                    .foregroundColor(pct >= 0 ? .inkAmberHi : .inkRedBright)
+                                Text("Взгляд извне \(pct >= 0 ? "+" : "−")\(abs(pct))% · \(Fmt.clock(game.beyondIncomeRemaining()))")
+                                    .font(.pixel(9, weight: .heavy))
+                                    .foregroundColor(.inkAmberHi)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Color.inkPurple.opacity(0.8))
+                            .cornerRadius(2)
+                        }
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
@@ -396,7 +516,9 @@ struct TempleView: View {
                 .scaleEffect(breathing ? 1.08 : 0.92)
                 .animation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true), value: breathing)
                 .allowsHitTesting(false)
+            AltarDecorationsLayer(theme: game.theme)
             AltarArt(theme: game.theme)
+            AltarInhabitantsLayer(theme: game.theme, tapTime: lastAltarTap)
             ForEach(floats) { f in
                 FloatLabel(text: f.text)
                     .offset(x: f.x, y: -30)
@@ -522,6 +644,7 @@ struct TempleView: View {
     private func preach() {
         game.tap()
         SoundManager.shared.playTap()
+        lastAltarTap = Date()
         floats.append(
             FloatText(text: "+\(Fmt.n(game.tapValue)) влияния",
                       x: .random(in: -40...40),

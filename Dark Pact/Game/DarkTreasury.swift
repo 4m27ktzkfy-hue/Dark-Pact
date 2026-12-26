@@ -2,9 +2,9 @@ import Foundation
 
 /// Курсы Тёмной казны: фиксированная основа, слегка меняющаяся раз в день.
 enum DarkTreasury {
-    static let baseInfluencePerTrophy: Double = 500_000
+    static let baseInfluencePerTrophy: Double = 100_000
     static let baseTrophiesPerEssence: Double = 4
-    static let baseInfluencePerEssence: Double = 10_000_000
+    static let baseInfluencePerEssence: Double = 2_000_000
 
     /// Детерминированная «дрожь» курса в диапазоне 0.8...1.2, меняется каждый день.
     static func jitter(day: Int, salt: Double) -> Double {

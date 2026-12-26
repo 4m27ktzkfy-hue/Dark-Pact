@@ -22,9 +22,10 @@ enum Fmt {
             if decimals > 0 {
                 return mantissa(v, decimals: decimals)
             }
-            if v < 10 && v != v.rounded() {
-                return mantissa(v, decimals: 1)
-            }
+            if v == v.rounded() { return String(Int(v)) }
+            if v < 0.01 { return mantissa(v, decimals: 4) }
+            if v < 0.1 { return mantissa(v, decimals: 3) }
+            if v < 10 { return mantissa(v, decimals: 2) }
             return String(Int(v.rounded(.down)))
         }
         var idx = 0
@@ -35,9 +36,14 @@ enum Fmt {
         return mantissa(v, decimals: v < 100 ? 1 : 0) + suffixes[idx]
     }
 
-    /// Скорости: всегда один знак после запятой для малых чисел.
+    /// Скорости: адаптивная точность для малых чисел (0,0015 / 0,075 / 0,53 / 5,2).
     static func rate(_ value: Double) -> String {
-        n(value, decimals: 1)
+        let v = abs(value)
+        if v == 0 { return "0" }
+        if v < 0.01 { return mantissa(value, decimals: 4) }
+        if v < 0.1 { return mantissa(value, decimals: 3) }
+        if v < 10 { return mantissa(value, decimals: 2) }
+        return n(value, decimals: 1)
     }
 
     static func duration(_ seconds: TimeInterval) -> String {

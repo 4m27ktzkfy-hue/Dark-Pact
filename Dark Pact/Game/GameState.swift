@@ -47,7 +47,7 @@ struct RitualDef: Identifiable {
                   symbol: "moon.haze.fill",
                   unlockAt: 10000, cost: 20000, duration: 30, cooldown: 150),
         RitualDef(id: .abyssCall, name: "Зов бездны",
-                  effectDesc: "Мгновенный приток учеников: 60 с дохода, минимум 3",
+                  effectDesc: "Мгновенный приток учеников: +10% к текущей пастве",
                   symbol: "hurricane",
                   unlockAt: 50000, cost: 100000, duration: 0, cooldown: 300),
         RitualDef(id: .mediaStorm, name: "Медиа-шторм",
@@ -166,6 +166,11 @@ struct PrestigeDef: Identifiable {
     /// Стоимость следующего уровня в печатях: 1, 3, 6, 10, 15…
     func cost(_ level: Int) -> Int { (level + 1) * (level + 2) / 2 }
 
+    /// Стартовый капитал уровня ветви «Стартовый капитал» (в новой медленной экономике).
+    static func startCapital(level: Int) -> Double {
+        level <= 0 ? 0 : 50 * pow(5, Double(level - 1))
+    }
+
     func effectText(_ level: Int) -> String {
         switch id {
         case .flesh:
@@ -173,7 +178,7 @@ struct PrestigeDef: Identifiable {
         case .souls:
             return "Доход учеников ×\(Fmt.rate(1 + Self.branchBonus(level)))"
         case .capital:
-            return level == 0 ? "Старт: 150 USDT" : "Старт: \(Fmt.n(max(150, pow(10, 2 * Double(level) + 1)))) USDT"
+            return level == 0 ? "Старт: 0 USDT" : "Старт: \(Fmt.n(Self.startCapital(level: level))) USDT"
         case .media:
             return "Доход СМИ ×\(Fmt.rate(1 + Self.branchBonus(level)))"
         case .war:
@@ -231,89 +236,6 @@ struct PendingEvent: Identifiable {
     let choices: [EventChoice]
 }
 
-enum AchievementID: String, CaseIterable, Identifiable {
-    case flock50, taps1000, firstRegion, runMillion, relics4, firstRebirth,
-         firstRaid, firstCapture, mediaMogul, starIcon, themeMaster
-    var id: String { rawValue }
-}
-
-struct AchievementDef: Identifiable {
-    let id: AchievementID
-    let name: String
-    let desc: String
-    let symbol: String
-
-    @MainActor
-    func isMet(_ game: GameState) -> Bool {
-        switch id {
-        case .flock50: return game.followers >= 50
-        case .taps1000: return game.totalTaps >= 1000
-        case .firstRegion: return game.countryCount >= 1
-        case .runMillion: return game.runInfluence >= 1e6
-        case .relics4: return game.collectedRelics.count >= 4
-        case .firstRebirth: return game.rebirths >= 1
-        case .firstRaid: return game.totalRaidsWon >= 1
-        case .firstCapture: return game.capturedCountryCount >= 1
-        case .mediaMogul: return game.mediaReach >= 1000
-        case .starIcon: return game.starsTotalLevels >= 5
-        case .themeMaster: return game.unlockedThemeCount >= 3
-        }
-    }
-
-    @MainActor
-    func progressText(_ game: GameState) -> String {
-        switch id {
-        case .flock50: return "\(Fmt.n(game.followers)) / 50"
-        case .taps1000: return "\(Fmt.n(Double(game.totalTaps))) / 1К"
-        case .firstRegion: return "\(game.countryCount) / 1"
-        case .runMillion: return "\(Fmt.n(game.runInfluence)) / 1М"
-        case .relics4: return "\(game.collectedRelics.count) / 4"
-        case .firstRebirth: return "\(game.rebirths) / 1"
-        case .firstRaid: return "\(game.totalRaidsWon) / 1"
-        case .firstCapture: return "\(game.capturedCountryCount) / 1"
-        case .mediaMogul: return "\(Fmt.n(game.mediaReach)) / 1К"
-        case .starIcon: return "\(game.starsTotalLevels) / 5"
-        case .themeMaster: return "\(game.unlockedThemeCount) / 3"
-        }
-    }
-
-    static let all: [AchievementDef] = [
-        AchievementDef(id: .flock50, name: "Паства собрана",
-                       desc: "Иметь 50 учеников одновременно.",
-                       symbol: "person.2.fill"),
-        AchievementDef(id: .taps1000, name: "Голос не дрогнул",
-                       desc: "Провести 1000 проповедей.",
-                       symbol: "flame.fill"),
-        AchievementDef(id: .firstRegion, name: "Первый город за нами",
-                       desc: "Начать обращение первой страны.",
-                       symbol: "map.fill"),
-        AchievementDef(id: .runMillion, name: "Миллион за забег",
-                       desc: "Собрать 1М влияния за один забег.",
-                       symbol: "banknote.fill"),
-        AchievementDef(id: .relics4, name: "Хранитель крипты",
-                       desc: "Собрать 4 реликвии.",
-                       symbol: "diamond.fill"),
-        AchievementDef(id: .firstRebirth, name: "Круг завершён",
-                       desc: "Переродиться впервые.",
-                       symbol: "arrow.triangle.2.circlepath"),
-        AchievementDef(id: .firstRaid, name: "Первый налёт",
-                       desc: "Провести успешную операцию против чужой секты.",
-                       symbol: "shield.fill"),
-        AchievementDef(id: .firstCapture, name: "Страна под Пактом",
-                       desc: "Полностью подчинить страну во всех сферах.",
-                       symbol: "flag.fill"),
-        AchievementDef(id: .mediaMogul, name: "Владыка эфира",
-                       desc: "Достичь медиа-охвата в 1000.",
-                       symbol: "tv.fill"),
-        AchievementDef(id: .starIcon, name: "Звёздный час",
-                       desc: "Завербовать пять звёзд.",
-                       symbol: "star.fill"),
-        AchievementDef(id: .themeMaster, name: "Мастер декора",
-                       desc: "Открыть три темы оформления.",
-                       symbol: "paintpalette.fill"),
-    ]
-}
-
 // MARK: - Каналы интернет-проповеди
 
 enum ChannelID: String, CaseIterable, Identifiable {
@@ -337,16 +259,16 @@ struct ChannelDef: Identifiable {
     static let all: [ChannelDef] = [
         ChannelDef(id: .blog, name: "Текстовый блог",
                    flavor: "Сотни глаз на каждую проповедь.",
-                   symbol: "doc.richtext.fill", baseCost: 3000, growth: 2.2, maxLevel: 10),
+                   symbol: "doc.richtext.fill", baseCost: 30, growth: 1.70, maxLevel: 10),
         ChannelDef(id: .podcast, name: "Подкаст «Глас ночи»",
                    flavor: "Голос в наушниках — всё равно что шёпот в ухо.",
-                   symbol: "mic.fill", baseCost: 15000, growth: 2.3, maxLevel: 10),
+                   symbol: "mic.fill", baseCost: 120, growth: 1.75, maxLevel: 10),
         ChannelDef(id: .stream, name: "Ночной стрим",
                    flavor: "Паства в чате молится в реальном времени.",
-                   symbol: "dot.radiowaves.left.and.right", baseCost: 80000, growth: 2.4, maxLevel: 10),
+                   symbol: "dot.radiowaves.left.and.right", baseCost: 500, growth: 1.80, maxLevel: 10),
         ChannelDef(id: .tv, name: "Телеканал «Пакт-ТВ»",
                    flavor: "Эфир круглосуточный, совесть выключена.",
-                   symbol: "video.fill", baseCost: 400000, growth: 2.5, maxLevel: 10),
+                   symbol: "video.fill", baseCost: 2_000, growth: 1.85, maxLevel: 10),
     ]
 }
 
@@ -471,6 +393,7 @@ private struct SaveData: Codable {
     var prestigeLevels: [String: Int]?
     var rebirths: Int?
     var runInfluence: Double?
+    var runStartedAt: Date?
     var chronicle: [ChronicleEntry]?
     var claimedAchievements: [String]?
     var channelLevels: [String: Int]?
@@ -581,6 +504,37 @@ private struct SaveData: Codable {
     var nextTempleRaidAt: Date?
     var templeRaidPenaltyEnds: Date?
     var usdt: Double?
+    var completedBuildings: [String]?
+    var buildingStartDates: [String: Date]?
+    var branchStructureLevels: [String: Int]?
+    var branchStructureEnds: [String: Date]?
+    var claimedRaidRewards: [String]?
+    var sectCurses: [String: SectCurse]?
+    var sacrificeDay: Int?
+    var sacrificeOfferedToday: String?
+    var sacrificeGiftToday: String?
+    var sacrificeBoosts: [String: Date]?
+    var sacrificeBonuses: [String: Double]?
+    var beyondAttention: Double?
+    var beyondFrequency: String?
+    var beyondIncomeFactor: Double?
+    var beyondIncomeEnds: Date?
+    var beyondDistortionKind: String?
+    var beyondDistortionEnds: Date?
+    var beyondEventArmed: Bool?
+    var beyondVisit: BeyondVisit?
+    var beyondVisitHistory: [BeyondVisitRecord]?
+    var beyondAcceptedSigns: Int?
+    var beyondTurnedAway: Int?
+    var beyondWhisperCount: Int?
+    var beyondInterventionsCount: Int?
+    var beyondNextCheckAt: Date?
+    var claimedAchievementCategoryRewards: [String]?
+    var achievementCounters: [String: Int]?
+    var badgeSeen: [String: [String]]?
+    var foolProfile: FoolProfile?
+    var foolMatch: FoolMatch?
+    var foolDaily: FoolDailyChallenge?
 }
 
 // MARK: - Количество покупок улучшений за один тап
@@ -618,7 +572,7 @@ enum UpgradeBuyAmount: String, CaseIterable, Identifiable {
 @MainActor
 final class GameState: ObservableObject {
     @Published private(set) var influence: Double = 0
-    @Published private(set) var usdt: Double = 150
+    @Published private(set) var usdt: Double = 0
     @Published private(set) var followers: Double = 0
     @Published private(set) var totalInfluence: Double = 0
     @Published private(set) var totalTaps: Int = 0
@@ -640,7 +594,16 @@ final class GameState: ObservableObject {
     @Published private(set) var runInfluence: Double = 0
     @Published private(set) var pendingEvent: PendingEvent?
     @Published private(set) var chronicle: [ChronicleEntry] = []
-    @Published private(set) var claimedAchievements: Set<AchievementID> = []
+    @Published private(set) var claimedAchievements: Set<String> = []
+    @Published private(set) var claimedAchievementCategoryRewards: Set<AchievementCategory> = []
+    @Published private(set) var achievementCounters: [String: Int] = [:]
+    @Published var badgeCounts: [String: Int] = [:]
+    @Published var foolProfile: FoolProfile = FoolProfile()
+    @Published var foolMatch: FoolMatch?
+    @Published var foolDaily: FoolDailyChallenge?
+    var badgeSeen: [String: [String]] = [:]
+    var badgeSignalsCache: [String: Set<String>] = [:]
+    private var badgeRefreshTicks = 0
     @Published private(set) var channelLevels: [ChannelID: Int] = [:]
     @Published private(set) var acolytes: Int = 0
     @Published private(set) var mediaLevels: [String: Int] = [:]
@@ -648,6 +611,8 @@ final class GameState: ObservableObject {
     @Published private(set) var raidTargets: [String: RaidTargetState] = [:]
     @Published private(set) var raidCooldowns: [String: Date] = [:]
     @Published private(set) var raidTrophies: Int = 0
+    @Published private(set) var claimedRaidRewards: Set<String> = []
+    @Published private(set) var sectCurses: [String: SectCurse] = [:]
     @Published private(set) var theme: GameTheme = .crimsonPact
     @Published private(set) var unlockedThemes: Set<String> = ["crimsonPact"]
     @Published private(set) var designStyle: AppDesignStyle = .pixel
@@ -762,6 +727,30 @@ final class GameState: ObservableObject {
     @Published private(set) var omenTapEnds: Date?
     private var omenDay: Int = -1
 
+    // Жертвенник: подношения и дары
+    @Published private(set) var sacrificeOfferedToday: String?
+    @Published private(set) var sacrificeGiftToday: SacrificeGiftKind?
+    @Published private(set) var sacrificeBoosts: [String: Date] = [:]
+    @Published private(set) var sacrificeBonuses: [String: Double] = [:]
+    private var sacrificeDay: Int = -1
+
+    // Тот, кто за пределами
+    @Published private(set) var beyondAttention: Double = 0
+    @Published private(set) var beyondFrequency: BeyondFrequency = .normal
+    @Published private(set) var beyondIncomeFactor: Double = 1.0
+    @Published private(set) var beyondIncomeEnds: Date?
+    @Published private(set) var beyondDistortionKind: BeyondDistortionKind?
+    @Published private(set) var beyondDistortionEnds: Date?
+    @Published var beyondVisit: BeyondVisit?
+    @Published private(set) var beyondVisitHistory: [BeyondVisitRecord] = []
+    @Published private(set) var beyondAcceptedSigns: Int = 0
+    @Published private(set) var beyondTurnedAway: Int = 0
+    @Published private(set) var beyondWhisperCount: Int = 0
+    @Published private(set) var beyondInterventionsCount: Int = 0
+    private var beyondEventArmed: Bool = false
+    private var beyondLastActivityAt: Date = Date()
+    private var nextBeyondCheckAt: Date = Date().addingTimeInterval(30)
+
     // Испытания бездны: этажи тьмы
     @Published private(set) var abyssTrialCycle: Int = 0
     @Published private(set) var abyssTrialFloor: Int = 0
@@ -782,6 +771,14 @@ final class GameState: ObservableObject {
 
     // Фамильяры бездны
     @Published private(set) var familiarLevels: [FamiliarID: Int] = [:]
+
+    // Строения секты
+    @Published private(set) var completedBuildings: Set<String> = []
+    @Published private(set) var buildingStartDates: [String: Date] = [:]
+
+    // Развитие филиалов по структурам
+    @Published private(set) var branchStructureLevels: [String: Int] = [:]
+    @Published private(set) var branchStructureEnds: [String: Date] = [:]
 
     // Секта: профиль, люди и вера
     @Published private(set) var sectName: String = GameState.defaultSectName
@@ -812,8 +809,11 @@ final class GameState: ObservableObject {
     private var nextMoodLeaveCheckAt = Date().addingTimeInterval(Double.random(in: 60...120))
 
     private(set) var startedAt = Date()
+    /// Начало текущего забега (после последнего перерождения): престиж
+    /// открывается не раньше чем через несколько дней с этого момента.
+    private(set) var runStartedAt = Date()
     private var lastSaved = Date()
-    private var needsSave = false
+    var needsSave = false
     private var ticksSinceSave = 0
     private var themeCheckTicks = 0
 
@@ -829,8 +829,8 @@ final class GameState: ObservableObject {
     /// цена каждого следующего растёт ×4.
     private static let legateBaseSeconds: Double = 120
     private static let legateGrowth: Double = 4.0
-    /// Цена первой стадии собора — 15 минут базового дохода его страны.
-    static let cathedralBaseSeconds: Double = 900
+    /// Цена первой стадии собора — 45 минут базового дохода его страны.
+    static let cathedralBaseSeconds: Double = 2700
 
     static let broadcastMaxAttempts = 3
     static let broadcastCooldown: TimeInterval = 180
@@ -848,6 +848,14 @@ final class GameState: ObservableObject {
     static let templeShieldTrophyCost = 1
     static let templeRaidLeaveChance: Double = 0.5
 
+    /// Проклятия побеждённых сект: 10–15 минут, повторный разгром усиливает
+    /// проклятие на 20% и продлевает срок. Снять досрочно — 1 трофей или 1 эссенция.
+    static let sectCurseBaseMinutesRange = 10...15
+    static let sectCurseRepeatPenaltyStep: Double = 0.20
+    static let sectCurseRepeatDurationStep: Double = 0.5
+    static let sectCurseRemovalTrophyCost = 1
+    static let sectCurseRemovalEssenceCost = 1
+
     static let weeklySourceKeys = ["taps", "followers", "countries", "acolytes", "media", "raids", "events", "achievements"]
 
     static func emptyWeeklySources() -> [String: Double] {
@@ -861,7 +869,7 @@ final class GameState: ObservableObject {
     init() {
         if let data = Self.loadSave() {
             influence = data.influence
-            usdt = max(0, data.usdt ?? 150)
+            usdt = max(0, data.usdt ?? 0)
             followers = data.followers
             totalInfluence = data.totalInfluence
             totalTaps = data.totalTaps
@@ -910,11 +918,43 @@ final class GameState: ObservableObject {
             rebirths = data.rebirths ?? 0
             runInfluence = data.runInfluence ?? 0
             chronicle = data.chronicle ?? []
-            var ach: Set<AchievementID> = []
-            for key in data.claimedAchievements ?? [] {
-                if let id = AchievementID(rawValue: key) { ach.insert(id) }
+            var ach: Set<String> = []
+            let validAchievementIDs = Set(AchievementCatalog.all.map(\.id))
+            for key in data.claimedAchievements ?? [] where validAchievementIDs.contains(key) {
+                ach.insert(key)
             }
             claimedAchievements = ach
+            claimedAchievementCategoryRewards = Set(
+                (data.claimedAchievementCategoryRewards ?? []).compactMap(AchievementCategory.init(rawValue:))
+            )
+            var restoredCounters: [String: Int] = [:]
+            for (key, value) in data.achievementCounters ?? [:] where value > 0 {
+                restoredCounters[key] = value
+            }
+            achievementCounters = restoredCounters
+            if let savedSeen = data.badgeSeen {
+                var restoredSeen: [String: [String]] = [:]
+                for (key, ids) in savedSeen where !ids.isEmpty {
+                    restoredSeen[key] = Array(Set(ids))
+                }
+                badgeSeen = restoredSeen
+            }
+            if let savedProfile = data.foolProfile {
+                var profile = savedProfile
+                if FoolCharacter.def(profile.selectedOpponentID) == nil {
+                    profile.selectedOpponentID = FoolCharacter.all[0].id
+                }
+                foolProfile = profile
+            }
+            if let savedMatch = data.foolMatch, FoolCharacter.def(savedMatch.opponentID) != nil {
+                foolMatch = savedMatch
+            }
+            if let savedDaily = data.foolDaily,
+               !savedDaily.dateKey.isEmpty,
+               FoolCharacter.def(savedDaily.opponentID) != nil,
+               FoolDailyRule(rawValue: savedDaily.rule) != nil {
+                foolDaily = savedDaily
+            }
             var cl: [ChannelID: Int] = [:]
             for (key, value) in data.channelLevels ?? [:] {
                 if let id = ChannelID(rawValue: key) { cl[id] = value }
@@ -1032,13 +1072,38 @@ final class GameState: ObservableObject {
                 }
             }
             familiarLevels = familiars
+            completedBuildings = Set((data.completedBuildings ?? []).filter { BuildingDef.def($0) != nil })
+            var restoredBuildingStarts: [String: Date] = [:]
+            for (key, value) in data.buildingStartDates ?? [:]
+            where BuildingDef.def(key) != nil && !completedBuildings.contains(key) {
+                restoredBuildingStarts[key] = value
+            }
+            buildingStartDates = restoredBuildingStarts
+            var restoredStructureLevels: [String: Int] = [:]
+            for (key, value) in data.branchStructureLevels ?? [:] {
+                guard let parsed = Self.parseBranchStructureKey(key),
+                      let def = BranchStructureDef.def(parsed.structureID)
+                else { continue }
+                let level = min(def.maxLevel, max(0, value))
+                if level > 0 { restoredStructureLevels[key] = level }
+            }
+            branchStructureLevels = restoredStructureLevels
+            var restoredStructureEnds: [String: Date] = [:]
+            for (key, value) in data.branchStructureEnds ?? [:] {
+                guard let parsed = Self.parseBranchStructureKey(key),
+                      let def = BranchStructureDef.def(parsed.structureID),
+                      (restoredStructureLevels[key] ?? 0) < def.maxLevel
+                else { continue }
+                restoredStructureEnds[key] = value
+            }
+            branchStructureEnds = restoredStructureEnds
             let savedSect = data.sectName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             sectName = savedSect.isEmpty ? Self.defaultSectName : savedSect
             let savedLeader = data.leaderName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             leaderName = savedLeader.isEmpty ? Self.defaultLeaderName : savedLeader
             let savedEmblem = data.sectEmblem ?? Self.defaultSectEmblem
             sectEmblem = SectEmblemOptions.all.contains(savedEmblem) ? savedEmblem : Self.defaultSectEmblem
-            sectPeople = Array((data.sectPeople ?? []).prefix(SectPeopleInfo.maxPeople)).map { person in
+            sectPeople = Array((data.sectPeople ?? []).prefix(sectPeopleLimit)).map { person in
                 var p = SectPeopleInfo.backfilled(person)
                 p.faith = min(100, max(0, p.faith))
                 return p
@@ -1106,6 +1171,22 @@ final class GameState: ObservableObject {
             rivalWavePower = max(data.rivalWavePower ?? 0, raidTargets[RaidTargetDef.mainRivalID]?.power ?? 0)
             raidCooldowns = data.raidCooldowns ?? [:]
             raidTrophies = data.raidTrophies ?? 0
+            claimedRaidRewards = Set((data.claimedRaidRewards ?? []).filter {
+                RaidTargetDef.def($0)?.uniqueReward != nil
+            })
+            var restoredCurses: [String: SectCurse] = [:]
+            let nowForCurses = Date()
+            for (targetID, curse) in data.sectCurses ?? [:] {
+                guard let def = RaidTargetDef.def(targetID),
+                      def.id != RaidTargetDef.mainRivalID,
+                      curse.endsAt > nowForCurses else { continue }
+                var restored = curse
+                restored.targetID = targetID
+                restored.targetName = def.name
+                restored.tier = max(1, restored.tier)
+                restoredCurses[targetID] = restored
+            }
+            sectCurses = restoredCurses
             let savedTheme = data.theme.flatMap(GameTheme.init(rawValue:)) ?? .crimsonPact
             theme = savedTheme
             var unlocked = Set(data.unlockedThemes ?? ["crimsonPact"])
@@ -1125,6 +1206,51 @@ final class GameState: ObservableObject {
             omenChosen = data.omenChosenID.flatMap(OmenID.init(rawValue:))
             omenIncomeEnds = data.omenIncomeEnds
             omenTapEnds = data.omenTapEnds
+            sacrificeDay = data.sacrificeDay ?? -1
+            sacrificeOfferedToday = data.sacrificeOfferedToday.flatMap { SacrificeOfferingDef.def($0) != nil ? $0 : nil }
+            sacrificeGiftToday = data.sacrificeGiftToday.flatMap(SacrificeGiftKind.init(rawValue:))
+            if sacrificeOfferedToday == nil { sacrificeGiftToday = nil }
+            var restoredSacrificeBoosts: [String: Date] = [:]
+            let nowForSacrifice = Date()
+            for (key, value) in data.sacrificeBoosts ?? [:]
+            where SacrificeBoostDef.def(key) != nil && value > nowForSacrifice {
+                restoredSacrificeBoosts[key] = value
+            }
+            sacrificeBoosts = restoredSacrificeBoosts
+            var restoredSacrificeBonuses: [String: Double] = [:]
+            for (key, value) in data.sacrificeBonuses ?? [:] where SacrificePermanentDef.def(key) != nil {
+                let bonus = max(0, value)
+                if bonus > 0 { restoredSacrificeBonuses[key] = bonus }
+            }
+            sacrificeBonuses = restoredSacrificeBonuses
+            beyondAttention = min(BeyondRule.maxAttention, max(0, data.beyondAttention ?? 0))
+            beyondFrequency = data.beyondFrequency.flatMap(BeyondFrequency.init(rawValue:)) ?? .normal
+            let nowBeyond = Date()
+            if let ends = data.beyondIncomeEnds, ends > nowBeyond,
+               let factor = data.beyondIncomeFactor, factor >= 0.5, factor <= 1.5, abs(factor - 1) > 0.001 {
+                beyondIncomeEnds = ends
+                beyondIncomeFactor = factor
+            } else {
+                beyondIncomeEnds = nil
+                beyondIncomeFactor = 1.0
+            }
+            if let ends = data.beyondDistortionEnds, ends > nowBeyond,
+               let kind = data.beyondDistortionKind.flatMap(BeyondDistortionKind.init(rawValue:)) {
+                beyondDistortionEnds = ends
+                beyondDistortionKind = kind
+            } else {
+                beyondDistortionEnds = nil
+                beyondDistortionKind = nil
+            }
+            beyondEventArmed = data.beyondEventArmed ?? false
+            beyondVisit = data.beyondVisit
+            beyondVisitHistory = Array((data.beyondVisitHistory ?? []).prefix(BeyondRule.maxVisitHistory))
+            beyondAcceptedSigns = max(0, data.beyondAcceptedSigns ?? 0)
+            beyondTurnedAway = max(0, data.beyondTurnedAway ?? 0)
+            beyondWhisperCount = max(0, data.beyondWhisperCount ?? 0)
+            beyondInterventionsCount = max(0, data.beyondInterventionsCount ?? 0)
+            nextBeyondCheckAt = data.beyondNextCheckAt ?? nowBeyond.addingTimeInterval(30)
+            beyondLastActivityAt = nowBeyond
             abyssTrialCycle = max(0, data.abyssTrialCycle ?? 0)
             abyssTrialFloor = min(AbyssFloorDef.all.count - 1, max(0, data.abyssTrialFloor ?? 0))
             missions = Array((data.missions ?? [])
@@ -1167,21 +1293,29 @@ final class GameState: ObservableObject {
             pruneExpired()
             hapticsOn = data.hapticsOn
             startedAt = data.startedAt
+            runStartedAt = data.runStartedAt ?? data.startedAt
             lastSaved = data.lastSaved
         }
         ensureRaidTargets()
         refreshBlackMarketDay()
         refreshOmens()
+        refreshSacrifices()
+        expireBeyond()
         refreshFestival()
         refreshPilgrimages()
         refreshVaticanSiege()
         refreshMissions()
         refreshTempleRaids()
+        refreshSectCurses()
+        refreshBuildings()
+        refreshBranchStructures()
         ThemeManager.style = designStyle
         ThemeManager.currentTheme = theme
         ThemeManager.current = designStyle == .modern ? theme.palette.glass : theme.palette
         applyOffline()
         refreshThemes(announce: false)
+        refreshBadges()
+        _ = foolEnsureDaily()
     }
 
     private func ensureRaidTargets() {
@@ -1229,7 +1363,7 @@ final class GameState: ObservableObject {
     }
 
     var followersPerTap: Double {
-        0.5 + upgradeSum { effect, lvl in
+        0.01 + upgradeSum { effect, lvl in
             if case .followerTapAdd(let v) = effect { return v * Double(lvl) }
             return 0
         }
@@ -1240,11 +1374,11 @@ final class GameState: ObservableObject {
             if case .followerRateAdd(let v) = effect { return v * Double(lvl) }
             return 0
         }
-        return base * orderFollowerMultiplier * festivalFollowerRateMultiplier
+        return base * orderFollowerMultiplier * festivalFollowerRateMultiplier * buildingsFollowerRateMultiplier * (1 + branchSchoolFollowerBonus) * raidRewardFollowerMultiplier * sectCurseFollowerRateFactor
     }
 
     var followerIncomeBase: Double {
-        0.4 + upgradeSum { effect, lvl in
+        0.02 + upgradeSum { effect, lvl in
             if case .followerIncomeAdd(let v) = effect { return v * Double(lvl) }
             return 0
         }
@@ -1327,6 +1461,22 @@ final class GameState: ObservableObject {
         }
     }
 
+    /// Бонус улучшений к шансу отбить облаву на храм.
+    var upgradeTempleDefenseBonus: Double {
+        upgradeSum { effect, lvl in
+            if case .templeDefenseAdd(let v) = effect { return v * Double(lvl) }
+            return 0
+        }
+    }
+
+    /// Бонус улучшений к предельному числу людей в секте.
+    var upgradePeopleLimitBonus: Int {
+        Int(upgradeSum { effect, lvl in
+            if case .peopleLimitAdd(let v) = effect { return Double(v) * Double(lvl) }
+            return 0
+        })
+    }
+
     var costDiscount: Double {
         min(0.6, upgradeSum { effect, lvl in
             if case .costReduce(let v) = effect { return v * Double(lvl) }
@@ -1358,11 +1508,28 @@ final class GameState: ObservableObject {
     }
 
     func upgradeCost(_ def: UpgradeDef) -> Double {
-        def.cost(level: level(def.id))
+        upgradePrice(def, level: level(def.id))
+    }
+
+    /// Цена следующего уровня: 90–240 секунд текущего дохода USDT (не меньше минимума).
+    private func upgradePrice(_ def: UpgradeDef, level lvl: Int) -> Double {
+        ProgressionBalance.usdtPrice(seconds: def.priceSeconds(atLevel: lvl), income: incomePerSecond)
     }
 
     func isUpgradeMaxed(_ def: UpgradeDef) -> Bool {
         level(def.id) >= def.maxLevel
+    }
+
+    /// Пассивный приток влияния в секунду: только от уровней улучшений категории
+    /// «Пассивный доход», без множителей и временных эффектов.
+    var passiveInfluencePerSecond: Double {
+        var total = 0.0
+        for def in UpgradeDef.defs(in: .passive) {
+            let lvl = level(def.id)
+            guard lvl > 0, case .influenceRateAdd(let value) = def.effect else { continue }
+            total += value * Double(lvl)
+        }
+        return total
     }
 
     /// Сколько уровней реально купится за один тап при выбранном количестве:
@@ -1376,7 +1543,7 @@ final class GameState: ObservableObject {
         var budget = usdt
         var count = 0
         while count < limit {
-            let cost = def.cost(level: lvl)
+            let cost = upgradePrice(def, level: lvl)
             if cost > budget { break }
             budget -= cost
             count += 1
@@ -1391,7 +1558,7 @@ final class GameState: ObservableObject {
         var total = 0.0
         var lvl = level(def.id)
         for _ in 0..<count {
-            total += def.cost(level: lvl)
+            total += upgradePrice(def, level: lvl)
             lvl += 1
         }
         return total
@@ -1409,6 +1576,7 @@ final class GameState: ObservableObject {
         usdt -= upgradeCost(def)
         levels[def.id] = level(def.id) + 1
         needsSave = true
+        noteBeyondActivity(0.25)
         if hapticsOn { Haptics.purchase() }
         return true
     }
@@ -1425,6 +1593,7 @@ final class GameState: ObservableObject {
         usdt -= upgradeBulkCost(def, count: count)
         levels[def.id] = level(def.id) + count
         needsSave = true
+        noteBeyondActivity(0.25 * Double(count))
         if hapticsOn { Haptics.purchase() }
         return count
     }
@@ -1436,16 +1605,44 @@ final class GameState: ObservableObject {
     var prestigeTapMultiplier: Double { 1 + PrestigeDef.branchBonus(prestigeLevel(.flesh)) }
     var prestigeFollowerMultiplier: Double { 1 + PrestigeDef.branchBonus(prestigeLevel(.souls)) }
     var startCapital: Double {
-        prestigeLevel(.capital) == 0 ? 0 : pow(10, 2 * Double(prestigeLevel(.capital)) + 1)
+        PrestigeDef.startCapital(level: prestigeLevel(.capital))
     }
 
     /// Множители реликвий: каждый собранный артефакт прибавляет свой процент.
+    /// Складываются, а не перемножаются, чтобы не давать скачков дохода.
     var relicMultiplier: Double {
-        collectedRelics.reduce(1.0) { $0 * (1 + (RelicDef.def($1)?.bonus ?? 0)) }
+        1 + collectedRelics.reduce(0.0) { $0 + (RelicDef.def($1)?.bonus ?? 0) }
     }
 
     var raidTrophyMultiplier: Double {
         1 + 0.02 * Double(raidTrophies)
+    }
+
+    func raidRewardClaimed(_ targetID: String) -> Bool {
+        claimedRaidRewards.contains(targetID)
+    }
+
+    private func raidRewardBonus(_ transform: (RaidRewardKind) -> Double) -> Double {
+        RaidTargetDef.all.reduce(0) { sum, def in
+            guard claimedRaidRewards.contains(def.id), let reward = def.uniqueReward else { return sum }
+            return sum + transform(reward.kind)
+        }
+    }
+
+    var raidRewardTapMultiplier: Double {
+        1 + raidRewardBonus { if case .tap(let v) = $0 { return v }; return 0 }
+    }
+
+    var raidRewardIncomeMultiplier: Double {
+        1 + raidRewardBonus { if case .income(let v) = $0 { return v }; return 0 }
+    }
+
+    var raidRewardFollowerMultiplier: Double {
+        1 + raidRewardBonus { if case .followers(let v) = $0 { return v }; return 0 }
+    }
+
+    var raidRewardRaidMultiplier: Double {
+        1 + raidRewardBonus { if case .raidPower(let v) = $0 { return v }; return 0 }
     }
 
     var starsMultiplier: Double {
@@ -1485,7 +1682,7 @@ final class GameState: ObservableObject {
     }
 
     var tapValue: Double {
-        tapAddTotal * tapMultTotal * globalMult * tapBoost * prestigeTapMultiplier * orderTapMultiplier * festivalTapMultiplier * peopleTapMultiplier * familiarTapMultiplier * omenTapMultiplier * streetsSphereMultiplier * preacherPositionMultiplier
+        tapAddTotal * tapMultTotal * globalMult * tapBoost * prestigeTapMultiplier * orderTapMultiplier * festivalTapMultiplier * peopleTapMultiplier * familiarTapMultiplier * omenTapMultiplier * sacrificeTapMultiplier * streetsSphereMultiplier * preacherPositionMultiplier * buildingsTapMultiplier * raidRewardTapMultiplier
     }
 
     var mediaOutletIncomeBase: Double {
@@ -1503,19 +1700,21 @@ final class GameState: ObservableObject {
             * cathedralIncomeMultiplier
             * abyssIncomeMultiplier
             * reliquaryIncomeMultiplier
+            * buildingsFollowerIncomeMultiplier
+            * buildingsIncomeMultiplier
     }
 
     // Части дохода по источникам (каждая в /с, с учётом всех множителей).
     var followerIncomePerSecond: Double {
-        followers * influencePerFollower * rivalWarBoost * peopleIncomeMultiplier * blackMarketIncomeMultiplier * omenIncomeMultiplier * templeRaidIncomeFactor * streetsSphereMultiplier * faithSphereMultiplier * treasurerPositionMultiplier
+        followers * influencePerFollower * rivalWarBoost * peopleIncomeMultiplier * blackMarketIncomeMultiplier * omenIncomeMultiplier * templeRaidIncomeFactor * sectCurseFollowerIncomeFactor * sacrificeFollowerIncomeMultiplier * streetsSphereMultiplier * faithSphereMultiplier * treasurerPositionMultiplier
     }
 
     var mediaIncomePerSecond: Double {
-        mediaOutletIncomeBase * mediaPrestigeMultiplier * globalMult * incomeBoost * rivalWarBoost * festivalAllIncomeMultiplier * cathedralIncomeMultiplier * abyssIncomeMultiplier * peopleIncomeMultiplier * blackMarketIncomeMultiplier * omenIncomeMultiplier * reliquaryIncomeMultiplier * templeRaidIncomeFactor * mediaSphereMultiplier * faithSphereMultiplier * treasurerPositionMultiplier
+        mediaOutletIncomeBase * mediaPrestigeMultiplier * globalMult * incomeBoost * rivalWarBoost * festivalAllIncomeMultiplier * cathedralIncomeMultiplier * abyssIncomeMultiplier * peopleIncomeMultiplier * blackMarketIncomeMultiplier * omenIncomeMultiplier * reliquaryIncomeMultiplier * templeRaidIncomeFactor * mediaSphereMultiplier * faithSphereMultiplier * treasurerPositionMultiplier * buildingsMediaMultiplier * buildingsIncomeMultiplier
     }
 
     var acolyteIncomePerSecond: Double {
-        Double(acolytes) * tapValue * acolyteMultTotal * rivalWarBoost * festivalAllIncomeMultiplier * cathedralIncomeMultiplier * abyssIncomeMultiplier * peopleIncomeMultiplier * blackMarketIncomeMultiplier * omenIncomeMultiplier * reliquaryIncomeMultiplier * faithSphereMultiplier * treasurerPositionMultiplier
+        Double(acolytes) * tapValue * 0.015 * acolyteMultTotal * rivalWarBoost * festivalAllIncomeMultiplier * cathedralIncomeMultiplier * abyssIncomeMultiplier * peopleIncomeMultiplier * blackMarketIncomeMultiplier * omenIncomeMultiplier * reliquaryIncomeMultiplier * faithSphereMultiplier * treasurerPositionMultiplier * buildingsIncomeMultiplier
     }
 
     var countryIncomePerSecond: Double {
@@ -1538,6 +1737,8 @@ final class GameState: ObservableObject {
             * worldEraCountryMultiplier
             * familiarCountryMultiplier
             * reliquaryIncomeMultiplier
+            * buildingsCountryMultiplier
+            * buildingsIncomeMultiplier
     }
 
     func countryIncome(_ def: CountryDef) -> Double {
@@ -1553,16 +1754,20 @@ final class GameState: ObservableObject {
             * blackMarketIncomeMultiplier
             * omenIncomeMultiplier
             * treasurerPositionMultiplier
+            * (1 + branchParishIncomeBonus(def.id))
+            * sacrificeCountryIncomeMultiplier
     }
 
     var incomePerSecond: Double {
         (followerIncomePerSecond + countryIncomePerSecond + mediaIncomePerSecond + acolyteIncomePerSecond)
             * sectLifeIncomeMultiplier
+            * raidRewardIncomeMultiplier
+            * beyondIncomeMultiplier
     }
 
     /// Источники дохода для разбивки в статистике.
     var incomeBreakdown: [(label: String, value: Double)] {
-        let mult = sectLifeIncomeMultiplier
+        let mult = sectLifeIncomeMultiplier * raidRewardIncomeMultiplier * beyondIncomeMultiplier
         return [
             ("Ученики", followerIncomePerSecond * mult),
             ("Страны", countryIncomePerSecond * mult),
@@ -1597,7 +1802,8 @@ final class GameState: ObservableObject {
         var gained: Double = 0
         switch id {
         case .abyssCall:
-            gained = max(incomePerSecond * 60, 3) * pow(max(1, ritualPower), 0.5)
+            let baseGain = max(followers * 0.10, followersPerSecond * 120, 3)
+            gained = baseGain * pow(max(1, ritualPower), 0.5)
             followers += gained
             totalFollowersGained += gained
             peakFollowers = max(peakFollowers, followers)
@@ -1605,6 +1811,7 @@ final class GameState: ObservableObject {
             ritualEnds[id] = now.addingTimeInterval(def.duration)
         }
         cooldownEnds[id] = now.addingTimeInterval(def.cooldown)
+        noteBeyondActivity(0.5)
         if hapticsOn { Haptics.purchase() }
         return gained
     }
@@ -1628,10 +1835,25 @@ final class GameState: ObservableObject {
 
     func countryOwned(_ id: String) -> Bool { ownedCountries.contains(id) }
 
+    /// Цена захвата привязана к доходу страны и сложности:
+    /// окупается за 48 часов пассивного дохода × сложность (48–79 часов).
     func countryCost(_ def: CountryDef) -> Double {
-        let base = def.cost * (1 - costDiscount)
+        let base = countryBaseIncome(def) * def.paybackSeconds * (1 - costDiscount)
         let missionFactor = missionCompletedCountries.contains(def.id) ? MissionRule.discountFactor : 1.0
-        return ceil(base * missionFactor)
+        return ceil(max(ProgressionBalance.minUsdtPrice, base * missionFactor))
+    }
+
+    /// Примерная окупаемость захвата с учётом текущих скидок.
+    func countryPaybackSeconds(_ def: CountryDef) -> TimeInterval {
+        let missionFactor = missionCompletedCountries.contains(def.id) ? MissionRule.discountFactor : 1.0
+        return def.paybackSeconds * (1 - costDiscount) * missionFactor
+    }
+
+    func countryPaybackText(_ def: CountryDef) -> String {
+        let seconds = countryPaybackSeconds(def)
+        if seconds <= 0 { return "—" }
+        if seconds < 60 { return "меньше минуты" }
+        return "≈ \(Fmt.duration(seconds))"
     }
 
     @discardableResult
@@ -1643,6 +1865,7 @@ final class GameState: ObservableObject {
         usdt -= countryCost(def)
         ownedCountries.insert(id)
         needsSave = true
+        noteBeyondActivity(4.0)
         if hapticsOn { Haptics.purchase() }
         return true
     }
@@ -1651,10 +1874,11 @@ final class GameState: ObservableObject {
 
     func branchCount(_ id: String) -> Int { branches[id] ?? 0 }
 
-    /// Цена филиала — 225 секунд базового дохода страны, каждый следующий ×2.
+    /// Цена филиала — 900 секунд базового дохода страны × сложность, каждый следующий ×2.
+    /// Филиалы покупаются за влияние и открываются по очереди.
     func branchCost(_ id: String, index: Int) -> Double {
         guard let def = CountryDef.def(id) else { return .infinity }
-        let base = countryBaseIncome(def) * 225 * pow(2.0, Double(index))
+        let base = countryBaseIncome(def) * 900 * def.difficulty * pow(2.0, Double(index))
         return ceil(base * (1 - costDiscount))
     }
 
@@ -1664,12 +1888,169 @@ final class GameState: ObservableObject {
         let next = branchCount(id)
         guard next < def.cities.count else { return false }
         let cost = branchCost(id, index: next)
-        guard usdt >= cost else { return false }
-        usdt -= cost
+        guard influence >= cost else { return false }
+        influence -= cost
         branches[id] = next + 1
         needsSave = true
+        noteBeyondActivity(0.3)
         if hapticsOn { Haptics.purchase() }
         return true
+    }
+
+    // MARK: Развитие филиалов
+
+    private func branchStructureKey(countryID: String, cityIndex: Int, structureID: BranchStructureID) -> String {
+        "\(countryID)|\(cityIndex)|\(structureID.rawValue)"
+    }
+
+    private static func parseBranchStructureKey(_ key: String) -> (countryID: String, cityIndex: Int, structureID: BranchStructureID)? {
+        let parts = key.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3,
+              let country = CountryDef.def(parts[0]),
+              let cityIndex = Int(parts[1]),
+              cityIndex >= 0, cityIndex < country.cities.count,
+              let structure = BranchStructureID(rawValue: parts[2])
+        else { return nil }
+        return (country.id, cityIndex, structure)
+    }
+
+    func branchStructureLevel(countryID: String, cityIndex: Int, structureID: BranchStructureID) -> Int {
+        let key = branchStructureKey(countryID: countryID, cityIndex: cityIndex, structureID: structureID)
+        let maxLevel = BranchStructureDef.def(structureID)?.maxLevel ?? 0
+        return min(maxLevel, max(0, branchStructureLevels[key] ?? 0))
+    }
+
+    func branchStructureEndsAt(countryID: String, cityIndex: Int, structureID: BranchStructureID) -> Date? {
+        branchStructureEnds[branchStructureKey(countryID: countryID, cityIndex: cityIndex, structureID: structureID)]
+    }
+
+    func branchStructureCost(countryID: String, cityIndex: Int, structureID: BranchStructureID, currentLevel: Int) -> Double {
+        guard let def = BranchStructureDef.def(structureID) else { return .infinity }
+        let base = branchCost(countryID, index: cityIndex) * def.costFactor * pow(def.costGrowth, Double(currentLevel))
+        return ceil(max(1, base))
+    }
+
+    func canUpgradeBranchStructure(countryID: String, cityIndex: Int, structureID: BranchStructureID) -> Bool {
+        guard let def = BranchStructureDef.def(structureID),
+              ownedCountries.contains(countryID),
+              branchCount(countryID) > cityIndex,
+              branchStructureEndsAt(countryID: countryID, cityIndex: cityIndex, structureID: structureID) == nil
+        else { return false }
+        let level = branchStructureLevel(countryID: countryID, cityIndex: cityIndex, structureID: structureID)
+        guard level < def.maxLevel else { return false }
+        let cost = branchStructureCost(countryID: countryID, cityIndex: cityIndex,
+                                       structureID: structureID, currentLevel: level)
+        return influence >= cost
+    }
+
+    @discardableResult
+    func upgradeBranchStructure(countryID: String, cityIndex: Int, structureID: BranchStructureID) -> Bool {
+        guard let def = BranchStructureDef.def(structureID),
+              let country = CountryDef.def(countryID),
+              cityIndex >= 0, cityIndex < country.cities.count,
+              canUpgradeBranchStructure(countryID: countryID, cityIndex: cityIndex, structureID: structureID)
+        else { return false }
+        let level = branchStructureLevel(countryID: countryID, cityIndex: cityIndex, structureID: structureID)
+        let cost = branchStructureCost(countryID: countryID, cityIndex: cityIndex,
+                                       structureID: structureID, currentLevel: level)
+        influence -= cost
+        let key = branchStructureKey(countryID: countryID, cityIndex: cityIndex, structureID: structureID)
+        branchStructureEnds[key] = Date().addingTimeInterval(def.duration(fromLevel: level))
+        needsSave = true
+        addChronicle("Начато развитие филиала «\(country.cities[cityIndex])»: \(def.name) до ур. \(level + 1)", icon: def.symbol)
+        if hapticsOn { Haptics.purchase() }
+        return true
+    }
+
+    private func branchStructureSum(countryID: String, structureID: BranchStructureID) -> Int {
+        let count = branchCount(countryID)
+        guard count > 0 else { return 0 }
+        var total = 0
+        for cityIndex in 0..<count {
+            total += branchStructureLevel(countryID: countryID, cityIndex: cityIndex, structureID: structureID)
+        }
+        return total
+    }
+
+    func branchTotalStructureLevels(countryID: String, cityIndex: Int) -> Int {
+        BranchStructureDef.all.reduce(0) { sum, def in
+            sum + branchStructureLevel(countryID: countryID, cityIndex: cityIndex, structureID: def.id)
+        }
+    }
+
+    var branchMaxStructureLevels: Int {
+        BranchStructureDef.all.reduce(0) { $0 + $1.maxLevel }
+    }
+
+    /// Стадия роста филиала 0...4 для смены его вида.
+    func branchGrowthStage(countryID: String, cityIndex: Int) -> Int {
+        let total = branchTotalStructureLevels(countryID: countryID, cityIndex: cityIndex)
+        let fraction = Double(total) / Double(max(1, branchMaxStructureLevels))
+        if fraction >= 0.85 { return 4 }
+        if fraction >= 0.60 { return 3 }
+        if fraction >= 0.35 { return 2 }
+        if fraction >= 0.15 { return 1 }
+        return 0
+    }
+
+    /// Прибавка к доходу страны от «Приходов» во всех её филиалах.
+    func branchParishIncomeBonus(_ countryID: String) -> Double {
+        Double(branchStructureSum(countryID: countryID, structureID: .parish)) * 0.03
+    }
+
+    /// Общая прибавка к притоку учеников от «Школ» во всех филиалах.
+    var branchSchoolFollowerBonus: Double {
+        let total = ownedCountries.reduce(0) { sum, id in
+            sum + branchStructureSum(countryID: id, structureID: .school)
+        }
+        return Double(total) * 0.02
+    }
+
+    func branchStructureSphereBonus(countryID: String, sphere: SphereID) -> Double {
+        var total = 0.0
+        for def in BranchStructureDef.all {
+            if case .sphere(let target, let perLevel) = def.effect, target == sphere {
+                total += Double(branchStructureSum(countryID: countryID, structureID: def.id)) * perLevel
+            }
+        }
+        return total
+    }
+
+    /// Замедление роста соперника от «Убежищ» в филиалах страны (не ниже 0,25).
+    func branchShelterSlowdown(countryID: String) -> Double {
+        let levels = branchStructureSum(countryID: countryID, structureID: .shelter)
+        return max(0.25, 1 - Double(levels) * 0.08)
+    }
+
+    private func clearBranchStructures(countryID: String) {
+        let prefix = "\(countryID)|"
+        branchStructureLevels = branchStructureLevels.filter { !$0.key.hasPrefix(prefix) }
+        branchStructureEnds = branchStructureEnds.filter { !$0.key.hasPrefix(prefix) }
+    }
+
+    private func refreshBranchStructures(now: Date = Date()) {
+        guard !branchStructureEnds.isEmpty else { return }
+        let completed = branchStructureEnds.filter { $0.value <= now }.map(\.key)
+        guard !completed.isEmpty else { return }
+        for key in completed {
+            branchStructureEnds.removeValue(forKey: key)
+            guard let parsed = Self.parseBranchStructureKey(key),
+                  let def = BranchStructureDef.def(parsed.structureID),
+                  let country = CountryDef.def(parsed.countryID),
+                  ownedCountries.contains(country.id),
+                  branchCount(country.id) > parsed.cityIndex
+            else { continue }
+            let current = branchStructureLevel(countryID: parsed.countryID,
+                                               cityIndex: parsed.cityIndex,
+                                               structureID: parsed.structureID)
+            guard current < def.maxLevel else { continue }
+            let next = current + 1
+            branchStructureLevels[key] = next
+            let city = country.cities[parsed.cityIndex]
+            addChronicle("Филиал «\(city)»: \(def.name) улучшен до ур. \(next)", icon: def.symbol)
+            if hapticsOn { Haptics.success() }
+        }
+        needsSave = true
     }
 
     // Сферы влияния
@@ -1712,7 +2093,15 @@ final class GameState: ObservableObject {
             if let def = CountryDef.def(id), def.specialty == sphere, isCountryCaptured(id) {
                 value += Self.sphereCaptureBonus
             }
+            value += branchStructureSphereBonus(countryID: id, sphere: sphere)
             return value
+        }
+    }
+
+    /// Суммарная прибавка к бонусу сферы от всех филиалов.
+    func branchStructureSphereBonusTotal(_ sphere: SphereID) -> Double {
+        ownedCountries.reduce(0.0) { sum, id in
+            sum + branchStructureSphereBonus(countryID: id, sphere: sphere)
         }
     }
 
@@ -1781,9 +2170,9 @@ final class GameState: ObservableObject {
     func sphereSegmentCost(_ def: CountryDef, _ sphere: SphereID) -> Double {
         let seg = sphereSegments(def.id, sphere)
         let sphereDef = SphereDef.def(sphere)
-        // 31–58 секунд базового дохода страны за первый сегмент, дальше ×1,32.
+        // 240 секунд базового дохода страны за первый сегмент, дальше ×1,32.
         let base = countryBaseIncome(def)
-            * 45
+            * 240
             * sphereDef.costFactor
             * pow(1.32, Double(seg))
         let discounted = base * (1 - costDiscount) / max(1, 1 + sphereEfficiencyAdd)
@@ -1802,6 +2191,7 @@ final class GameState: ObservableObject {
         guard usdt >= cost else { return false }
         usdt -= cost
         applySphereSegment(country: id, sphere: sphere)
+        noteBeyondActivity(0.4)
         if hapticsOn { Haptics.purchase() }
         return true
     }
@@ -1830,7 +2220,7 @@ final class GameState: ObservableObject {
     }
 
     func missionCost(_ def: CountryDef) -> Double {
-        MissionRule.cost(income: countryBaseIncome(def))
+        MissionRule.cost(income: countryBaseIncome(def), difficulty: def.difficulty)
     }
 
     func missionDuration(_ def: CountryDef) -> TimeInterval {
@@ -2084,7 +2474,7 @@ final class GameState: ObservableObject {
     }
 
     func legateCost() -> Double {
-        ceil(legateReferenceIncome() * Self.legateBaseSeconds * pow(Self.legateGrowth, Double(legatesHired)))
+        ceil(max(50, legateReferenceIncome() * Self.legateBaseSeconds) * pow(Self.legateGrowth, Double(legatesHired)))
     }
 
     var canHireLegate: Bool { legatesHired < Self.maxLegates }
@@ -2103,6 +2493,7 @@ final class GameState: ObservableObject {
         influence -= cost
         legatesHired += 1
         needsSave = true
+        noteBeyondActivity(1.0)
         if hapticsOn { Haptics.purchase() }
         return true
     }
@@ -2210,6 +2601,7 @@ final class GameState: ObservableObject {
         influence -= orderCost(def)
         orderLevels[id] = orderLevel(id) + 1
         needsSave = true
+        noteBeyondActivity(0.5)
         if hapticsOn { Haptics.purchase() }
         return true
     }
@@ -2245,15 +2637,15 @@ final class GameState: ObservableObject {
     var festivalCelebratedToday: Bool { festivalCelebratedDay == festivalDayNumber }
 
     func festivalCelebrationCost() -> Double {
-        ceil(max(250, incomePerSecond * 40))
+        ceil(max(25, incomePerSecond * 30))
     }
 
     func festivalRewardPreview() -> (influence: Double, followers: Double) {
         switch currentFestival.celebration {
         case .influence:
-            return (max(incomePerSecond * 150, tapValue * 30, 25), 0)
+            return (max(incomePerSecond * 90, tapValue * 15, 10), 0)
         case .followers:
-            return (0, max(followersPerSecond * 180, followers * 0.08, 5))
+            return (0, max(followersPerSecond * 90, followers * 0.05, 1))
         }
     }
 
@@ -2394,10 +2786,10 @@ final class GameState: ObservableObject {
         isCountryCaptured(countryID)
     }
 
-    /// Базовая цена собора — 15 минут базового дохода его страны.
+    /// Базовая цена собора — 45 минут базового дохода его страны.
     private func cathedralBaseCost(_ countryID: String) -> Double {
         let income = CountryDef.def(countryID).map { countryBaseIncome($0) } ?? 0
-        return max(1_000, income * Self.cathedralBaseSeconds)
+        return max(200, income * Self.cathedralBaseSeconds)
     }
 
     /// Цена стадии собора: базовая цена страны, рост ×3 за стадию.
@@ -2418,6 +2810,7 @@ final class GameState: ObservableObject {
         influence -= cathedralCost(def)
         cathedralStages[countryID] = cathedralStage(countryID) + 1
         needsSave = true
+        noteBeyondActivity(1.2)
         if isCathedralBuilt(countryID) {
             addChronicle("Возведён великий собор: \(def.name)", icon: "building.columns.fill")
             if effectsOn { SoundManager.shared.playBell() }
@@ -2471,11 +2864,11 @@ final class GameState: ObservableObject {
         let factor: Double = hit ? (0.5 + 0.5 * accuracy) : 0.15
         let systemLevel = Double(mediaTotalLevels + channelTotalLevels)
         let baseInfluence = SideReward.influence(
-            fixed: ceil(10 * (1 + 0.15 * systemLevel)),
+            fixed: ceil(4 * (1 + 0.06 * systemLevel)),
             incomeSeconds: 4,
             income: incomePerSecond)
         let baseFollowers = SideReward.followers(
-            fixed: ceil(2 * (1 + 0.10 * systemLevel)),
+            fixed: 0.5 * (1 + 0.05 * systemLevel),
             rateSeconds: 4,
             rate: followersPerSecond)
         let gainInfluence = baseInfluence * factor
@@ -2513,7 +2906,7 @@ final class GameState: ObservableObject {
     func borderGuardCost(_ countryID: String) -> Double {
         guard let def = CountryDef.def(countryID) else { return .infinity }
         let count = borderGuardCount(countryID)
-        return ceil(max(1_000, def.cost * 0.25) * pow(3.0, Double(count)))
+        return ceil(max(150, countryBaseIncome(def) * 450) * pow(3.0, Double(count)))
     }
 
     func canAssignBorderGuard(_ countryID: String) -> Bool {
@@ -2581,7 +2974,7 @@ final class GameState: ObservableObject {
     var templeShieldTrophyCost: Int { Self.templeShieldTrophyCost }
 
     func templeShieldInfluenceCost() -> Double {
-        ceil(max(250, incomePerSecond * 60))
+        ceil(max(25, incomePerSecond * 45))
     }
 
     func templeRaidRemaining(now: Date = Date()) -> TimeInterval {
@@ -2653,9 +3046,9 @@ final class GameState: ObservableObject {
             if hapticsOn { Haptics.success() }
             return
         }
-        let defenseChance = min(0.6, peopleTempleDefenseBonus)
+        let defenseChance = min(0.9, min(0.6, peopleTempleDefenseBonus) + upgradeTempleDefenseBonus)
         if defenseChance > 0, Double.random(in: 0..<1) < defenseChance {
-            addChronicle("Облава на храм отбита верными: люди секты не пустили врагов (защита \(Int((defenseChance * 100).rounded()))%)", icon: "lock.shield.fill")
+            addChronicle("Облава на храм отбита верными и стражами: люди секты не пустили врагов (защита \(Int((defenseChance * 100).rounded()))%)", icon: "lock.shield.fill")
             if effectsOn { SoundManager.shared.playBell() }
             if hapticsOn { Haptics.success() }
             return
@@ -2738,11 +3131,11 @@ final class GameState: ObservableObject {
         let tier = max(tierA, tierB)
         let duration = min(600, 180 + Double(tier) * 30)
         let tierCountryID = CathedralDef.all[min(tier, CathedralDef.all.count - 1)].countryID
-        let tierCost = CountryDef.def(tierCountryID)?.cost ?? 0
+        let tierCost = CountryDef.def(tierCountryID)?.stageInfluence ?? 0
         let fixedReward = ceil(ProgressionBalance.referenceIncome(forTotalInfluence: tierCost) * 30)
         let incomeSeconds = min(SideReward.maxIncomeSeconds, duration / 24.0)
         let reward = SideReward.influence(fixed: fixedReward, incomeSeconds: incomeSeconds, income: incomePerSecond)
-        let cost = max(100, ceil(incomePerSecond * duration / 40.0))
+        let cost = max(15, ceil(incomePerSecond * duration / 40.0))
         return PilgrimRoute(id: "\(a)|\(b)",
                             fromCountryID: a,
                             toCountryID: b,
@@ -3035,7 +3428,7 @@ final class GameState: ObservableObject {
     // MARK: Дознаватели инквизиции
 
     func investigatorCost() -> Double {
-        let base = max(300, incomePerSecond * 30)
+        let base = max(75, incomePerSecond * 30)
         return ceil(base * pow(2.0, Double(heresyInvestigators)))
     }
 
@@ -3089,8 +3482,8 @@ final class GameState: ObservableObject {
     private func grantHeresyReward(_ heresy: HeresyCase) -> (kind: HeresyRewardKind, text: String) {
         let roll = Double.random(in: 0..<1)
         if roll < 0.55 {
-            let countryCost = CountryDef.def(heresy.countryID)?.cost ?? 0
-            let fixed = min(heresy.cost, max(25, ceil(ProgressionBalance.referenceIncome(forTotalInfluence: countryCost) * 90)))
+            let baseIncome = CountryDef.def(heresy.countryID).map { countryBaseIncome($0) } ?? 0
+            let fixed = max(20, min(heresy.cost * 2, ceil(baseIncome * 600)))
             let gain = SideReward.influence(fixed: fixed, incomeSeconds: 8, income: incomePerSecond)
             influence += gain
             totalInfluence += gain
@@ -3114,7 +3507,7 @@ final class GameState: ObservableObject {
         guard let country = free.randomElement(),
               let template = HeresyTrialTemplate.all.randomElement() else { return }
         let duration = Double.random(in: 600...1200)
-        let cost = ceil(max(country.cost * 0.12, 50))
+        let cost = ceil(max(countryBaseIncome(country) * 133, 10))
         let heresy = HeresyCase(id: UUID(),
                                 countryID: country.id,
                                 templateID: template.id,
@@ -3294,7 +3687,7 @@ final class GameState: ObservableObject {
     }
 
     func blackMarketInfluenceReward() -> Double {
-        let fixed = ceil(100 * (1 + Double(sectRankIndex)))
+        let fixed = ceil(40 * (1 + Double(sectRankIndex)))
         return SideReward.influence(fixed: fixed, incomeSeconds: 45, income: incomePerSecond)
     }
 
@@ -3309,6 +3702,8 @@ final class GameState: ObservableObject {
             abyssEssence -= def.price
         }
         var rewardNote = ""
+        noteBeyondActivity(0.4)
+        bumpAchievementCounter("marketBuys")
         switch id {
         case .bloodCandle:
             let gain = blackMarketInfluenceReward()
@@ -3396,7 +3791,7 @@ final class GameState: ObservableObject {
 
     /// Фиксированная часть награды знамения по рангу секты (уровень системы).
     var omenFixedInfluence: Double {
-        ceil(50 * (1 + Double(sectRankIndex)))
+        ceil(20 * (1 + Double(sectRankIndex)))
     }
 
     /// Награда знамения: фиксированная часть по рангу плюс ограниченный процент дохода.
@@ -3433,6 +3828,324 @@ final class GameState: ObservableObject {
         }
     }
 
+    // MARK: Жертвенник
+
+    var sacrificeInfluenceCost: Double {
+        ceil(max(SacrificeRule.minInfluenceCost,
+                 incomePerSecond * SacrificeRule.influenceCostSeconds))
+    }
+
+    func sacrificePriceText(_ def: SacrificeOfferingDef) -> String {
+        switch def.costKind {
+        case .influence: return "\(Fmt.n(sacrificeInfluenceCost)) влияния"
+        case .trophies: return "\(SacrificeRule.trophyCost) трофея"
+        case .essence: return "\(SacrificeRule.essenceCost) эссенция бездны"
+        }
+    }
+
+    func canAffordSacrifice(_ def: SacrificeOfferingDef) -> Bool {
+        switch def.costKind {
+        case .influence: return influence >= sacrificeInfluenceCost
+        case .trophies: return raidTrophies >= SacrificeRule.trophyCost
+        case .essence: return abyssEssence >= SacrificeRule.essenceCost
+        }
+    }
+
+    func secondsUntilNextSacrifice(now: Date = Date()) -> TimeInterval {
+        FestivalCalendar.secondsUntilNextDay(now: now)
+    }
+
+    func sacrificePermanentBonus(_ id: String) -> Double {
+        sacrificeBonuses[id] ?? 0
+    }
+
+    func sacrificeBoostRemaining(_ id: String, now: Date = Date()) -> TimeInterval {
+        max(0, (sacrificeBoosts[id] ?? .distantPast).timeIntervalSince(now))
+    }
+
+    func sacrificeBoostActive(_ id: String, now: Date = Date()) -> Bool {
+        sacrificeBoostRemaining(id, now: now) > 0
+    }
+
+    var sacrificeTapMultiplier: Double {
+        sacrificeBoostActive("tapPower") ? 2.0 : 1.0
+    }
+
+    var sacrificeRaidMultiplier: Double {
+        (1 + sacrificePermanentBonus("raidPower"))
+            * (sacrificeBoostActive("raidPower") ? 2.0 : 1.0)
+    }
+
+    var sacrificeFollowerIncomeMultiplier: Double {
+        (1 + sacrificePermanentBonus("followerIncome"))
+            * (sacrificeBoostActive("followerIncome") ? 2.0 : 1.0)
+    }
+
+    var sacrificeCountryIncomeMultiplier: Double {
+        1 + sacrificePermanentBonus("countryIncome")
+    }
+
+    var sacrificeGiftPowerPercent: Int {
+        let permanent = sacrificeBonuses.values.reduce(0.0, +)
+        let temporary = SacrificeBoostDef.all.reduce(0.0) { sum, def in
+            sum + (sacrificeBoostActive(def.id) ? (def.multiplier - 1) : 0)
+        }
+        return Int(((permanent + temporary) * 100).rounded())
+    }
+
+    @discardableResult
+    func offerSacrifice(_ id: String, gift: SacrificeGiftKind, now: Date = Date()) -> Bool {
+        refreshSacrifices(now: now)
+        guard sacrificeOfferedToday == nil,
+              let def = SacrificeOfferingDef.def(id),
+              canAffordSacrifice(def) else { return false }
+        switch def.costKind {
+        case .influence:
+            influence -= sacrificeInfluenceCost
+        case .trophies:
+            raidTrophies -= SacrificeRule.trophyCost
+        case .essence:
+            abyssEssence -= SacrificeRule.essenceCost
+        }
+        sacrificeOfferedToday = id
+        sacrificeGiftToday = gift
+        switch gift {
+        case .temporary:
+            sacrificeBoosts[def.boost.id] = now.addingTimeInterval(SacrificeRule.boostDuration)
+            addChronicle("Подношение «\(def.name)»: дар «\(def.boost.name)» — \(def.boost.desc)", icon: def.boost.symbol)
+        case .permanent:
+            let current = sacrificePermanentBonus(def.permanent.id)
+            sacrificeBonuses[def.permanent.id] = current + SacrificeRule.permanentBonus
+            addChronicle("Подношение «\(def.name)»: вечный дар «\(def.permanent.name)» — \(def.permanent.desc)", icon: def.permanent.symbol)
+        }
+        needsSave = true
+        noteBeyondActivity(0.8)
+        bumpAchievementCounter("sacrifices")
+        if effectsOn { SoundManager.shared.playBell() }
+        if hapticsOn { Haptics.success() }
+        return true
+    }
+
+    private func refreshSacrifices(now: Date = Date()) {
+        let day = FestivalCalendar.dayNumber(since: startedAt, now: now)
+        var changed = false
+        if sacrificeDay != day {
+            sacrificeDay = day
+            if sacrificeOfferedToday != nil || sacrificeGiftToday != nil {
+                sacrificeOfferedToday = nil
+                sacrificeGiftToday = nil
+            }
+            changed = true
+        }
+        let expired = sacrificeBoosts.filter { $0.value <= now }
+        if !expired.isEmpty {
+            for key in expired.keys { sacrificeBoosts.removeValue(forKey: key) }
+            changed = true
+        }
+        if changed { needsSave = true }
+    }
+
+    // MARK: Тот, кто за пределами
+
+    var beyondIncomeMultiplier: Double {
+        (beyondIncomeEnds ?? .distantPast) > Date() ? beyondIncomeFactor : 1.0
+    }
+
+    func beyondIncomeRemaining(now: Date = Date()) -> TimeInterval {
+        max(0, (beyondIncomeEnds ?? .distantPast).timeIntervalSince(now))
+    }
+
+    var beyondDistortionActive: Bool {
+        beyondDistortionKind != nil && (beyondDistortionEnds ?? .distantPast) > Date()
+    }
+
+    func beyondDistortionRemaining(now: Date = Date()) -> TimeInterval {
+        max(0, (beyondDistortionEnds ?? .distantPast).timeIntervalSince(now))
+    }
+
+    var beyondAttentionPercent: Int {
+        Int(beyondAttention.rounded())
+    }
+
+    /// Переставляет буквы в заголовке на время искажения.
+    func beyondDistortedHeading(_ text: String, now: Date = Date()) -> String {
+        guard beyondDistortionActive, beyondDistortionKind == .scramble else { return text }
+        let chars = Array(text)
+        guard chars.count >= 3 else { return text }
+        let bucket = Int(now.timeIntervalSinceReferenceDate * 4)
+        var seed = UInt64(bitPattern: Int64(bucket &* 2654435761)) &+ UInt64(chars.count)
+        func next() -> UInt64 {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return seed
+        }
+        var result = chars
+        let swaps = max(2, min(5, chars.count / 4))
+        for _ in 0..<swaps {
+            let r = next()
+            let i = Int(r % UInt64(chars.count))
+            let j = Int((r >> 17) % UInt64(chars.count))
+            if i != j, result[i] != " ", result[j] != " " {
+                result.swapAt(i, j)
+            }
+        }
+        return String(result)
+    }
+
+    func setBeyondFrequency(_ frequency: BeyondFrequency) {
+        guard beyondFrequency != frequency else { return }
+        beyondFrequency = frequency
+        nextBeyondCheckAt = Date().addingTimeInterval(frequency == .off ? 3600 : beyondInterventionInterval())
+        needsSave = true
+        save()
+    }
+
+    private func noteBeyondActivity(_ amount: Double) {
+        guard amount > 0 else { return }
+        beyondLastActivityAt = Date()
+        let next = min(BeyondRule.maxAttention, max(0, beyondAttention + amount))
+        if abs(next - beyondAttention) > 0.0001 {
+            beyondAttention = next
+            needsSave = true
+        }
+    }
+
+    private func expireBeyond(now: Date = Date()) {
+        var changed = false
+        if let ends = beyondIncomeEnds, ends <= now {
+            beyondIncomeEnds = nil
+            beyondIncomeFactor = 1.0
+            changed = true
+        }
+        if let ends = beyondDistortionEnds, ends <= now {
+            beyondDistortionEnds = nil
+            beyondDistortionKind = nil
+            changed = true
+        }
+        if changed { needsSave = true }
+    }
+
+    private func simulateBeyond(dt: Double, now: Date = Date()) {
+        expireBeyond(now: now)
+        if beyondAttention > 0, now.timeIntervalSince(beyondLastActivityAt) > BeyondRule.idleBeforeDecay {
+            beyondAttention = max(0, beyondAttention - BeyondRule.decayPerSecond * dt)
+            if beyondAttention < 0.0001 { beyondAttention = 0 }
+            needsSave = true
+        }
+        guard beyondFrequency != .off else {
+            if nextBeyondCheckAt < now { nextBeyondCheckAt = now.addingTimeInterval(30) }
+            return
+        }
+        guard now >= nextBeyondCheckAt else { return }
+        if beyondVisit != nil || pendingEvent != nil {
+            nextBeyondCheckAt = now.addingTimeInterval(15)
+            return
+        }
+        guard beyondAttention >= BeyondRule.interventionThreshold else {
+            nextBeyondCheckAt = now.addingTimeInterval(20)
+            return
+        }
+        triggerBeyondIntervention(now: now)
+    }
+
+    private func beyondInterventionInterval() -> TimeInterval {
+        switch beyondFrequency {
+        case .normal: return Double.random(in: BeyondRule.normalInterval)
+        case .rare: return Double.random(in: BeyondRule.rareInterval)
+        case .off: return 3600
+        }
+    }
+
+    private func triggerBeyondIntervention(now: Date = Date()) {
+        let canVisit = beyondAttention >= BeyondRule.visitThreshold && beyondVisit == nil
+        let roll = Double.random(in: 0..<1)
+        var chosen = "whisper"
+        if roll < 0.25 { chosen = "income" }
+        else if roll < 0.50 { chosen = "whisper" }
+        else if roll < 0.70 { chosen = "distortion" }
+        else if roll < 0.85 { chosen = "event" }
+        else { chosen = canVisit ? "visit" : "whisper" }
+        switch chosen {
+        case "income":
+            let magnitude = Double.random(in: BeyondRule.incomeMagnitude)
+            let positive = Bool.random()
+            let factor = 1 + (positive ? magnitude : -magnitude)
+            let duration = Double.random(in: BeyondRule.incomeDuration)
+            beyondIncomeFactor = factor
+            beyondIncomeEnds = now.addingTimeInterval(duration)
+            let pct = Int((magnitude * 100).rounded())
+            let mins = max(1, Int((duration / 60).rounded()))
+            addChronicle("Тот, кто за пределами, \(positive ? "дышит рядом: доход +" : "отвёл взгляд: доход −")\(pct)% на \(mins) мин", icon: "eye.fill")
+        case "distortion":
+            let kind = BeyondDistortionKind.allCases.randomElement() ?? .flicker
+            beyondDistortionKind = kind
+            beyondDistortionEnds = now.addingTimeInterval(Double.random(in: BeyondRule.distortionDuration))
+            beyondWhisperCount += 1
+            let text: String
+            switch kind {
+            case .flicker: text = "мир на миг задрожал и погас"
+            case .eye: text = "в частицах открылся лишний глаз"
+            case .scramble: text = "буквы в заголовках переставились сами"
+            }
+            addChronicle("Тот, кто за пределами, коснулся взглядом: \(text)", icon: "eye.fill")
+        case "event":
+            beyondEventArmed = true
+            beyondWhisperCount += 1
+            addChronicle("Тот, кто за пределами, усмехнулся: «Следующий всплеск будет немного не твоим»", icon: "eye.fill")
+        case "visit":
+            let visit = BeyondVisit(text: makeBeyondVisitText(), createdAt: now)
+            beyondVisit = visit
+        default:
+            beyondWhisperCount += 1
+            addChronicle(makeBeyondWhisper(), icon: "eye.fill")
+        }
+        beyondInterventionsCount += 1
+        beyondAttention = max(0, beyondAttention - Double.random(in: 2...5))
+        nextBeyondCheckAt = now.addingTimeInterval(beyondInterventionInterval())
+        needsSave = true
+    }
+
+    private func makeBeyondWhisper() -> String {
+        let templates: [String] = [
+            "Тот, кто за пределами, шепчет: «\(totalTaps) проповедей… Я слышал каждую».",
+            "Тот, кто за пределами, считает: «\(ownedCountries.count) стран под твоим знаком. Мне видно все».",
+            "Тот, кто за пределами, усмехается: «\(totalRaidsDefeated) разгромленных сект. Ты не устал?».",
+            "Тот, кто за пределами, помнит: «\(rebirths) перерождений. Я помню твои прежние имена».",
+            "Тот, кто за пределами, стучит изнутри: «Ты провёл здесь \(Fmt.duration(playSeconds)). Я жду дольше».",
+            "Тот, кто за пределами, повторяет: «Не смотри в отражение, когда молишься».",
+            "Тот, кто за пределами, шепчет: «Свеча, которую ты зажёг, горит не для меня».",
+            "Тот, кто за пределами, считает твои тени: «Их стало на одну больше».",
+        ]
+        return templates.randomElement() ?? templates[0]
+    }
+
+    private func makeBeyondVisitText() -> String {
+        let hint = makeBeyondWhisper()
+        return "\(hint)\n\nТот, кто за пределами, остановил время и ждёт ответа. Принять знак или отвернуться?"
+    }
+
+    @discardableResult
+    func resolveBeyondVisit(accept: Bool) -> Bool {
+        guard let visit = beyondVisit else { return false }
+        beyondVisit = nil
+        if accept {
+            beyondAcceptedSigns += 1
+            beyondAttention = max(0, beyondAttention - 8)
+            addChronicle("Знак принят. Тот, кто за пределами, на мгновение отвёл взгляд", icon: "eye.fill")
+        } else {
+            beyondTurnedAway += 1
+            beyondAttention = max(0, beyondAttention - 18)
+            addChronicle("Ты отвернулся от знака. Тот, кто за пределами, запомнил это", icon: "eye.fill")
+        }
+        beyondVisitHistory.insert(BeyondVisitRecord(date: Date(), accepted: accept, text: visit.text), at: 0)
+        if beyondVisitHistory.count > BeyondRule.maxVisitHistory {
+            beyondVisitHistory.removeLast(beyondVisitHistory.count - BeyondRule.maxVisitHistory)
+        }
+        nextBeyondCheckAt = Date().addingTimeInterval(beyondInterventionInterval())
+        needsSave = true
+        if hapticsOn { accept ? Haptics.success() : Haptics.warning() }
+        return true
+    }
+
     // MARK: Испытания бездны
 
     var abyssTrialCycleMultiplier: Double {
@@ -3462,6 +4175,7 @@ final class GameState: ObservableObject {
         let need = abyssTrialRequiredPower(def)
         guard raidPower >= need, abyssEssence >= def.essenceCost else { return nil }
         abyssEssence -= def.essenceCost
+        noteBeyondActivity(1.5)
         let reward = abyssTrialInfluenceReward(def)
         let essenceGain = def.essenceReward
         let trophies = def.trophyReward
@@ -3541,7 +4255,7 @@ final class GameState: ObservableObject {
             }
             message = "Чума поразила чужие секты: их сила и паства −12%, вера пала"
         case .goldenRain:
-            let gain = ceil(max(incomePerSecond * 60, tapValue * 20, 25))
+            let gain = ceil(max(incomePerSecond * 45, tapValue * 15, 10))
             influence += gain
             totalInfluence += gain
             runInfluence += gain
@@ -3734,7 +4448,11 @@ final class GameState: ObservableObject {
     var activeSectConflicts: Int { activeConflicts.count }
 
     var nextPersonFollowersNeeded: Double {
-        SectPeopleInfo.joinThreshold(count: sectPeople.count)
+        SectPeopleInfo.joinFollowersThreshold(count: sectPeople.count)
+    }
+
+    var nextPersonInfluenceNeeded: Double {
+        SectPeopleInfo.joinInfluenceThreshold(count: sectPeople.count)
     }
 
     // MARK: Личные дела людей
@@ -3750,7 +4468,7 @@ final class GameState: ObservableObject {
     var activeAffairCount: Int { activeAffairs.count }
 
     private func personalAffairCost() -> Double {
-        ceil(max(50, incomePerSecond * 15))
+        ceil(max(15, incomePerSecond * 15))
     }
 
     private func refreshPersonalAffairs(now: Date = Date()) {
@@ -3915,7 +4633,7 @@ final class GameState: ObservableObject {
     var activeTrainingCount: Int { activeTrainings.count }
 
     func stageTrainingCost(for person: SectPerson) -> Double {
-        ceil(max(200, incomePerSecond * 45) * pow(2.2, Double(person.cardStage)))
+        ceil(max(60, incomePerSecond * 45) * pow(2.2, Double(person.cardStage)))
     }
 
     func stageTrainingDuration(for person: SectPerson) -> TimeInterval {
@@ -3926,7 +4644,7 @@ final class GameState: ObservableObject {
 
     func skillTrainingCost(for person: SectPerson, skillID: String) -> Double {
         let level = person.cardSkillLevel(skillID)
-        return ceil(max(120, incomePerSecond * 30) * pow(1.8, Double(level)))
+        return ceil(max(30, incomePerSecond * 30) * pow(1.8, Double(level)))
     }
 
     func skillTrainingDuration(for person: SectPerson, skillID: String) -> TimeInterval {
@@ -4265,13 +4983,13 @@ final class GameState: ObservableObject {
                 nextFaithIncidentAt = now.addingTimeInterval(Double.random(in: 300...600))
             }
         }
-        if sectPeople.count < SectPeopleInfo.maxPeople,
-           followers >= nextPersonFollowersNeeded,
+        if sectPeople.count < sectPeopleLimit,
+           (followers >= nextPersonFollowersNeeded || totalInfluence >= nextPersonInfluenceNeeded),
            now >= nextPersonAt {
             let person = SectPeopleInfo.generate(now: now)
             sectPeople.append(person)
             linkNewPerson(person, now: now)
-            nextPersonAt = now.addingTimeInterval(Double.random(in: 120...300))
+            nextPersonAt = now.addingTimeInterval(Double.random(in: 300...720))
             let role = PersonRoleDef.def(person.roleTier)?.name ?? "Послушник"
             let bonus = personBonusValue(person) * 100
             addChronicle("В секту вступил новый человек: \(person.name) — \(role), дар: +\(Fmt.n(bonus, decimals: 1))% \(person.kind.bonusLabel)", icon: roleSymbol(person))
@@ -4455,6 +5173,125 @@ final class GameState: ObservableObject {
         Double(starsTotalLevels) * (1 + starPowerUpgradeAdd)
     }
 
+    // MARK: Проклятия побеждённых сект
+
+    static func sectCurseKind(for def: RaidTargetDef) -> SectCurseKind {
+        let index = RaidTargetDef.all.firstIndex(where: { $0.id == def.id }) ?? 0
+        return SectCurseKind.allCases[index % SectCurseKind.allCases.count]
+    }
+
+    static func sectCurseBaseDuration(for targetID: String) -> TimeInterval {
+        let index = RaidTargetDef.all.firstIndex(where: { $0.id == targetID }) ?? 0
+        let span = Self.sectCurseBaseMinutesRange.upperBound - Self.sectCurseBaseMinutesRange.lowerBound + 1
+        let minutes = Self.sectCurseBaseMinutesRange.lowerBound + (index % span)
+        return TimeInterval(minutes * 60)
+    }
+
+    var activeSectCurses: [SectCurse] {
+        let now = Date()
+        return sectCurses.values
+            .filter { $0.endsAt > now }
+            .sorted { $0.endsAt < $1.endsAt }
+    }
+
+    func activeSectCurse(_ targetID: String, now: Date = Date()) -> SectCurse? {
+        guard let curse = sectCurses[targetID], curse.endsAt > now else { return nil }
+        return curse
+    }
+
+    private func sectCursePenalty(ofKind kind: SectCurseKind, now: Date = Date()) -> Double {
+        let total = sectCurses.values
+            .filter { $0.kind == kind && $0.endsAt > now }
+            .reduce(0.0) { $0 + $1.penalty }
+        return min(0.9, total)
+    }
+
+    var sectCurseFollowerIncomeFactor: Double {
+        1 - sectCursePenalty(ofKind: .fadedFlocks)
+    }
+
+    var sectCurseFollowerRateFactor: Double {
+        1 - sectCursePenalty(ofKind: .emptyPews)
+    }
+
+    var sectCurseRaidPowerFactor: Double {
+        1 - sectCursePenalty(ofKind: .shakingRanks)
+    }
+
+    func canRemoveSectCurse(_ targetID: String, withTrophies: Bool) -> Bool {
+        guard activeSectCurse(targetID) != nil else { return false }
+        return withTrophies
+            ? raidTrophies >= Self.sectCurseRemovalTrophyCost
+            : abyssEssence >= Self.sectCurseRemovalEssenceCost
+    }
+
+    @discardableResult
+    func removeSectCurse(_ targetID: String, withTrophies: Bool) -> Bool {
+        guard let curse = activeSectCurse(targetID) else { return false }
+        let paymentText: String
+        if withTrophies {
+            guard raidTrophies >= Self.sectCurseRemovalTrophyCost else { return false }
+            raidTrophies -= Self.sectCurseRemovalTrophyCost
+            paymentText = "1 трофей"
+        } else {
+            guard abyssEssence >= Self.sectCurseRemovalEssenceCost else { return false }
+            abyssEssence -= Self.sectCurseRemovalEssenceCost
+            paymentText = "1 эссенцию бездны"
+        }
+        sectCurses.removeValue(forKey: targetID)
+        addChronicle("Проклятие «\(curse.kind.name)» снято с секты за \(paymentText)", icon: "sparkles")
+        needsSave = true
+        if hapticsOn { Haptics.success() }
+        return true
+    }
+
+    @discardableResult
+    private func applySectCurse(for def: RaidTargetDef, tier: Int, now: Date = Date()) -> String {
+        let kind = Self.sectCurseKind(for: def)
+        let baseDuration = Self.sectCurseBaseDuration(for: def.id)
+        let clampedTier = max(1, tier)
+        let existing = sectCurses[def.id]
+        let wasActive = existing.map { $0.endsAt > now } ?? false
+        var curse = existing ?? SectCurse(kind: kind,
+                                          targetID: def.id,
+                                          targetName: def.name,
+                                          tier: clampedTier,
+                                          endsAt: now)
+        curse.kind = kind
+        curse.targetID = def.id
+        curse.targetName = def.name
+        curse.tier = max(1, clampedTier)
+        if wasActive {
+            curse.endsAt = max(now, curse.endsAt).addingTimeInterval(baseDuration * Self.sectCurseRepeatDurationStep)
+        } else {
+            let repeatIndex = max(0, clampedTier - 1)
+            let duration = baseDuration * (1 + Self.sectCurseRepeatDurationStep * Double(repeatIndex))
+            curse.endsAt = now.addingTimeInterval(duration)
+        }
+        sectCurses[def.id] = curse
+        let effect = kind.effectText(percent: curse.penaltyPercent)
+        let remaining = Fmt.duration(curse.remaining(now: now))
+        if wasActive {
+            addChronicle("Проклятие «\(kind.name)» усилилось после разгрома \(def.name): \(effect) на \(remaining)", icon: "exclamationmark.triangle.fill")
+        } else if clampedTier > 1 {
+            addChronicle("Проклятие «\(kind.name)» снова пало на секту после разгрома \(def.name): \(effect) на \(remaining) (усилено повтором)", icon: "exclamationmark.triangle.fill")
+        } else {
+            addChronicle("Проклятие «\(kind.name)» пало на секту после разгрома \(def.name): \(effect) на \(remaining)", icon: "exclamationmark.triangle.fill")
+        }
+        needsSave = true
+        return "Проклятие «\(kind.name)»: \(effect) на \(remaining)"
+    }
+
+    private func refreshSectCurses(now: Date = Date()) {
+        let expired = sectCurses.filter { $0.value.endsAt <= now }
+        guard !expired.isEmpty else { return }
+        for (targetID, curse) in expired {
+            sectCurses.removeValue(forKey: targetID)
+            addChronicle("Проклятие «\(curse.kind.name)» рассеялось", icon: "sparkles")
+        }
+        needsSave = true
+    }
+
     // MARK: Рейды на другие секты
 
     func raidState(_ id: String) -> RaidTargetState {
@@ -4480,6 +5317,10 @@ final class GameState: ObservableObject {
             * familiarRaidMultiplier
             * reliquaryRaidMultiplier
             * powerSphereMultiplier
+            * buildingsRaidMultiplier
+            * raidRewardRaidMultiplier
+            * sectCurseRaidPowerFactor
+            * sacrificeRaidMultiplier
         return econ * boost
     }
 
@@ -4492,21 +5333,40 @@ final class GameState: ObservableObject {
         return def.maxPower(defeated: raidState(targetID).defeated)
     }
 
-    func raidOperationCost(_ op: RaidOperationDef, targetID: String) -> Double {
+    func raidOperationDefs(for targetID: String) -> [RaidTargetOperationDef] {
+        guard let def = RaidTargetDef.def(targetID) else { return [] }
+        return def.operations
+    }
+
+    func raidOperationDef(_ opID: RaidOpID, targetID: String) -> RaidTargetOperationDef? {
+        raidOperationDefs(for: targetID).first(where: { $0.op == opID })
+    }
+
+    func raidOperationCost(_ op: RaidTargetOperationDef, targetID: String) -> Double {
         guard RaidTargetDef.def(targetID) != nil else { return .infinity }
         let base = raidTargetMaxPower(targetID) * op.costFactor
         return ceil(base * (1 - costDiscount))
     }
 
-    func raidSuccessChance(_ op: RaidOperationDef, targetID: String) -> Double {
+    func raidOperationAffinity(_ targetID: String, op: RaidOpID) -> RaidOpAffinity? {
+        guard targetID != RaidTargetDef.mainRivalID else { return nil }
+        return RaidTargetDef.def(targetID)?.operationAffinity(for: op)
+    }
+
+    func raidSuccessChance(_ op: RaidTargetOperationDef, targetID: String) -> Double {
         let st = raidState(targetID)
         let defense = max(st.power, 1) * op.difficulty
         let p = raidPower / (raidPower + defense)
-        return min(0.95, max(0.05, p))
+        let affinityDelta = raidOperationAffinity(targetID, op: op.op)?.chanceDelta ?? 0
+        return min(0.95, max(0.05, p + affinityDelta))
     }
 
-    func raidCooldownRemaining(_ op: RaidOperationDef) -> TimeInterval {
-        max(0, (raidCooldowns[op.id.rawValue] ?? .distantPast).timeIntervalSinceNow)
+    private func raidCooldownKey(_ targetID: String, _ op: RaidOpID) -> String {
+        "\(targetID)|\(op.rawValue)"
+    }
+
+    func raidCooldownRemaining(targetID: String, op: RaidOpID) -> TimeInterval {
+        max(0, (raidCooldowns[raidCooldownKey(targetID, op)] ?? .distantPast).timeIntervalSinceNow)
     }
 
     func raidRequirementText(_ op: RaidOperationDef) -> String? {
@@ -4519,93 +5379,171 @@ final class GameState: ObservableObject {
         return nil
     }
 
+    func raidWeakening(_ targetID: String) -> Double {
+        guard let def = RaidTargetDef.def(targetID) else { return 0 }
+        let st = raidState(targetID)
+        return st.weakening(def: def, maxPower: raidTargetMaxPower(targetID))
+    }
+
+    func raidStage(_ targetID: String) -> RaidWeakeningStage {
+        RaidWeakeningStage.stage(for: raidWeakening(targetID))
+    }
+
+    private func raidOperationUnlocked(_ op: RaidTargetOperationDef, def: RaidTargetDef,
+                                       state st: RaidTargetState, maxPower: Double) -> Bool {
+        switch op.unlock {
+        case .always:
+            return true
+        case .afterSuccess(let previous, let count):
+            return (st.opSuccesses?[previous.rawValue] ?? 0) >= count
+        case .stage(let value):
+            return st.stage(def: def, maxPower: maxPower).rawValue >= max(0, min(3, value))
+        case .archivesDestroyed(let count):
+            let maxArchives = max(def.baseArchives + st.defeated, 1)
+            return (maxArchives - min(st.archives, maxArchives)) >= count
+        case .faithBelow(let value):
+            return st.morale <= value * 100
+        case .followersBelow(let value):
+            return st.followers <= max(maxPower * 4, 1) * value
+        case .powerBelow(let value):
+            return st.power <= max(maxPower, 1) * value
+        }
+    }
+
+    func isRaidOperationUnlocked(_ op: RaidTargetOperationDef, targetID: String) -> Bool {
+        guard let def = RaidTargetDef.def(targetID) else { return false }
+        return raidOperationUnlocked(op, def: def, state: raidState(targetID),
+                                     maxPower: raidTargetMaxPower(targetID))
+    }
+
+    func raidOperationLockReason(_ op: RaidTargetOperationDef, targetID: String) -> String? {
+        guard let def = RaidTargetDef.def(targetID) else { return "Цель недоступна" }
+        if !raidOperationUnlocked(op, def: def, state: raidState(targetID),
+                                  maxPower: raidTargetMaxPower(targetID)) {
+            return op.unlock.requirementText()
+        }
+        return raidRequirementText(op.baseDef)
+    }
+
     @discardableResult
     func performRaidOperation(_ opID: RaidOpID, targetID: String) -> RaidOutcome? {
-        guard let op = RaidOperationDef.def(opID), let def = RaidTargetDef.def(targetID) else { return nil }
+        guard let def = RaidTargetDef.def(targetID),
+              let op = raidOperationDef(opID, targetID: targetID) else { return nil }
         let isMainRival = targetID == RaidTargetDef.mainRivalID
-        guard raidRequirementText(op) == nil else { return nil }
-        guard raidCooldownRemaining(op) <= 0 else { return nil }
+        guard isRaidOperationUnlocked(op, targetID: targetID) else { return nil }
+        guard raidRequirementText(op.baseDef) == nil else { return nil }
+        let cooldownKey = raidCooldownKey(targetID, opID)
+        guard (raidCooldowns[cooldownKey] ?? .distantPast).timeIntervalSinceNow <= 0 else { return nil }
         var st = raidState(targetID)
         guard st.power > 0 || isMainRival else { return nil }
         let cost = raidOperationCost(op, targetID: targetID)
         guard influence >= cost else { return nil }
 
-        influence -= cost
-        raidCooldowns[op.id.rawValue] = Date().addingTimeInterval(op.cooldown)
-        let success = Double.random(in: 0..<1) <= raidSuccessChance(op, targetID: targetID)
-        let weakness = dossierWeaknessBonus(targetID, op: op.id)
-        let mult = (success ? 1.0 : 0.25) * weakness
         let maxP = raidTargetMaxPower(targetID)
+        let maxF = max(maxP * 4, 1)
+        let maxA = max(def.baseArchives + st.defeated, 1)
         let targetName = isMainRival ? rivalName : def.name
+        let stageBefore = st.stage(def: def, maxPower: maxP)
+        let weakeningBefore = st.weakening(def: def, maxPower: maxP)
+        let unlockedBefore = Set(def.operations
+            .filter { raidOperationUnlocked($0, def: def, state: st, maxPower: maxP) }
+            .map(\.op))
+
+        influence -= cost
+        raidCooldowns[cooldownKey] = Date().addingTimeInterval(op.cooldown)
+
+        let success = Double.random(in: 0..<1) <= raidSuccessChance(op, targetID: targetID)
         var loot: Double = 0
         var gainedFollowers: Double = 0
-        var trophy = false
+        var trophiesGained = 0
+        var essenceGain = 0
+        var counterText: String?
+        var counterEffect: String?
+        var consequences: [String] = []
 
         // Награда операции: фиксированная часть по уровню цели плюс
-        // ограниченный процент дохода (не больше 60 секунд дохода за операцию).
+        // ограниченный процент дохода (не больше 20 секунд дохода за операцию).
         func operationReward(fixed: Double, incomeSeconds: Double, factor: Double) -> Double {
             SideReward.influence(fixed: fixed * factor,
                                  incomeSeconds: min(SideReward.maxIncomeSeconds, incomeSeconds * factor),
                                  income: incomePerSecond)
         }
 
-        switch op.id {
-        case .raid:
-            st.power -= st.power * 0.08 * mult
-            loot = operationReward(fixed: maxP * 0.01, incomeSeconds: 1.5, factor: mult)
-        case .arson:
-            st.power -= st.power * 0.05 * mult
-            st.morale -= 12 * mult
-        case .purge:
-            st.followers -= st.followers * 0.20 * mult
-            st.power -= st.power * 0.04 * mult
-        case .archives:
-            if success, st.archives > 0 { st.archives -= 1 }
-            st.power -= st.power * 0.02 * mult
-        case .indoctrinate:
-            let convert = st.followers * 0.05 * mult
-            st.followers -= convert
-            gainedFollowers += convert
-            st.morale -= 8 * mult
-        case .blackPR:
-            st.reputation -= 20 * mediaBoost * mult
-            st.power -= st.power * 0.03 * mult
-        case .bribe:
-            st.power -= st.power * 0.04 * mult
-            st.morale -= 6 * mult
-        case .espionage:
-            loot = operationReward(fixed: cost * 0.6, incomeSeconds: 1.0, factor: mult)
-            st.power -= st.power * 0.02 * mult
-        case .relicTheft:
-            if st.archives > 0 {
-                if success {
-                    st.archives -= 1
-                    trophy = true
-                    loot = operationReward(fixed: maxP * 0.02, incomeSeconds: 0.5, factor: weakness)
-                }
-            } else {
-                loot = operationReward(fixed: maxP * 0.01, incomeSeconds: 0.5, factor: mult)
+        if success {
+            let weakness = dossierWeaknessBonus(targetID, op: op.op)
+            let affinityMul = raidOperationAffinity(targetID, op: op.op)?.effectMultiplier ?? 1.0
+            let mult = weakness * affinityMul
+            if op.powerDamage > 0 {
+                st.power -= maxP * op.powerDamage * mult
+                consequences.append("Сила −\(Fmt.rate(op.powerDamage * mult * 100))%")
             }
-        case .exposure:
-            st.reputation -= 30 * (1 + starPower * 0.05) * mult
-            st.power -= st.power * 0.07 * mult
-            st.morale -= 10 * mult
-        case .crusade:
-            st.power -= st.power * 0.25 * mult
-            st.morale -= 15 * mult
-            loot = operationReward(fixed: maxP * 0.03, incomeSeconds: 1.5, factor: mult)
+            if op.followersDamage > 0 {
+                let amount = maxF * op.followersDamage * mult
+                if op.op == .indoctrinate {
+                    let convert = min(st.followers, amount)
+                    st.followers -= convert
+                    gainedFollowers += convert
+                    consequences.append("Паства −\(Fmt.rate(op.followersDamage * mult * 100))%, к тебе ушло \(Fmt.n(convert, decimals: 1)) учеников")
+                } else {
+                    st.followers -= amount
+                    consequences.append("Паства −\(Fmt.rate(op.followersDamage * mult * 100))%")
+                }
+            }
+            if op.archiveDamage > 0 {
+                let before = st.archives
+                st.archives = max(0, st.archives - op.archiveDamage)
+                if before > st.archives {
+                    consequences.append("Архивы −\(before - st.archives)")
+                }
+            }
+            if op.moraleDamage > 0 {
+                st.morale -= op.moraleDamage * mult
+                consequences.append("Вера паствы −\(Fmt.rate(op.moraleDamage * mult))")
+            }
+            if op.reputationDamage > 0 {
+                let repBoost: Double
+                switch op.op {
+                case .blackPR: repBoost = mediaBoost
+                case .exposure: repBoost = 1 + starPower * 0.05
+                default: repBoost = 1
+                }
+                st.reputation -= op.reputationDamage * repBoost * mult
+                consequences.append("Репутация −\(Fmt.rate(op.reputationDamage * repBoost * mult))")
+            }
+            if op.lootFactor > 0 {
+                loot = operationReward(fixed: maxP * op.lootFactor,
+                                       incomeSeconds: min(1.5, max(0.4, op.lootFactor * 60)),
+                                       factor: mult)
+            }
+            if op.trophyReward > 0 { trophiesGained += op.trophyReward }
+            if op.essenceReward > 0 { essenceGain += op.essenceReward }
+            st.opSuccesses = st.opSuccesses ?? [:]
+            st.opSuccesses?[opID.rawValue, default: 0] += 1
+        } else {
+            // Контрмера секты: провал не наносит урона, а цель восстанавливает часть сил.
+            let cm = def.countermeasure
+            counterText = cm.text
+            counterEffect = cm.effectSummary
+            st.power = min(maxP, st.power + maxP * cm.powerRestore)
+            st.followers = min(maxF, st.followers + maxF * cm.followerRestore)
+            st.archives = min(maxA, st.archives + cm.archiveRestore)
+            st.morale = min(100, st.morale + cm.moraleRestore)
+            st.reputation = min(100, st.reputation + cm.reputationRestore)
         }
 
         st.power = max(0, st.power)
         st.followers = max(0, st.followers)
         st.morale = max(0, min(100, st.morale))
         st.reputation = max(0, min(100, st.reputation))
-        st.archives = max(0, st.archives)
+        st.archives = max(0, min(maxA, st.archives))
 
+        let postWeakening = st.weakening(def: def, maxPower: maxP)
+        let postStage = RaidWeakeningStage.stage(for: postWeakening)
         var defeated = false
         var totalLoot = loot
-        var essenceGain = 0
-        if st.power <= maxP * 0.01 {
+        var rewardNote = ""
+        var curseNote: String?
+        if st.power <= maxP * 0.01 || postWeakening >= 0.80 {
             defeated = true
             totalLoot += SideReward.influence(fixed: maxP * 0.2, incomeSeconds: 4, income: incomePerSecond)
             st.defeated += 1
@@ -4615,28 +5553,53 @@ final class GameState: ObservableObject {
             st.archives = def.baseArchives + st.defeated
             st.morale = 100
             st.reputation = 100
-            raidTrophies += 1
+            trophiesGained += 1
             totalRaidsDefeated += 1
             if isMainRival {
                 rivalWavePower = newMax
-                essenceGain = scaledDefeatEssence(min(6, 2 + st.defeated))
+                essenceGain += scaledDefeatEssence(min(6, 2 + st.defeated))
                 addChronicle("\(targetName) разгромлены! Новая волна сильнее втрое, трофей +2% дохода, эссенция бездны +\(essenceGain)", icon: "shield.fill")
             } else {
-                essenceGain = scaledDefeatEssence((RaidTargetDef.all.firstIndex(where: { $0.id == def.id }) ?? 0) + 1)
+                essenceGain += scaledDefeatEssence((RaidTargetDef.all.firstIndex(where: { $0.id == def.id }) ?? 0) + 1)
                 addChronicle("\(def.name) разгромлена! Новая волна сильнее втрое, трофей +2% дохода, эссенция бездны +\(essenceGain)", icon: "shield.fill")
+                curseNote = applySectCurse(for: def, tier: st.defeated)
+                if let reward = def.uniqueReward, !claimedRaidRewards.contains(def.id) {
+                    claimedRaidRewards.insert(def.id)
+                    switch reward.kind {
+                    case .tap, .income, .followers, .raidPower:
+                        break
+                    case .trophies(let amount):
+                        trophiesGained += amount
+                    case .essence(let amount):
+                        essenceGain += amount
+                    }
+                    rewardNote = "Уникальная награда: «\(reward.name)» — \(reward.desc)"
+                    addChronicle("Уникальная награда за разгром \(def.name): «\(reward.name)» — \(reward.desc)", icon: reward.symbol)
+                }
             }
-            abyssEssence += essenceGain
             if effectsOn { SoundManager.shared.playBell() }
             if hapticsOn { Haptics.success() }
         } else {
             if hapticsOn { success ? Haptics.purchase() : Haptics.warning() }
         }
-        if trophy {
-            raidTrophies += 1
-            addChronicle("Похищена реликвия у \(targetName): трофей +2% ко всему доходу", icon: "diamond.fill")
-        }
+
         raidTargets[targetID] = st
 
+        let finalMaxPower = isMainRival ? max(rivalWavePower, st.power, 1) : def.maxPower(defeated: st.defeated)
+        let unlockedNames = def.operations
+            .filter { !unlockedBefore.contains($0.op)
+                && raidOperationUnlocked($0, def: def, state: st, maxPower: finalMaxPower) }
+            .map(\.name)
+        if !unlockedNames.isEmpty {
+            addChronicle("Открыты новые операции против \(targetName): \(unlockedNames.joined(separator: ", "))", icon: "lock.open.fill")
+        }
+        if trophiesGained > 0 {
+            raidTrophies += trophiesGained
+            addChronicle("Трофей добыт: «\(op.name)» против \(targetName), +\(trophiesGained) трофея", icon: "diamond.fill")
+        }
+        if essenceGain > 0 {
+            abyssEssence += essenceGain
+        }
         if totalLoot > 0 {
             influence += totalLoot
             totalInfluence += totalLoot
@@ -4652,18 +5615,30 @@ final class GameState: ObservableObject {
         if success { totalRaidsWon += 1 } else { totalRaidsLost += 1 }
         weeklyAttacks += 1
         needsSave = true
+        noteBeyondActivity(success ? (defeated ? 2.4 : 0.6) : 0.15)
 
         let resultText: String
         if defeated {
             let defeatTitle = isMainRival ? "Соперник разгромлен" : "Секта разгромлена"
-            resultText = "\(defeatTitle)! Добыча: +\(Fmt.n(totalLoot)) влияния · эссенция бездны +\(essenceGain)\(trophy ? ", трофей" : "")"
+            var parts = ["\(defeatTitle)!", "Добыча: +\(Fmt.n(totalLoot)) влияния"]
+            if essenceGain > 0 { parts.append("эссенция бездны +\(essenceGain)") }
+            if trophiesGained > 0 { parts.append("трофеи +\(trophiesGained)") }
+            if !rewardNote.isEmpty { parts.append(rewardNote) }
+            resultText = parts.joined(separator: " · ")
         } else if success {
-            var parts = [op.effectText, "Добыча: +\(Fmt.n(totalLoot)) влияния"]
-            if gainedFollowers > 0 { parts.append("+\(Fmt.n(gainedFollowers, decimals: 1)) учеников") }
-            if trophy { parts.append("трофей +2% дохода") }
+            var parts = consequences
+            parts.append("Добыча: +\(Fmt.n(totalLoot)) влияния")
+            if essenceGain > 0 { parts.append("эссенция +\(essenceGain)") }
+            if trophiesGained > 0 { parts.append("трофеи +\(trophiesGained)") }
+            if !unlockedNames.isEmpty { parts.append("Открыты операции: \(unlockedNames.joined(separator: ", "))") }
             resultText = parts.joined(separator: " · ")
         } else {
-            resultText = "Операция сорвалась. Частичный эффект, добыча +\(Fmt.n(totalLoot))."
+            var parts = ["Операция сорвалась."]
+            if let counterText {
+                let effect = counterEffect ?? ""
+                parts.append("«\(targetName)»: \(counterText)\(effect.isEmpty ? "" : " (\(effect))")")
+            }
+            resultText = parts.joined(separator: " ")
         }
         return RaidOutcome(success: success,
                            operationName: op.name,
@@ -4671,9 +5646,22 @@ final class GameState: ObservableObject {
                            text: resultText,
                            influenceGain: totalLoot,
                            followersGain: gainedFollowers,
-                           trophy: trophy,
+                           trophy: trophiesGained > 0,
                            defeated: defeated,
-                           isMainRival: isMainRival)
+                           isMainRival: isMainRival,
+                           opID: opID,
+                           targetID: targetID,
+                           essenceGain: essenceGain,
+                           trophyGain: trophiesGained,
+                           weakeningBefore: weakeningBefore,
+                           weakeningAfter: defeated ? 1 : postWeakening,
+                           stageBefore: stageBefore,
+                           stageAfter: defeated ? .onEdge : postStage,
+                           countermeasureText: counterText,
+                           countermeasureEffect: counterEffect,
+                           unlockedOperations: unlockedNames,
+                           consequences: consequences,
+                           curseNote: curseNote)
     }
 
     private func simulateRaids(dt: Double) {
@@ -4763,12 +5751,22 @@ final class GameState: ObservableObject {
     }
 
     /// Базовый порог первой печати за забег.
-    static let sealThresholdBase = 1_000_000.0
+    static let sealThresholdBase = 5_000_000.0
+    /// Престиж открывается не раньше чем через столько секунд после начала забега.
+    static let rebirthUnlockSeconds: TimeInterval = 4 * 24 * 3600
+
+    /// Сколько осталось до открытия перерождения в текущем забеге.
+    var prestigeUnlockRemaining: TimeInterval {
+        max(0, Self.rebirthUnlockSeconds - Date().timeIntervalSince(runStartedAt))
+    }
+
+    var isPrestigeUnlocked: Bool { prestigeUnlockRemaining <= 0 }
 
     /// Печатей за перерождение: одна за каждое удвоение влияния за забег
-    /// (1М, 2М, 4М, 8М…), а не за каждый порядок величины.
+    /// (5М, 10М, 20М, 40М…), а не за каждый порядок величины.
+    /// До открытия престижа печати не начисляются.
     func sealsForRebirth() -> Int {
-        guard runInfluence >= Self.sealThresholdBase else { return 0 }
+        guard isPrestigeUnlocked, runInfluence >= Self.sealThresholdBase else { return 0 }
         let doublings = floor(log2(runInfluence / Self.sealThresholdBase))
         return Int(min(60, max(0, doublings))) + 1
     }
@@ -4790,8 +5788,9 @@ final class GameState: ObservableObject {
         guard earned > 0 else { return }
         seals += earned
         rebirths += 1
+        noteBeyondActivity(15.0)
         influence = 0
-        usdt = max(150, startCapital)
+        usdt = max(0, startCapital)
         followers = 0
         levels = [:]
         upgradeCooldowns = [:]
@@ -4799,7 +5798,7 @@ final class GameState: ObservableObject {
         cooldownEnds = [:]
         let others = RivalArchetype.allCases.filter { $0 != rivalArchetype }
         rivalArchetype = others.randomElement() ?? .prophets
-        resetMainRivalTarget(power: max(rivalInfluence * 1.5, 500))
+        resetMainRivalTarget(power: max(rivalInfluence * 1.5, 25))
         rivalStartBoostUntil = Date().addingTimeInterval(600)
         nextRivalActionAt = Date().addingTimeInterval(Double.random(in: rivalPersona.actionInterval))
         let rivalText = "Соперник переродился: \(rivalName) выходят на охоту быстрее"
@@ -4810,10 +5809,13 @@ final class GameState: ObservableObject {
         addChronicle(rivalText, icon: "moon.stars.fill")
         ownedCountries = []
         branches = [:]
+        branchStructureLevels = [:]
+        branchStructureEnds = [:]
         sphereSegments = [:]
         missions = []
         missionCompletedCountries = []
         runInfluence = 0
+        runStartedAt = Date()
         channelLevels = [:]
         mediaLevels = [:]
         starLevels = [:]
@@ -4846,6 +5848,7 @@ final class GameState: ObservableObject {
         blackMarketRaidEnds = nil
         templeShields = 0
         templeRaidPenaltyEnds = nil
+        sectCurses = [:]
         nextTempleRaidAt = Date().addingTimeInterval(Double.random(in: Self.templeRaidMinInterval...Self.templeRaidMaxInterval))
         offlineGains = nil
         needsSave = true
@@ -4885,7 +5888,7 @@ final class GameState: ObservableObject {
     /// Награды всплесков крупнее: каналы, отдел пропаганды, медиаимперия, обряд, праздник и Зеркало проповедника.
     /// Множитель ограничен, чтобы награды не росли бесконтрольно.
     var eventRewardMultiplier: Double {
-        min(3.0, (1 + 0.12 * Double(channelTotalLevels)) * (1 + eventRewardUpgradeAdd) * mediaBoost * eventRewardRitualBoost * festivalEventMultiplier * cryptEventMultiplier * peopleEventMultiplier * worldEraEventMultiplier * familiarEventMultiplier * reliquaryEventMultiplier * mediaSphereMultiplier * starsSphereMultiplier)
+        min(3.0, (1 + 0.12 * Double(channelTotalLevels)) * (1 + eventRewardUpgradeAdd) * mediaBoost * eventRewardRitualBoost * festivalEventMultiplier * cryptEventMultiplier * peopleEventMultiplier * worldEraEventMultiplier * familiarEventMultiplier * reliquaryEventMultiplier * mediaSphereMultiplier * starsSphereMultiplier * buildingsEventMultiplier)
     }
 
     @discardableResult
@@ -4905,7 +5908,8 @@ final class GameState: ObservableObject {
     // MARK: Служки
 
     func acolyteCost() -> Double {
-        ceil(AcolyteInfo.baseCost * pow(AcolyteInfo.growth, Double(acolytes)))
+        let seconds = min(ProgressionBalance.maxPurchaseSeconds, 90 + 10 * Double(acolytes))
+        return max(ProgressionBalance.minUsdtPrice, incomePerSecond * seconds)
     }
 
     @discardableResult
@@ -4997,7 +6001,7 @@ final class GameState: ObservableObject {
 
     private func rivalRate() -> Double {
         if rivalStunned {
-            return -max(0.1, rivalInfluence * 0.0003)
+            return -max(0.1, rivalInfluence * 0.0003) * ProgressionBalance.moneyScale
         }
         var rate = max(0.5, rivalInfluence * 0.001)
         rate *= rivalPersona.rateFactor
@@ -5007,11 +6011,11 @@ final class GameState: ObservableObject {
         if (raidTargets[RaidTargetDef.mainRivalID]?.archives ?? 0) <= 0 {
             rate *= 0.35
         }
-        return rate
+        return rate * ProgressionBalance.moneyScale
     }
 
     private func captureNeed(for def: CountryDef) -> Double {
-        def.cost * rivalPersona.captureNeedFactor
+        countryBaseIncome(def) * 900 * rivalPersona.captureNeedFactor
     }
 
     /// Скорость роста соперника с учётом стражей границ у его цели.
@@ -5020,7 +6024,7 @@ final class GameState: ObservableObject {
         guard base > 0 else { return base }
         guard let target = rivalTargetCountry() else { return base }
         if isCountryProtectedByGuards(target) { return base }
-        return base * borderGuardSlowdown(target)
+        return base * borderGuardSlowdown(target) * branchShelterSlowdown(countryID: target)
     }
 
     private func simulateRival(dt: Double) {
@@ -5084,7 +6088,7 @@ final class GameState: ObservableObject {
     private func rivalTargetCountry() -> String? {
         ownedCountries
             .compactMap { CountryDef.def($0) }
-            .min(by: { $0.cost < $1.cost })?
+            .min(by: { $0.income < $1.income })?
             .id
     }
 
@@ -5092,6 +6096,7 @@ final class GameState: ObservableObject {
         guard let def = CountryDef.def(id) else { return }
         ownedCountries.remove(id)
         branches[id] = 0
+        clearBranchStructures(countryID: id)
         legateCountries.remove(id)
         legateNextAt.removeValue(forKey: id)
         borderGuards.removeValue(forKey: id)
@@ -5125,7 +6130,7 @@ final class GameState: ObservableObject {
     func chooseArchetype(_ id: RivalArchetype) -> Bool {
         guard rivalArchetype != id else { return false }
         rivalArchetype = id
-        resetMainRivalTarget(power: max(rivalInfluence * 0.25, 100))
+        resetMainRivalTarget(power: max(rivalInfluence * 0.25, 5))
         nextRivalActionAt = Date().addingTimeInterval(Double.random(in: rivalPersona.actionInterval))
         let text = "Соперник сменил лик: теперь это \(rivalName)"
         rivalFeed.insert(ChronicleEntry(id: UUID(), date: Date(), text: text, icon: "theatermasks.fill"), at: 0)
@@ -5229,7 +6234,7 @@ final class GameState: ObservableObject {
     }
 
     private func trackWeeklyIncome(_ dt: Double) {
-        let mult = sectLifeIncomeMultiplier
+        let mult = sectLifeIncomeMultiplier * raidRewardIncomeMultiplier
         let parts: [(String, Double)] = [
             ("followers", followerIncomePerSecond * mult),
             ("countries", countryIncomePerSecond * mult),
@@ -5247,15 +6252,15 @@ final class GameState: ObservableObject {
     // MARK: События и летопись
 
     private func eventFixedReward(_ factor: Double) -> Double {
-        ceil(10 * (1 + 0.12 * Double(eventSystemLevel)) * factor)
+        ceil(4 * (1 + 0.06 * Double(eventSystemLevel)) * factor)
     }
 
     private func eventFixedFollowers(_ factor: Double) -> Double {
-        ceil(2 * (1 + 0.10 * Double(eventSystemLevel)) * factor)
+        0.5 * (1 + 0.05 * Double(eventSystemLevel)) * factor
     }
 
     /// Награда события: фиксированная часть по уровню системы плюс
-    /// ограниченный процент дохода (не больше 60 секунд дохода за событие).
+    /// ограниченный процент дохода (не больше 20 секунд дохода за событие).
     private func eventInfluenceReward(fixedFactor: Double, incomeSeconds: Double) -> Double {
         let fixed = eventFixedReward(fixedFactor) * eventRewardMultiplier
         let seconds = min(SideReward.maxIncomeSeconds, incomeSeconds * eventRewardMultiplier)
@@ -5277,6 +6282,30 @@ final class GameState: ObservableObject {
     }
 
     private func makeEvent() -> PendingEvent {
+        let event = makeBaseEvent()
+        guard beyondEventArmed else { return event }
+        beyondEventArmed = false
+        needsSave = true
+        guard event.choices.count >= 2 else { return event }
+        let labels = [
+            "Ответить тому, кто за пределами",
+            "Подчиниться чужому взгляду",
+            "Зажечь свечу для Того, кто за пределами",
+            "Сделать вид, что не заметил глаза",
+        ]
+        var choices = event.choices
+        let original = choices[1]
+        choices[1] = EventChoice(label: labels.randomElement() ?? labels[0],
+                                 influence: original.influence,
+                                 followersDelta: original.followersDelta)
+        addChronicle("Тот, кто за пределами, подменил вариант всплеска «\(event.title)»", icon: "eye.fill")
+        return PendingEvent(title: event.title,
+                            body: event.body + " По краю кадра кто-то смотрит.",
+                            symbol: event.symbol,
+                            choices: choices)
+    }
+
+    private func makeBaseEvent() -> PendingEvent {
         switch Int.random(in: 0..<8) {
         case 0:
             return PendingEvent(title: "Набег просмотров",
@@ -5422,7 +6451,7 @@ final class GameState: ObservableObject {
     private func sectEventInfluenceDelta(seconds: Double) -> Double {
         guard seconds != 0 else { return 0 }
         let incomeSeconds = min(SideReward.maxIncomeSeconds, abs(seconds))
-        let amount = max(25, ceil(incomePerSecond * incomeSeconds))
+        let amount = max(10, ceil(incomePerSecond * incomeSeconds))
         return seconds > 0 ? amount : -amount
     }
 
@@ -5550,25 +6579,192 @@ final class GameState: ObservableObject {
 
     // MARK: Достижения
 
-    func achievementClaimed(_ id: AchievementID) -> Bool { claimedAchievements.contains(id) }
+    @MainActor
+    func achievementStatValue(_ stat: AchievementStat, param: String?) -> Double {
+        switch stat {
+        case .taps: return Double(totalTaps)
+        case .tapValue: return tapValue
+        case .followersPerTap: return followersPerTap
+        case .rituals: return Double(totalRituals)
+        case .followers: return followers
+        case .followersPerSecond: return followersPerSecond
+        case .followersGained: return totalFollowersGained
+        case .acolytes: return Double(acolytes)
+        case .sectPeople: return Double(sectPeople.count)
+        case .countries: return Double(ownedCountries.count)
+        case .capturedCountries: return Double(capturedCountryCount)
+        case .spheresBought: return Double(totalSpheresBought)
+        case .branches: return Double(branches.values.reduce(0, +))
+        case .missionsDone: return Double(missionCompletedCountries.count)
+        case .cathedralsBuilt: return Double(CathedralDef.all.filter { isCathedralBuilt($0.countryID) }.count)
+        case .raidWins: return Double(totalRaidsWon)
+        case .raidDefeated: return Double(totalRaidsDefeated)
+        case .trophies: return Double(raidTrophies)
+        case .raidPower: return raidPower
+        case .raidUniqueRewards: return Double(claimedRaidRewards.count)
+        case .dossierAgents: return Double(dossierAgents.values.reduce(0, +))
+        case .essence: return Double(abyssEssence)
+        case .abyssBlessings: return Double(abyssBlessings.count)
+        case .abyssFloors: return Double(abyssTrialCycle * 5 + abyssTrialFloor)
+        case .abyssCycles: return Double(abyssTrialCycle)
+        case .familiarLevels: return Double(familiarLevels.values.reduce(0, +))
+        case .relics: return Double(collectedRelics.count)
+        case .shrines: return Double(shrineInventory.keys.count)
+        case .reliquaryFilled: return Double(reliquarySlots.compactMap { $0 }.count)
+        case .shrineUpgrades: return Double(shrineUpgrades.values.reduce(0, +))
+        case .cryptLevels: return Double(cryptLevels.values.reduce(0, +))
+        case .rebirths: return Double(rebirths)
+        case .seals: return Double(seals)
+        case .prestigeLevels: return Double(prestigeLevels.values.reduce(0, +))
+        case .sectLimit: return Double(sectPeopleLimit)
+        case .legates: return Double(legatesHired)
+        case .totalInfluence: return totalInfluence
+        case .runInfluence: return runInfluence
+        case .income: return incomePerSecond
+        case .buildingsDone: return Double(completedBuildings.count)
+        case .orderLevels: return Double(orderLevels.values.reduce(0, +))
+        case .mediaReach: return mediaReach
+        case .mediaLevels: return Double(mediaLevels.values.reduce(0, +))
+        case .mediaOwned: return Double(mediaLevels.values.filter { $0 > 0 }.count)
+        case .starLevels: return Double(starsTotalLevels)
+        case .mediaBoost: return mediaBoost
+        case .events: return Double(totalEvents)
+        case .playSeconds: return playSeconds
+        case .themesUnlocked: return Double(unlockedThemeCount)
+        case .themeUnlocked:
+            guard let raw = param, let t = GameTheme(rawValue: raw) else { return 0 }
+            return themeUnlocked(t) ? 1 : 0
+        case .themeSelected:
+            return theme.rawValue == param ? 1 : 0
+        case .counter:
+            return Double(achievementCounter(param ?? ""))
+        case .beyondInterventions: return Double(beyondInterventionsCount)
+        case .beyondWhispers: return Double(beyondWhisperCount)
+        case .beyondAccepted: return Double(beyondAcceptedSigns)
+        case .beyondTurnedAway: return Double(beyondTurnedAway)
+        case .beyondVisits: return Double(beyondVisitHistory.count)
+        case .beyondAttention: return beyondAttention
+        }
+    }
+
+    func achievementDef(_ id: String) -> AchievementDef? {
+        AchievementCatalog.def(id)
+    }
+
+    func achievementClaimed(_ id: String) -> Bool {
+        claimedAchievements.contains(id)
+    }
+
+    @MainActor
+    func achievementMet(_ id: String) -> Bool {
+        guard let def = AchievementCatalog.def(id) else { return false }
+        return def.isMet(self)
+    }
+
+    func achievementCounter(_ key: String) -> Int {
+        achievementCounters[key] ?? 0
+    }
+
+    func bumpAchievementCounter(_ key: String, by: Int = 1) {
+        guard by != 0 else { return }
+        achievementCounters[key, default: 0] += by
+        needsSave = true
+    }
+
+    func achievementRewardClaimed(_ category: AchievementCategory) -> Bool {
+        claimedAchievementCategoryRewards.contains(category)
+    }
+
+    func canClaimAchievementCategoryReward(_ category: AchievementCategory) -> Bool {
+        guard !claimedAchievementCategoryRewards.contains(category) else { return false }
+        let defs = AchievementCatalog.defs(in: category)
+        guard !defs.isEmpty else { return false }
+        return defs.allSatisfy { claimedAchievements.contains($0.id) }
+    }
+
+    var achievementTitles: [String] {
+        AchievementCategory.allCases
+            .filter { claimedAchievementCategoryRewards.contains($0) }
+            .map { AchievementCatalog.categoryDef($0).rewardTitle }
+    }
+
+    var achievementBadges: [AchievementCategoryDef] {
+        AchievementCategory.allCases
+            .filter { claimedAchievementCategoryRewards.contains($0) }
+            .map { AchievementCatalog.categoryDef($0) }
+    }
+
+    var achievementActiveTitle: String? {
+        achievementTitles.last
+    }
+
+    @MainActor
+    private func applyAchievementReward(_ reward: AchievementReward) {
+        if reward.influence > 0 {
+            influence += reward.influence
+            totalInfluence += reward.influence
+            runInfluence += reward.influence
+            weeklyInfluence += reward.influence
+            weeklyIncomeBySource["achievements", default: 0] += reward.influence
+        }
+        if reward.followers > 0 {
+            followers += reward.followers
+            totalFollowersGained += reward.followers
+            peakFollowers = max(peakFollowers, followers)
+        }
+        if reward.trophies > 0 { raidTrophies += reward.trophies }
+        if reward.essence > 0 { abyssEssence += reward.essence }
+    }
 
     @discardableResult
-    func claimAchievement(_ id: AchievementID) -> Bool {
-        guard let def = AchievementDef.all.first(where: { $0.id == id }),
+    @MainActor
+    func claimAchievement(_ id: String) -> Bool {
+        guard let def = AchievementCatalog.def(id),
               !claimedAchievements.contains(id),
               def.isMet(self)
         else { return false }
-        let reward = max(incomePerSecond * 60, tapValue * 15)
-        influence += reward
-        totalInfluence += reward
-        runInfluence += reward
-        weeklyInfluence += reward
-        weeklyIncomeBySource["achievements", default: 0] += reward
         claimedAchievements.insert(id)
+        applyAchievementReward(def.reward)
         needsSave = true
-        addChronicle("Достижение: \(def.name) — +\(Fmt.n(reward)) влияния", icon: "star.fill")
+        addChronicle("Достижение: \(def.name) — \(def.reward.text)", icon: "star.fill")
         if hapticsOn { Haptics.success() }
         return true
+    }
+
+    @discardableResult
+    @MainActor
+    func claimAchievementCategoryReward(_ category: AchievementCategory) -> Bool {
+        guard canClaimAchievementCategoryReward(category) else { return false }
+        let cdef = AchievementCatalog.categoryDef(category)
+        claimedAchievementCategoryRewards.insert(category)
+        applyAchievementReward(cdef.reward)
+        needsSave = true
+        addChronicle("Категория достижений «\(cdef.title)» пройдена: \(cdef.reward.text), титул «\(cdef.rewardTitle)», значок «\(cdef.rewardBadgeName)»", icon: cdef.symbol)
+        if effectsOn { SoundManager.shared.playBell() }
+        if hapticsOn { Haptics.success() }
+        return true
+    }
+
+    func grantFoolReward(_ reward: FoolReward) {
+        switch reward.kind {
+        case .influence:
+            let amount = Double(reward.amount)
+            influence += amount
+            totalInfluence += amount
+            runInfluence += amount
+            weeklyInfluence += amount
+            weeklyIncomeBySource["events", default: 0] += amount
+        case .followers:
+            let amount = Double(reward.amount)
+            followers += amount
+            totalFollowersGained += amount
+            peakFollowers = max(peakFollowers, followers)
+        case .trophies:
+            raidTrophies += reward.amount
+        case .essence:
+            abyssEssence += reward.amount
+        }
+        needsSave = true
     }
 
     // MARK: Действия
@@ -5589,6 +6785,7 @@ final class GameState: ObservableObject {
         weeklyInfluence += gained
         weeklyIncomeBySource["taps", default: 0] += gained
         needsSave = true
+        noteBeyondActivity(0.03)
         if hapticsOn { Haptics.tapBeat() }
     }
 
@@ -5608,6 +6805,14 @@ final class GameState: ObservableObject {
             needsSave = true
         }
         playSeconds += dt
+        let passiveInfluence = passiveInfluencePerSecond * dt
+        if passiveInfluence > 0 {
+            influence += passiveInfluence
+            totalInfluence += passiveInfluence
+            runInfluence += passiveInfluence
+            weeklyInfluence += passiveInfluence
+            needsSave = true
+        }
         let currentIncome = incomePerSecond
         if currentIncome > bestIncome { bestIncome = currentIncome }
         if followers > peakFollowers { peakFollowers = followers }
@@ -5629,13 +6834,23 @@ final class GameState: ObservableObject {
         refreshSectLife(dt: dt)
         refreshBlackMarketDay()
         refreshOmens()
+        refreshSacrifices()
         refreshMissions()
         refreshTempleRaids()
+        refreshSectCurses()
+        refreshBuildings()
+        refreshBranchStructures()
         checkWeekRollover()
+        simulateBeyond(dt: dt)
         themeCheckTicks += 1
         if themeCheckTicks >= 4 {
             themeCheckTicks = 0
             refreshThemes(announce: true)
+        }
+        badgeRefreshTicks += 1
+        if badgeRefreshTicks >= 2 {
+            badgeRefreshTicks = 0
+            refreshBadges()
         }
         ticksSinceSave += 1
         if needsSave && ticksSinceSave >= 20 {
@@ -5661,7 +6876,7 @@ final class GameState: ObservableObject {
 
     func reset() {
         influence = 0
-        usdt = 150
+        usdt = 0
         followers = 0
         totalInfluence = 0
         totalTaps = 0
@@ -5685,6 +6900,15 @@ final class GameState: ObservableObject {
         pendingEvent = nil
         chronicle = []
         claimedAchievements = []
+        claimedAchievementCategoryRewards = []
+        achievementCounters = [:]
+        badgeSeen = [:]
+        badgeSignalsCache = [:]
+        badgeCounts = [:]
+        badgeRefreshTicks = 0
+        foolProfile = FoolProfile()
+        foolMatch = nil
+        foolDaily = nil
         rivalInfluence = 0
         rivalWavePower = 0
         rivalFeed = []
@@ -5717,6 +6941,8 @@ final class GameState: ObservableObject {
         raidTargets = [:]
         raidCooldowns = [:]
         raidTrophies = 0
+        claimedRaidRewards = []
+        sectCurses = [:]
         clearLegates()
         borderGuards = [:]
         borderGuardEnds = [:]
@@ -5742,6 +6968,25 @@ final class GameState: ObservableObject {
         omenIncomeEnds = nil
         omenTapEnds = nil
         omenDay = -1
+        sacrificeOfferedToday = nil
+        sacrificeGiftToday = nil
+        sacrificeBoosts = [:]
+        sacrificeBonuses = [:]
+        sacrificeDay = -1
+        beyondAttention = 0
+        beyondIncomeFactor = 1.0
+        beyondIncomeEnds = nil
+        beyondDistortionKind = nil
+        beyondDistortionEnds = nil
+        beyondEventArmed = false
+        beyondVisit = nil
+        beyondVisitHistory = []
+        beyondAcceptedSigns = 0
+        beyondTurnedAway = 0
+        beyondWhisperCount = 0
+        beyondInterventionsCount = 0
+        nextBeyondCheckAt = Date().addingTimeInterval(30)
+        beyondLastActivityAt = Date()
         abyssTrialCycle = 0
         abyssTrialFloor = 0
         missions = []
@@ -5777,6 +7022,10 @@ final class GameState: ObservableObject {
         cryptLevels = [:]
         dossierAgents = [:]
         cathedralStages = [:]
+        completedBuildings = []
+        buildingStartDates = [:]
+        branchStructureLevels = [:]
+        branchStructureEnds = [:]
         broadcastAttemptsLeft = Self.broadcastMaxAttempts
         broadcastNextAt = Date()
         ensureRaidTargets()
@@ -5785,7 +7034,9 @@ final class GameState: ObservableObject {
         ThemeManager.current = designStyle == .modern ? GameTheme.crimsonPact.palette.glass : GameTheme.crimsonPact.palette
         unlockedThemes = ["crimsonPact"]
         startedAt = Date()
+        runStartedAt = Date()
         refreshFestival()
+        refreshBadges()
         needsSave = true
         save()
         if hapticsOn { Haptics.warning() }
@@ -5804,10 +7055,97 @@ final class GameState: ObservableObject {
         return true
     }
 
+    // MARK: Строения секты
+
+    func isBuildingBuilt(_ id: String) -> Bool { completedBuildings.contains(id) }
+
+    /// Текущий предел людей в секте с учётом построенных сооружений и улучшений дерева.
+    var sectPeopleLimit: Int {
+        let builtLimit = completedBuildings
+            .compactMap { BuildingDef.def($0)?.peopleLimitAfter }
+            .max() ?? SectPeopleInfo.baseMaxPeople
+        return max(SectPeopleInfo.baseMaxPeople, builtLimit) + max(0, upgradePeopleLimitBonus)
+    }
+
+    /// Первое ещё не построенное сооружение цепочки — оно следующее поднимет предел.
+    var nextBuildingDef: BuildingDef? {
+        BuildingDef.all.first { !completedBuildings.contains($0.id) }
+    }
+
+    /// Открыто ли сооружение: первое доступно сразу, каждое следующее — после предыдущей стройки.
+    func isBuildingUnlocked(_ def: BuildingDef) -> Bool {
+        if completedBuildings.contains(def.id) || buildingStartDates[def.id] != nil {
+            return true
+        }
+        guard let index = BuildingDef.all.firstIndex(where: { $0.id == def.id }) else { return false }
+        guard index > 0 else { return true }
+        return completedBuildings.contains(BuildingDef.all[index - 1].id)
+    }
+
+    func buildingBonus(_ effect: BuildingEffect) -> Double {
+        BuildingDef.all.reduce(0) { sum, def in
+            guard completedBuildings.contains(def.id), def.effect == effect else { return sum }
+            return sum + def.bonus
+        }
+    }
+
+    var buildingsFollowerIncomeMultiplier: Double { 1 + buildingBonus(.followerIncome) }
+    var buildingsFollowerRateMultiplier: Double { 1 + buildingBonus(.followerRate) }
+    var buildingsMediaMultiplier: Double { 1 + buildingBonus(.mediaIncome) }
+    var buildingsTapMultiplier: Double { 1 + buildingBonus(.tap) }
+    var buildingsEventMultiplier: Double { 1 + buildingBonus(.eventReward) }
+    var buildingsCountryMultiplier: Double { 1 + buildingBonus(.countryIncome) }
+    var buildingsRaidMultiplier: Double { 1 + buildingBonus(.raidPower) }
+    var buildingsIncomeMultiplier: Double { 1 + buildingBonus(.income) }
+
+    func canStartBuilding(_ def: BuildingDef) -> Bool {
+        isBuildingUnlocked(def)
+            && !completedBuildings.contains(def.id)
+            && buildingStartDates[def.id] == nil
+            && influence >= def.cost
+    }
+
+    @discardableResult
+    func startBuilding(_ id: String) -> Bool {
+        guard let def = BuildingDef.def(id), canStartBuilding(def) else { return false }
+        influence -= def.cost
+        buildingStartDates[id] = Date()
+        needsSave = true
+        noteBeyondActivity(1.0)
+        addChronicle("Начата стройка: \(def.name) — \(def.phases) фаз впереди", icon: "hammer.fill")
+        if hapticsOn { Haptics.purchase() }
+        return true
+    }
+
+    private func refreshBuildings(now: Date = Date()) {
+        guard !buildingStartDates.isEmpty else { return }
+        var finished: [String] = []
+        for (id, startedAt) in buildingStartDates {
+            guard let def = BuildingDef.def(id) else {
+                finished.append(id)
+                continue
+            }
+            if def.progressState(startedAt: startedAt, now: now).isComplete {
+                finished.append(id)
+            }
+        }
+        guard !finished.isEmpty else { return }
+        for id in finished {
+            buildingStartDates.removeValue(forKey: id)
+            guard let def = BuildingDef.def(id), !completedBuildings.contains(id) else { continue }
+            completedBuildings.insert(id)
+            addChronicle("Стройка завершена: \(def.name) — \(def.effectText()), лимит секты до \(def.peopleLimitAfter)", icon: "hammer.fill")
+            if hapticsOn { Haptics.success() }
+        }
+        needsSave = true
+    }
+
     // MARK: Оффлайн-доход
 
     func applyOffline() {
         let now = Date()
+        refreshBuildings(now: now)
+        refreshBranchStructures(now: now)
         let raw = now.timeIntervalSince(lastSaved)
         guard raw > 60 else {
             lastSaved = now
@@ -5863,8 +7201,9 @@ final class GameState: ObservableObject {
             prestigeLevels: prestigeLevels.reduce(into: [:]) { $0[$1.key.rawValue] = $1.value },
             rebirths: rebirths,
             runInfluence: runInfluence,
+            runStartedAt: runStartedAt,
             chronicle: chronicle,
-            claimedAchievements: claimedAchievements.map(\.rawValue),
+            claimedAchievements: claimedAchievements.map { $0 },
             channelLevels: channelLevels.reduce(into: [:]) { $0[$1.key.rawValue] = $1.value },
             acolytes: acolytes,
             mediaLevels: mediaLevels,
@@ -5972,7 +7311,38 @@ final class GameState: ObservableObject {
             templeShields: templeShields,
             nextTempleRaidAt: nextTempleRaidAt,
             templeRaidPenaltyEnds: templeRaidPenaltyEnds,
-            usdt: usdt
+            usdt: usdt,
+            completedBuildings: Array(completedBuildings),
+            buildingStartDates: buildingStartDates,
+            branchStructureLevels: branchStructureLevels,
+            branchStructureEnds: branchStructureEnds,
+            claimedRaidRewards: Array(claimedRaidRewards),
+            sectCurses: sectCurses.isEmpty ? nil : sectCurses,
+            sacrificeDay: sacrificeDay,
+            sacrificeOfferedToday: sacrificeOfferedToday,
+            sacrificeGiftToday: sacrificeGiftToday?.rawValue,
+            sacrificeBoosts: sacrificeBoosts.isEmpty ? nil : sacrificeBoosts,
+            sacrificeBonuses: sacrificeBonuses.isEmpty ? nil : sacrificeBonuses,
+            beyondAttention: beyondAttention,
+            beyondFrequency: beyondFrequency.rawValue,
+            beyondIncomeFactor: beyondIncomeFactor,
+            beyondIncomeEnds: beyondIncomeEnds,
+            beyondDistortionKind: beyondDistortionKind?.rawValue,
+            beyondDistortionEnds: beyondDistortionEnds,
+            beyondEventArmed: beyondEventArmed,
+            beyondVisit: beyondVisit,
+            beyondVisitHistory: beyondVisitHistory.isEmpty ? nil : beyondVisitHistory,
+            beyondAcceptedSigns: beyondAcceptedSigns,
+            beyondTurnedAway: beyondTurnedAway,
+            beyondWhisperCount: beyondWhisperCount,
+            beyondInterventionsCount: beyondInterventionsCount,
+            beyondNextCheckAt: nextBeyondCheckAt,
+            claimedAchievementCategoryRewards: claimedAchievementCategoryRewards.map(\.rawValue),
+            achievementCounters: achievementCounters.isEmpty ? nil : achievementCounters,
+            badgeSeen: badgeSeen.isEmpty ? nil : badgeSeen,
+            foolProfile: foolProfile,
+            foolMatch: foolMatch,
+            foolDaily: foolDaily
         )
         if let encoded = try? JSONEncoder().encode(data) {
             try? encoded.write(to: Self.saveURL, options: .atomic)

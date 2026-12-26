@@ -1,5 +1,10 @@
 import SwiftUI
 
+private struct BranchSelection: Identifiable {
+    let index: Int
+    var id: Int { index }
+}
+
 /// Экран страны: шесть сфер влияния, филиалы в реальных городах и доход.
 struct CountryDetailView: View {
     @EnvironmentObject private var game: GameState
@@ -7,6 +12,7 @@ struct CountryDetailView: View {
     let country: CountryDef
     @State private var showLegates = false
     @State private var guardFlash = false
+    @State private var selectedBranch: BranchSelection?
 
     var body: some View {
         ZStack {
@@ -24,9 +30,12 @@ struct CountryDetailView: View {
                         SphereRow(country: country, sphere: sphere)
                     }
                     SectionHeader(title: "ФИЛИАЛЫ В ГОРОДАХ",
-                                  subtitle: "Каждый филиал усиливает особую сферу страны «\(country.specialtyDef.name)» на +50% к её вкладу.")
+                                  subtitle: "Филиалы открываются по очереди, каждый стоит влияния соразмерно доходу страны и усиливает особую сферу «\(country.specialtyDef.name)» на +50% к её вкладу.")
+                    branchesProgressPanel
                     ForEach(country.cities.indices, id: \.self) { index in
-                        BranchRow(country: country, cityIndex: index)
+                        BranchRow(country: country, cityIndex: index) {
+                            selectedBranch = BranchSelection(index: index)
+                        }
                     }
                     Button {
                         dismiss()
@@ -43,6 +52,10 @@ struct CountryDetailView: View {
         }
         .sheet(isPresented: $showLegates) {
             LegatesView()
+                .presentationBackground(Color.inkBackground)
+        }
+        .sheet(item: $selectedBranch) { selection in
+            BranchDetailView(country: country, cityIndex: selection.index)
                 .presentationBackground(Color.inkBackground)
         }
         .preferredColorScheme(.dark)
@@ -198,7 +211,10 @@ struct CountryDetailView: View {
         let specialty = country.specialtyDef
         return VStack(spacing: 9) {
             StatRow(label: "Доход страны", value: "+\(Fmt.rate(game.countryIncome(country))) USDT/с", valueColor: .inkUsdt)
-            StatRow(label: "Базовый доход", value: "+\(Fmt.rate(country.income)) USDT/с")
+            StatRow(label: "Базовый доход", value: "+\(Fmt.rate(game.countryBaseIncome(country))) USDT/с")
+            StatRow(label: "Цена захвата", value: "\(Fmt.n(game.countryCost(country))) USDT",
+                    valueColor: game.countryOwned(country.id) ? .inkDim : .inkAmberHi)
+            StatRow(label: "Окупаемость", value: game.countryPaybackText(country), valueColor: .inkAmber)
             StatRow(label: "Особая сфера", value: "«\(specialty.name)» · +\(Fmt.rate(game.sphereBonus(country.specialty) * 100))%", valueColor: .inkAmber)
             StatRow(label: "Захват страны", value: "+50% к доходу · +10% к сфере «\(specialty.name)»",
                     valueColor: captured ? .inkAmberHi : .inkBone)
@@ -221,6 +237,51 @@ struct CountryDetailView: View {
         }
         .padding(12)
         .pixelPanel(border: .inkAmber.opacity(0.6))
+    }
+
+    private var branchesProgressPanel: some View {
+        let total = country.cities.count
+        let owned = game.branchCount(country.id)
+        let specialtyName = country.specialtyDef.name
+        let currentBoost = Int((Double(owned) * GameState.branchSphereBoost * 100).rounded())
+        return VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "building.2.fill")
+                    .font(.pixel(10))
+                    .foregroundColor(.inkAmberHi)
+                Text("Филиалы: \(owned) из \(total)")
+                    .font(.pixel(12, weight: .heavy))
+                    .foregroundColor(.inkBone)
+                Spacer(minLength: 2)
+                if owned >= total {
+                    PixelBadge(text: "ВСЕ ОТКРЫТЫ", color: .inkAmberHi)
+                }
+            }
+            SegmentBar(total: total, filled: owned,
+                       color: owned >= total ? .inkAmberHi : .inkRedBright, height: 8)
+            Text("Сейчас филиалы дают +\(currentBoost)% к вкладу сферы «\(specialtyName)».")
+                .font(.pixel(9))
+                .foregroundColor(.inkDim)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if owned < total {
+                let nextCity = country.cities[owned]
+                let nextCost = game.branchCost(country.id, index: owned)
+                let nextBoost = Int((Double(owned + 1) * GameState.branchSphereBoost * 100).rounded())
+                Text("Следующий филиал «\(nextCity)»: +50% к вкладу сферы «\(specialtyName)» (итого +\(nextBoost)%) · цена \(Fmt.n(nextCost)) влияния")
+                    .font(.pixel(9, weight: .heavy))
+                    .foregroundColor(.inkAmberHi.opacity(0.9))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Все филиалы открыты.")
+                    .font(.pixel(9, weight: .heavy))
+                    .foregroundColor(.inkAmberHi)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pixelPanel(border: .inkAmber.opacity(0.55))
     }
 }
 
@@ -315,36 +376,50 @@ struct BranchRow: View {
     @EnvironmentObject private var game: GameState
     let country: CountryDef
     let cityIndex: Int
+    var onOpen: () -> Void = {}
 
     @State private var flash = false
 
     private var owned: Bool { game.branchCount(country.id) > cityIndex }
     private var isNext: Bool { game.branchCount(country.id) == cityIndex }
     private var cost: Double { game.branchCost(country.id, index: cityIndex) }
-    private var affordable: Bool { game.usdt >= cost }
+    private var affordable: Bool { game.influence >= cost }
 
     var body: some View {
         HStack(spacing: 12) {
-            PixelIconBox(symbol: "building.2.fill",
-                         tint: owned ? .inkAmberHi : .inkDim,
-                         size: 44)
+            if owned {
+                BranchIconArt(stage: game.branchGrowthStage(countryID: country.id, cityIndex: cityIndex), size: 44)
+            } else {
+                PixelIconBox(symbol: "building.2.fill", tint: .inkDim, size: 44)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(country.cities[cityIndex])
                     .font(.pixel(13, weight: .heavy))
                     .foregroundColor(.inkBone)
-                Text(owned ? "Филиал секты · сфера «\(country.specialtyDef.name)» +50%"
-                            : isNext ? "Филиал усилит сферу «\(country.specialtyDef.name)» на +50%"
-                            : "Сначала предыдущий город")
-                    .font(.pixel(10))
-                    .foregroundColor(owned ? .inkAmberHi : .inkDim)
+                if owned {
+                    Text("Филиал секты · +50% к вкладу сферы «\(country.specialtyDef.name)»")
+                        .font(.pixel(10))
+                        .foregroundColor(.inkAmberHi)
+                    Text("Развитие: \(game.branchTotalStructureLevels(countryID: country.id, cityIndex: cityIndex)) из \(game.branchMaxStructureLevels) · вид \(game.branchGrowthStage(countryID: country.id, cityIndex: cityIndex) + 1)/5")
+                        .font(.pixel(9, weight: .heavy))
+                        .foregroundColor(.inkDim)
+                } else if isNext {
+                    Text("Даёт: +50% к вкладу сферы «\(country.specialtyDef.name)»")
+                        .font(.pixel(10))
+                        .foregroundColor(.inkAmberHi)
+                } else {
+                    Text("Сначала филиал «\(country.cities[max(0, cityIndex - 1)])»")
+                        .font(.pixel(10))
+                        .foregroundColor(.inkDim)
+                }
             }
             Spacer()
             if owned {
-                Image(systemName: "flag.fill")
-                    .font(.pixel(15))
-                    .foregroundColor(.inkRedBright)
+                Image(systemName: "chevron.right")
+                    .font(.pixel(14))
+                    .foregroundColor(.inkAmberHi)
             } else if isNext {
-                PixelBuyButton(title: "ФИЛИАЛ", caption: "\(Fmt.n(cost)) USDT", affordable: affordable) {
+                PixelBuyButton(title: "ФИЛИАЛ", caption: "\(Fmt.n(cost)) влияния", affordable: affordable) {
                     if game.buyBranch(country.id) { pulseFlash() }
                 }
             } else {
@@ -368,6 +443,9 @@ struct BranchRow: View {
                 .allowsHitTesting(false)
         )
         .contentShape(Rectangle())
+        .onTapGesture {
+            if owned { onOpen() }
+        }
         .animation(.easeInOut(duration: 0.3), value: flash)
     }
 

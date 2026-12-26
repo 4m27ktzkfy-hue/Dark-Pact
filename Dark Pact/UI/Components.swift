@@ -7,19 +7,19 @@ struct TopBar: View {
     @EnvironmentObject private var game: GameState
 
     var body: some View {
+        let theme = ThemeManager.currentTheme
+        let emblemShape = ThemePanelShape(style: theme.cornerStyle)
         VStack(spacing: 7) {
             HStack(spacing: 8) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: UIStyle.isModern ? 12 : 7, style: .continuous)
-                        .fill(Color.inkPanelHi)
-                    RoundedRectangle(cornerRadius: UIStyle.isModern ? 12 : 7, style: .continuous)
-                        .stroke(Color.inkAmber.opacity(0.75), lineWidth: 1.5)
+                    emblemShape.fill(Color.inkPanelHi)
+                    emblemShape.stroke(Color.inkAmber.opacity(0.75), lineWidth: 1.5)
                     PixelGlyph(symbol: game.sectEmblem, tint: .inkAmberHi, size: 18)
                 }
                 .frame(width: 34, height: 34)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(game.sectName.uppercased())
+                    Text(game.beyondDistortedHeading(game.sectName.uppercased()))
                         .font(.pixel(9, weight: .heavy))
                         .tracking(1.1)
                         .foregroundColor(.inkBone.opacity(0.9))
@@ -93,49 +93,41 @@ struct TopBar: View {
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: UIStyle.isModern ? 14 : 6, style: .continuous)
+            ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle)
                 .fill(Color.inkBackground.opacity(UIStyle.isModern ? 0.35 : 0.55))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: UIStyle.isModern ? 14 : 6, style: .continuous)
+            ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle)
                 .stroke(tint.opacity(0.35), lineWidth: 1)
         )
     }
 
     @ViewBuilder
     private var topBarBackground: some View {
+        let theme = ThemeManager.currentTheme
+        let shape = ThemePanelShape(style: theme.cornerStyle)
         if UIStyle.isModern {
             ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Color.inkPanel.opacity(0.35))
+                shape.fill(.ultraThinMaterial)
+                shape.fill(Color.inkPanel.opacity(0.35))
             }
             .compositingGroup()
             .shadow(color: Color.black.opacity(0.38), radius: 14, x: 0, y: 6)
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.white.opacity(0.16), lineWidth: 1)
-            )
+            .overlay(ThemePanelBorder(border: .white.opacity(0.5), style: theme.cornerStyle, modern: true))
         } else {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.inkPanel.opacity(0.96))
-                .compositingGroup()
-                .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Color.black.opacity(0.75), lineWidth: 2)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Color.inkPurple.opacity(0.7), lineWidth: 1)
-                )
-                .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(Color.inkAmber.opacity(0.35))
-                        .frame(height: 1)
-                        .padding(.horizontal, 12)
+            ZStack {
+                shape.fill(Color.inkPanel.opacity(0.96))
+                    .compositingGroup()
+                    .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+                ThemePanelBorder(border: .inkPurple.opacity(0.7), style: theme.cornerStyle, modern: false)
+                VStack {
+                    Spacer()
+                    ThemeDividerLine(style: theme.dividerStyle, tint: .inkAmber.opacity(0.35))
+                        .frame(height: 6)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 1)
                 }
+            }
         }
     }
 }
@@ -143,45 +135,50 @@ struct TopBar: View {
 // MARK: - Заголовок раздела
 
 struct SectionHeader: View {
+    @EnvironmentObject private var game: GameState
     let title: String
     var subtitle: String? = nil
 
     var body: some View {
+        let theme = ThemeManager.currentTheme
+        let displayTitle = game.beyondDistortedHeading(title)
         VStack(spacing: 5) {
             if UIStyle.isModern {
-                Text(title)
+                Text(displayTitle)
                     .font(.pixel(12, weight: .heavy))
                     .tracking(1.6)
                     .foregroundColor(.inkBone.opacity(0.92))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
                     .background {
-                        Capsule().fill(.ultraThinMaterial)
-                        Capsule().fill(Color.inkPanel.opacity(0.3))
+                        let shape = ThemePanelShape(style: theme.cornerStyle)
+                        ZStack {
+                            shape.fill(.ultraThinMaterial)
+                            shape.fill(Color.inkPanel.opacity(0.3))
+                        }
                     }
-                    .overlay(Capsule().stroke(Color.inkAmber.opacity(0.35), lineWidth: 1))
+                    .overlay(
+                        ThemePanelShape(style: theme.cornerStyle)
+                            .stroke(Color.inkAmber.opacity(0.35), lineWidth: 1)
+                    )
             } else {
                 HStack(spacing: 7) {
-                    Rectangle()
-                        .fill(Color.inkAmber.opacity(0.35))
-                        .frame(height: 1)
+                    ThemeDividerLine(style: theme.dividerStyle, tint: .inkAmber.opacity(0.4))
+                        .frame(height: 8)
                         .frame(maxWidth: .infinity)
-                    Image(systemName: "sparkle")
-                        .font(.pixel(7))
-                        .foregroundColor(.inkAmber)
-                    Text(title)
+                    ThemeMotifMark(tint: .inkAmber, opacity: 0.85)
+                        .frame(width: 11, height: 11)
+                    Text(displayTitle)
                         .font(.pixel(11, weight: .heavy))
-                        .tracking(2.2)
+                        .tracking(theme.headerTracking)
                         .foregroundColor(.inkBone.opacity(0.92))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .layoutPriority(1)
-                    Image(systemName: "sparkle")
-                        .font(.pixel(7))
-                        .foregroundColor(.inkAmber)
-                    Rectangle()
-                        .fill(Color.inkAmber.opacity(0.35))
-                        .frame(height: 1)
+                    ThemeMotifMark(tint: .inkAmber, opacity: 0.85)
+                        .frame(width: 11, height: 11)
+                    ThemeDividerLine(style: theme.dividerStyle, tint: .inkAmber.opacity(0.4))
+                        .frame(height: 8)
                         .frame(maxWidth: .infinity)
                 }
                 .padding(.horizontal, 4)
@@ -205,14 +202,15 @@ struct PixelBadge: View {
     var color: Color = .inkAmberHi
 
     var body: some View {
+        let shape = ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle)
         if UIStyle.isModern {
             Text(text)
                 .font(.pixel(9, weight: .heavy))
                 .foregroundColor(color)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                .background(Capsule().fill(color.opacity(0.15)))
-                .overlay(Capsule().stroke(color.opacity(0.45), lineWidth: 1))
+                .background(shape.fill(color.opacity(0.15)))
+                .overlay(shape.stroke(color.opacity(0.45), lineWidth: 1))
                 .lineLimit(1)
         } else {
             Text(text)
@@ -220,10 +218,39 @@ struct PixelBadge: View {
                 .foregroundColor(color)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(Color.inkBackground.opacity(0.55))
-                .cornerRadius(3)
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(color.opacity(0.45), lineWidth: 1))
+                .background(shape.fill(Color.inkBackground.opacity(0.55)))
+                .overlay(shape.stroke(color.opacity(0.45), lineWidth: 1))
                 .lineLimit(1)
+        }
+    }
+}
+
+// MARK: - Счётчик уведомлений
+
+struct NotificationBadge: View {
+    let count: Int
+
+    var body: some View {
+        if count > 0 {
+            Text(count > 99 ? "99+" : "\(count)")
+                .font(.pixel(9, weight: .heavy))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, count > 9 ? 4 : 0)
+                .frame(minWidth: 17, minHeight: 17)
+                .background(Capsule().fill(Color.inkRedBright))
+                .overlay(Capsule().stroke(Color.black.opacity(0.65), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.45), radius: 2, x: 0, y: 1)
+        }
+    }
+}
+
+extension View {
+    func notifBadge(_ count: Int) -> some View {
+        overlay(alignment: .topTrailing) {
+            NotificationBadge(count: count)
+                .offset(x: 6, y: -6)
         }
     }
 }
@@ -236,20 +263,17 @@ struct PixelIconBox: View {
     var size: CGFloat = 46
 
     var body: some View {
+        let style = ThemeManager.currentTheme.cornerStyle
+        let shape = ThemePanelShape(style: style)
         ZStack {
             if UIStyle.isModern {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(tint.opacity(0.14))
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(tint.opacity(0.35), lineWidth: 1)
+                shape.fill(tint.opacity(0.14))
+                shape.stroke(tint.opacity(0.35), lineWidth: 1)
             } else {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.inkPanelHi)
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(Color.black.opacity(0.55), lineWidth: 2)
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                shape.fill(Color.inkPanelHi)
+                shape.stroke(Color.black.opacity(0.55), lineWidth: 2)
+                ThemePanelShape(style: style, inset: 2)
                     .stroke(tint.opacity(0.55), lineWidth: 1)
-                    .padding(2)
             }
             PixelGlyph(symbol: symbol, tint: tint, size: size * 0.46)
                 .shadow(color: tint.opacity(UIStyle.isModern ? 0.45 : 0.3), radius: 3)
@@ -319,6 +343,8 @@ struct PixelBuyButton: View {
 
     @ViewBuilder
     var body: some View {
+        let style = ThemeManager.currentTheme.cornerStyle
+        let shape = ThemePanelShape(style: style)
         if UIStyle.isModern {
             Button(action: action) {
                 VStack(spacing: 2) {
@@ -337,13 +363,14 @@ struct PixelBuyButton: View {
                 .padding(.vertical, 9)
                 .frame(minWidth: 86)
                 .background(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(affordable && enabled ? Color.inkRed : Color.inkPanelHi.opacity(0.85))
+                    shape.fill(affordable && enabled ? Color.inkRed : Color.inkPanelHi.opacity(0.85))
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                )
+                .overlay(ThemeButtonBorder(style: style, modern: true))
+                .overlay {
+                    if affordable && enabled {
+                        ThemeButtonGlow(color: .inkAmberHi)
+                    }
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(PixelPressStyle())
@@ -368,14 +395,14 @@ struct PixelBuyButton: View {
                 .padding(.vertical, 8)
                 .frame(minWidth: 84)
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(affordable && enabled ? Color.inkRed : Color.inkPanelHi)
-                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(Color.black.opacity(0.55), lineWidth: 2))
-                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                            .padding(2))
+                    shape.fill(affordable && enabled ? Color.inkRed : Color.inkPanelHi)
                 )
+                .overlay(ThemeButtonBorder(style: style, modern: false))
+                .overlay {
+                    if affordable && enabled {
+                        ThemeButtonGlow(color: .inkAmberHi)
+                    }
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(PixelPressStyle())

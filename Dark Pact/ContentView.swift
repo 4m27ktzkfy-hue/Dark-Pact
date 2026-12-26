@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 
 enum MainTab: Int, CaseIterable, Identifiable {
-    case temple, disciples, sect, rituals, world, raids, more
+    case temple, disciples, sect, buildings, rituals, world, raids, more
 
     var id: Int { rawValue }
 
@@ -11,6 +11,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
         case .temple: return "Храм"
         case .disciples: return "Ученики"
         case .sect: return "Секта"
+        case .buildings: return "Строения"
         case .rituals: return "Обряды"
         case .world: return "Мир"
         case .raids: return "Рейды"
@@ -23,6 +24,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
         case .temple: return "flame.fill"
         case .disciples: return "person.2.fill"
         case .sect: return "person.3.fill"
+        case .buildings: return "hammer.fill"
         case .rituals: return "moon.stars.fill"
         case .world: return "map.fill"
         case .raids: return "shield.fill"
@@ -33,14 +35,22 @@ enum MainTab: Int, CaseIterable, Identifiable {
 
 struct PixelTabBar: View {
     @EnvironmentObject private var game: GameState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: MainTab
+    @Namespace private var pill
 
     var body: some View {
+        let theme = ThemeManager.currentTheme
+        let tabShape = ThemePanelShape(style: theme.cornerStyle)
         HStack(spacing: 4) {
             ForEach(MainTab.allCases) { tab in
                 Button {
                     guard selection != tab else { return }
-                    selection = tab
+                    if reduceMotion {
+                        selection = tab
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.22)) { selection = tab }
+                    }
                     if game.hapticsOn { Haptics.tapBeat() }
                 } label: {
                     VStack(spacing: 2) {
@@ -52,17 +62,17 @@ struct PixelTabBar: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
                     }
+                    .notifBadge(game.badgeCount(tab.badgeKey))
                     .foregroundColor(selection == tab ? .inkAmberHi : .inkDim)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 7)
                     .background {
                         if selection == tab {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.inkRed.opacity(0.35))
+                            tabShape.fill(Color.inkRed.opacity(0.35))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .stroke(Color.inkAmber.opacity(0.55), lineWidth: 1)
+                                    tabShape.stroke(Color.inkAmber.opacity(0.55), lineWidth: 1)
                                 )
+                                .matchedGeometryEffect(id: "pixelTabPill", in: pill)
                         }
                     }
                     .contentShape(Rectangle())
@@ -73,11 +83,11 @@ struct PixelTabBar: View {
         .padding(.horizontal, 6)
         .padding(.top, 6)
         .padding(.bottom, 3)
-        .background(Color.inkPanel.opacity(0.97).ignoresSafeArea(edges: .bottom))
+        .background(tabShape.fill(Color.inkPanel.opacity(0.97)).ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color.inkAmber.opacity(0.25))
-                .frame(height: 1)
+            ThemeDividerLine(style: theme.dividerStyle, tint: .inkAmber.opacity(0.35))
+                .frame(height: 6)
+                .padding(.horizontal, 10)
         }
     }
 }
@@ -85,17 +95,21 @@ struct PixelTabBar: View {
 struct ContentView: View {
     @EnvironmentObject private var game: GameState
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedTab: MainTab = .temple
     private let tick = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ZStack {
             Color.inkBackground.ignoresSafeArea()
+            ThemeBackgroundPattern(intensity: UIStyle.isModern ? 0.09 : 0.14)
+                .equatable()
             if UIStyle.isModern {
                 ModernAmbientBackground()
             } else {
                 PixelAmbientBackground()
             }
+            ThemeParticleLayer()
             VStack(spacing: 0) {
                 ZStack {
                     Group {
@@ -106,6 +120,8 @@ struct ContentView: View {
                             DisciplesView()
                         case .sect:
                             SectView()
+                        case .buildings:
+                            BuildingsView()
                         case .rituals:
                             RitualsView()
                         case .world:
@@ -116,13 +132,20 @@ struct ContentView: View {
                             MoreView()
                         }
                     }
-                    .transition(UIStyle.isModern
-                                ? .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.985)),
-                                              removal: .opacity)
-                                : .identity)
+                    .id(selectedTab)
+                    .transition(reduceMotion
+                                ? .identity
+                                : .asymmetric(insertion: .opacity
+                                                .combined(with: .offset(y: 10))
+                                                .combined(with: .scale(scale: 0.99)),
+                                              removal: .opacity))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(UIStyle.isModern ? .spring(response: 0.36, dampingFraction: 0.86) : nil,
+                .animation(reduceMotion
+                           ? nil
+                           : (UIStyle.isModern
+                              ? .spring(response: 0.36, dampingFraction: 0.86)
+                              : .easeInOut(duration: 0.24)),
                            value: selectedTab)
                 if UIStyle.isModern {
                     ModernTabBar(selection: $selectedTab)
@@ -146,17 +169,25 @@ struct ContentView: View {
                     game.faithIncident = nil
                 }
             }
+            if game.beyondDistortionActive, let kind = game.beyondDistortionKind, kind != .eye {
+                BeyondDistortionOverlay(kind: kind)
+            }
+            if let visit = game.beyondVisit {
+                BeyondVisitOverlay(visit: visit)
+            }
         }
         .onReceive(tick) { _ in
             game.tick(0.25)
         }
         .onAppear {
+            game.acknowledgeTab(selectedTab)
             SoundManager.shared.updateAmbient(
                 on: selectedTab == .temple && game.ambientOn,
                 volume: game.ambientVolume
             )
         }
         .onChange(of: selectedTab) { _, tab in
+            game.acknowledgeTab(tab)
             SoundManager.shared.updateAmbient(
                 on: tab == .temple && game.ambientOn,
                 volume: game.ambientVolume

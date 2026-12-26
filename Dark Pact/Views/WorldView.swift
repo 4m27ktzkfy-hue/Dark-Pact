@@ -169,10 +169,20 @@ struct CountryRow: View {
                     Text("Доход страны: +\(Fmt.rate(game.countryIncome(def))) USDT/с")
                         .font(.pixel(10, weight: .heavy))
                         .foregroundColor(.inkUsdt)
+                    Text("Цена: \(Fmt.n(cost)) USDT · окупаемость \(game.countryPaybackText(def))")
+                        .font(.pixel(9, weight: .heavy))
+                        .foregroundColor(.inkAmberHi.opacity(0.85))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
                 } else {
-                    Text("Войти: \(Fmt.n(cost)) USDT")
-                        .font(.pixel(10))
-                        .foregroundColor(affordable ? .inkUsdt : .inkDim)
+                    Text("Доход: +\(Fmt.rate(game.countryBaseIncome(def))) USDT/с")
+                        .font(.pixel(10, weight: .heavy))
+                        .foregroundColor(.inkUsdt)
+                    Text("Цена: \(Fmt.n(cost)) USDT · окупаемость \(game.countryPaybackText(def))")
+                        .font(.pixel(9, weight: .heavy))
+                        .foregroundColor(affordable ? .inkAmberHi : .inkDim)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
                 }
             }
             Spacer(minLength: 4)
@@ -348,6 +358,7 @@ struct WorldView: View {
 
     private var pactPowersButton: some View {
         Button {
+            game.acknowledgeBadge(.worldPactPowers)
             showPactPowers = true
         } label: {
             HStack(spacing: 12) {
@@ -371,10 +382,12 @@ struct WorldView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.worldPactPowers))
     }
 
     private var missionsButton: some View {
         Button {
+            game.acknowledgeBadge(.worldMissions)
             showMissions = true
         } label: {
             HStack(spacing: 12) {
@@ -398,6 +411,7 @@ struct WorldView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.worldMissions))
     }
 
     private var summaryPanel: some View {
@@ -463,6 +477,7 @@ struct WorldView: View {
 
     private var mediaStarsButton: some View {
         Button {
+            game.acknowledgeBadge(.worldMediaStars)
             showMediaStars = true
         } label: {
             HStack(spacing: 12) {
@@ -487,10 +502,12 @@ struct WorldView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.worldMediaStars))
     }
 
     private var cathedralsButton: some View {
         Button {
+            game.acknowledgeBadge(.worldCathedrals)
             showCathedrals = true
         } label: {
             HStack(spacing: 12) {
@@ -514,10 +531,12 @@ struct WorldView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.worldCathedrals))
     }
 
     private var pilgrimageButton: some View {
         Button {
+            game.acknowledgeBadge(.worldPilgrimage)
             showPilgrimage = true
         } label: {
             HStack(spacing: 12) {
@@ -541,6 +560,7 @@ struct WorldView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.worldPilgrimage))
     }
 
     private var finaleBanner: some View {

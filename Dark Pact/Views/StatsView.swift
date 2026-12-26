@@ -48,6 +48,9 @@ struct StatsView: View {
             StatRow(label: "Всего собрано", value: Fmt.n(game.totalInfluence))
             StatRow(label: "За текущий забег", value: Fmt.n(game.runInfluence))
             StatRow(label: "Сейчас на руках", value: Fmt.n(game.influence))
+            if game.passiveInfluencePerSecond > 0 {
+                StatRow(label: "Пассивный доход влияния", value: "+\(Fmt.rate(game.passiveInfluencePerSecond))/с", valueColor: .inkAmberHi)
+            }
             StatRow(label: "Общий множитель", value: "×\(Fmt.rate(game.multiplier))", valueColor: .inkAmberHi)
             Divider().background(Color.inkPurple.opacity(0.5))
             panelTitle("USDT")
@@ -77,7 +80,7 @@ struct StatsView: View {
                                 .font(.pixel(11))
                                 .foregroundColor(.inkDim)
                             Spacer()
-                            Text("+\(Fmt.rate(source.value)) USDT/с · \(Int((source.value / max(total, 1) * 100).rounded()))%")
+                            Text("+\(Fmt.rate(source.value)) USDT/с · \(Int((source.value / max(total, 0.000001) * 100).rounded()))%")
                                 .font(.pixel(11, weight: .heavy))
                                 .foregroundColor(.inkAmberHi)
                         }
@@ -86,7 +89,7 @@ struct StatsView: View {
                                 RoundedRectangle(cornerRadius: 2).fill(Color.inkPurple.opacity(0.3))
                                 RoundedRectangle(cornerRadius: 2)
                                     .fill(Color.inkRedBright)
-                                    .frame(width: max(2, geo.size.width * CGFloat(source.value / max(total, 1))))
+                                    .frame(width: max(2, geo.size.width * CGFloat(source.value / max(total, 0.000001))))
                             }
                         }
                         .frame(height: 6)
@@ -227,7 +230,7 @@ struct StatsView: View {
             StatRow(label: "Перерождений", value: "\(game.rebirths)")
             StatRow(label: "Печатей Пакта", value: "\(game.seals)")
             StatRow(label: "Тем открыто", value: "\(game.unlockedThemeCount) из \(GameTheme.allCases.count)")
-            StatRow(label: "Достижений взято", value: "\(game.claimedAchievements.count) из \(AchievementDef.all.count)")
+            StatRow(label: "Достижений взято", value: "\(game.claimedAchievements.count) из \(AchievementCatalog.all.count)")
             StatRow(label: "Время в игре", value: Fmt.duration(game.playSeconds))
             StatRow(label: "Секта основана", value: Fmt.duration(Date().timeIntervalSince(game.startedAt)) + " назад")
         }

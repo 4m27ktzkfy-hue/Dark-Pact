@@ -26,6 +26,16 @@ private enum SectSection: String, CaseIterable, Identifiable {
         case .events: return "bell.fill"
         }
     }
+
+    var badgeKey: BadgeKey {
+        switch self {
+        case .people: return .sectPeople
+        case .affairs: return .sectAffairs
+        case .relations: return .sectRelations
+        case .positions: return .sectPositions
+        case .events: return .sectEvents
+        }
+    }
 }
 
 struct SectView: View {
@@ -74,10 +84,56 @@ struct SectView: View {
             PositionPickerView(position: position)
                 .presentationBackground(Color.inkBackground)
         }
+        .onAppear {
+            game.acknowledgeBadge(section.badgeKey)
+        }
+        .onChange(of: section) { _, newSection in
+            game.acknowledgeBadge(newSection.badgeKey)
+        }
         .preferredColorScheme(.dark)
     }
 
     // MARK: Штаб общины
+
+    @ViewBuilder
+    private var achievementProfilePanel: some View {
+        let titles = game.achievementTitles
+        let badges = game.achievementBadges
+        if !titles.isEmpty || !badges.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                if !titles.isEmpty {
+                    HStack(alignment: .top, spacing: 5) {
+                        Image(systemName: "crown.fill")
+                            .font(.pixel(9))
+                            .foregroundColor(.inkAmberHi)
+                        Text("Титул: \(titles.joined(separator: " · "))")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkAmberHi)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if !badges.isEmpty {
+                    HStack(spacing: 5) {
+                        ForEach(Array(badges.prefix(13))) { badge in
+                            Image(systemName: badge.symbol)
+                                .font(.pixel(9))
+                                .foregroundColor(.inkAmberHi)
+                                .accessibilityLabel(badge.rewardBadgeName)
+                        }
+                        Text("Значков достижений: \(badges.count)")
+                            .font(.pixel(8, weight: .heavy))
+                            .foregroundColor(.inkDim)
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.inkAmber.opacity(0.10))
+            .cornerRadius(UIStyle.smallRadius)
+            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.5), lineWidth: 1))
+        }
+    }
 
     private var hubPanel: some View {
         let rank = game.sectRank
@@ -134,6 +190,8 @@ struct SectView: View {
                 .accessibilityLabel("Изменить профиль секты")
             }
 
+            achievementProfilePanel
+
             Divider().background(Color.inkPurple.opacity(0.5))
 
             HStack(spacing: 8) {
@@ -141,7 +199,7 @@ struct SectView: View {
                            symbol: "sun.max.fill", tint: (hasPeople && mood < 50) ? .inkRedBright : .inkAmberHi)
                 metricTile(title: "СРЕДНЯЯ ВЕРА", value: avgText,
                            symbol: "flame.fill", tint: (hasPeople && avgFaith < 50) ? .inkRedBright : .inkAmberHi)
-                metricTile(title: "ЛЮДИ", value: "\(game.sectPeople.count) из \(SectPeopleInfo.maxPeople)",
+                metricTile(title: "ЛЮДЕЙ", value: "\(game.sectPeople.count) из \(game.sectPeopleLimit)",
                            symbol: "person.3.fill", tint: .inkAmber)
             }
 
@@ -158,6 +216,20 @@ struct SectView: View {
             }
 
             VStack(spacing: 4) {
+                HStack {
+                    Image(systemName: "person.3.fill")
+                        .font(.pixel(9))
+                        .foregroundColor(.inkAmberHi)
+                    Text("Людей: \(game.sectPeople.count) из \(game.sectPeopleLimit)")
+                        .font(.pixel(10, weight: .heavy))
+                        .foregroundColor(.inkBone)
+                    Spacer()
+                }
+                Text(nextBuildingLimitText)
+                    .font(.pixel(8, weight: .heavy))
+                    .foregroundColor(.inkDim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Text("ВЕРА ОБЩИНЫ")
                         .font(.pixel(9, weight: .heavy))
@@ -244,6 +316,7 @@ struct SectView: View {
             ForEach(SectSection.allCases) { item in
                 let selected = section == item
                 Button {
+                    game.acknowledgeBadge(item.badgeKey)
                     withAnimation(.easeOut(duration: 0.18)) { section = item }
                     if game.hapticsOn { Haptics.tapBeat() }
                 } label: {
@@ -263,12 +336,8 @@ struct SectView: View {
                     .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
                         .stroke(selected ? Color.inkAmber.opacity(0.9) : Color.inkPurple.opacity(0.45), lineWidth: 2))
                     .overlay(alignment: .topTrailing) {
-                        if item == .events && game.pendingSectEvent != nil {
-                            Circle()
-                                .fill(Color.inkAmberHi)
-                                .frame(width: 7, height: 7)
-                                .padding(5)
-                        }
+                        NotificationBadge(count: game.badgeCount(item.badgeKey))
+                            .offset(x: 4, y: -4)
                     }
                     .contentShape(Rectangle())
                 }
@@ -286,13 +355,16 @@ struct SectView: View {
     @ViewBuilder
     private var peopleSection: some View {
         VStack(spacing: 10) {
+            peopleCapNotice
             if game.sectPeople.isEmpty {
                 VStack(spacing: 8) {
                     PixelIconBox(symbol: "person.3.fill", tint: .inkAmber.opacity(0.7), size: 44)
                     Text("Людей пока нет")
                         .font(.pixel(12, weight: .heavy))
                         .foregroundColor(.inkBone)
-                    Text("Первый человек придёт, когда учеников станет \(Fmt.n(game.nextPersonFollowersNeeded)).")
+                    Text(game.sectPeople.count >= game.sectPeopleLimit
+                         ? "Секта заполнена — новых людей не будет, пока не вырастет предел."
+                         : "Первый человек придёт, когда учеников станет \(Fmt.n(game.nextPersonFollowersNeeded)) или накопится \(Fmt.n(game.nextPersonInfluenceNeeded)) всего влияния.")
                         .font(.pixel(10))
                         .foregroundColor(.inkDim)
                         .multilineTextAlignment(.center)
@@ -312,6 +384,52 @@ struct SectView: View {
             }
             faithTasksSection
         }
+    }
+
+    private var nextBuildingLimitText: String {
+        guard let next = game.nextBuildingDef else {
+            return "Все сооружения построены: предел \(game.sectPeopleLimit) людей."
+        }
+        let gain = max(0, next.peopleLimitAfter - game.sectPeopleLimit)
+        if gain > 0 {
+            return "Следующее сооружение «\(next.name)»: +\(gain) мест (до \(next.peopleLimitAfter))."
+        }
+        return "Следующее сооружение «\(next.name)»: до \(next.peopleLimitAfter) мест."
+    }
+
+    private var peopleCapNotice: some View {
+        let count = game.sectPeople.count
+        let limit = game.sectPeopleLimit
+        let isFull = count >= limit
+        return VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "person.3.fill")
+                    .font(.pixel(10))
+                    .foregroundColor(.inkAmberHi)
+                Text("Людей: \(count) из \(limit)")
+                    .font(.pixel(11, weight: .heavy))
+                    .foregroundColor(.inkBone)
+                Spacer()
+            }
+            if isFull {
+                Text("Секта заполнена — новых людей не будет, пока не вырастет предел.")
+                    .font(.pixel(9))
+                    .foregroundColor(.inkDim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text("Следующий человек придёт, когда учеников станет \(Fmt.n(game.nextPersonFollowersNeeded)) или накопится \(Fmt.n(game.nextPersonInfluenceNeeded)) всего влияния.")
+                    .font(.pixel(9))
+                    .foregroundColor(.inkDim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Text(nextBuildingLimitText)
+                .font(.pixel(9, weight: .heavy))
+                .foregroundColor(.inkAmber)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity)
+        .pixelPanel(border: .inkPurple.opacity(0.5))
     }
 
     private var bonusKindsToShow: [PersonBonusKind] {

@@ -32,6 +32,7 @@ enum UIStyle {
 // MARK: - Живой фон для модерн-версии
 
 struct ModernAmbientBackground: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drift = false
 
     var body: some View {
@@ -48,29 +49,16 @@ struct ModernAmbientBackground: View {
                 glow(.inkPurple, diameter: w * 1.35)
                     .offset(x: drift ? w * 0.12 : -w * 0.16,
                             y: drift ? h * 0.2 : h * 0.06)
-                TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { timeline in
-                    Canvas { context, size in
-                        let t = timeline.date.timeIntervalSinceReferenceDate
-                        for i in 0..<44 {
-                            let fx = Double((i * 37) % 100) / 100.0
-                            let fy = Double((i * 61) % 100) / 100.0
-                            let twinkle = 0.5 + 0.5 * sin(t * (0.4 + Double(i % 5) * 0.17) + Double(i))
-                            let x = CGFloat(fx) * size.width + CGFloat(sin(t * 0.05 + Double(i)) * 9)
-                            let y = CGFloat(fy) * size.height + CGFloat(cos(t * 0.04 + Double(i)) * 9)
-                            let radius: CGFloat = i % 7 == 0 ? 2.4 : 1.6
-                            context.fill(
-                                Path(ellipseIn: CGRect(x: x, y: y, width: radius, height: radius)),
-                                with: .color(Color.white.opacity(0.08 + 0.22 * twinkle))
-                            )
-                        }
-                    }
-                }
             }
             .frame(width: w, height: h)
             .onAppear {
                 guard !drift else { return }
-                withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) {
+                if reduceMotion {
                     drift = true
+                } else {
+                    withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) {
+                        drift = true
+                    }
                 }
             }
         }
@@ -93,16 +81,23 @@ struct ModernAmbientBackground: View {
 
 struct ModernTabBar: View {
     @EnvironmentObject private var game: GameState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: MainTab
     @Namespace private var pill
 
     var body: some View {
+        let theme = ThemeManager.currentTheme
+        let shape = ThemePanelShape(style: theme.cornerStyle)
         HStack(spacing: 4) {
             ForEach(MainTab.allCases) { tab in
                 Button {
                     guard selection != tab else { return }
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
+                    if reduceMotion {
                         selection = tab
+                    } else {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
+                            selection = tab
+                        }
                     }
                     if game.hapticsOn { Haptics.tapBeat() }
                 } label: {
@@ -115,16 +110,15 @@ struct ModernTabBar: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
                     }
+                    .notifBadge(game.badgeCount(tab.badgeKey))
                     .foregroundColor(selection == tab ? .inkAmberHi : .inkDim)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                     .background {
                         if selection == tab {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color.inkAmber.opacity(0.14))
+                            shape.fill(Color.inkAmber.opacity(0.14))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .stroke(Color.inkAmber.opacity(0.35), lineWidth: 1)
+                                    shape.stroke(Color.inkAmber.opacity(0.35), lineWidth: 1)
                                 )
                                 .matchedGeometryEffect(id: "modernTabPill", in: pill)
                         }
@@ -138,22 +132,19 @@ struct ModernTabBar: View {
         .padding(.vertical, 7)
         .background {
             ZStack {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color.inkPanel.opacity(0.35))
+                shape.fill(.ultraThinMaterial)
+                shape.fill(Color.inkPanel.opacity(0.35))
             }
             .compositingGroup()
             .shadow(color: Color.black.opacity(0.45), radius: 18, x: 0, y: 6)
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(
-                    LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0.04)],
-                                   startPoint: .topLeading,
-                                   endPoint: .bottomTrailing),
-                    lineWidth: 1
-                )
+            shape.stroke(
+                LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0.04)],
+                               startPoint: .topLeading,
+                               endPoint: .bottomTrailing),
+                lineWidth: 1
+            )
         )
         .padding(.horizontal, 12)
         .padding(.top, 4)
@@ -179,6 +170,7 @@ struct DesignStyleSwitcher: View {
                             game.setDesignStyle(style)
                         }
                     } label: {
+                        let shape = ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle)
                         HStack(spacing: 6) {
                             Image(systemName: style.symbol)
                                 .font(.pixel(11))
@@ -191,13 +183,11 @@ struct DesignStyleSwitcher: View {
                         .padding(.vertical, 9)
                         .frame(maxWidth: .infinity)
                         .background(
-                            RoundedRectangle(cornerRadius: UIStyle.smallRadius, style: .continuous)
-                                .fill(selected ? Color.inkRed.opacity(0.9) : Color.inkPanelHi)
+                            shape.fill(selected ? Color.inkRed.opacity(0.9) : Color.inkPanelHi)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: UIStyle.smallRadius, style: .continuous)
-                                .stroke(selected ? Color.inkAmber.opacity(0.7) : Color.inkPurple.opacity(0.4),
-                                        lineWidth: UIStyle.isModern ? 1 : 2)
+                            shape.stroke(selected ? Color.inkAmber.opacity(0.7) : Color.inkPurple.opacity(0.4),
+                                         lineWidth: UIStyle.isModern ? 1 : 2)
                         )
                         .contentShape(Rectangle())
                     }

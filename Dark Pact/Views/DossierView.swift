@@ -55,46 +55,110 @@ struct DossierView: View {
     @ViewBuilder
     private var folderCard: some View {
         if let def {
-            VStack(spacing: 10) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: UIStyle.smallRadius).fill(Color.black.opacity(0.45))
-                        RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkPurple.opacity(0.55), lineWidth: 2)
-                        Image(systemName: def.symbol)
-                            .font(.pixel(28))
-                            .foregroundColor(.inkDim.opacity(0.55))
-                    }
-                    .frame(width: 72, height: 72)
+            let palette = def.palette
+            let state = game.raidState(def.id)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 12) {
+                    RaidTargetArt(def: def, size: 88)
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 5) {
                             Image(systemName: "folder.fill")
                                 .font(.pixel(10))
-                                .foregroundColor(.inkAmber)
+                                .foregroundColor(palette.primary)
                             Text(isMainRival ? "ДОСЬЕ НА СОПЕРНИКА" : "ДОСЬЕ НА СЕКТУ")
                                 .font(.pixel(9, weight: .heavy))
                                 .foregroundColor(.inkDim)
                         }
                         Text(displayName)
                             .font(.pixel(16, weight: .heavy))
-                            .foregroundColor(.inkBone)
+                            .foregroundColor(def.palette.primary)
                             .lineLimit(2)
                             .minimumScaleFactor(0.75)
+                        if !isMainRival {
+                            PixelBadge(text: def.character.title.uppercased(), color: palette.primary)
+                            Text("Предводитель: \(def.leader)")
+                                .font(.pixel(9, weight: .heavy))
+                                .foregroundColor(.inkDim)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.75)
+                        }
                         Text("Осведомители: \(sent)/\(DossierDef.weaknessesPerTarget)")
                             .font(.pixel(12, weight: .heavy))
                             .foregroundColor(.inkAmberHi)
                     }
                     Spacer(minLength: 0)
                 }
-                Text(def.flavor)
+                Text(isMainRival ? def.flavor : def.story)
                     .font(.pixel(10))
                     .foregroundColor(.inkDim)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if !isMainRival {
+                    Text("Доктрина: «\(def.doctrine)»")
+                        .font(.pixel(10, weight: .heavy))
+                        .foregroundColor(.inkAmberHi.opacity(0.9))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let quote = def.quote(forDefeatedCount: state.defeated) {
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: "quote.opening")
+                                .font(.pixel(9))
+                                .foregroundColor(palette.primary)
+                            Text(quote)
+                                .font(.pixel(10, weight: .heavy))
+                                .foregroundColor(.inkBone.opacity(0.9))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.black.opacity(0.25))
+                        .cornerRadius(3)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Любимые операции (секта к ним готова): \(def.favoriteOpNames)")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkRedBright)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Слабые операции (секта уязвима): \(def.weakOpNames)")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkAmberHi)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.inkPanelHi.opacity(0.55))
+                    .cornerRadius(3)
+                    if let reward = def.uniqueReward {
+                        let claimed = game.raidRewardClaimed(def.id)
+                        HStack(spacing: 8) {
+                            Image(systemName: reward.symbol)
+                                .font(.pixel(12))
+                                .foregroundColor(palette.primary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("УНИКАЛЬНАЯ НАГРАДА: «\(reward.name.uppercased())»")
+                                    .font(.pixel(9, weight: .heavy))
+                                    .foregroundColor(palette.primary)
+                                Text(reward.desc)
+                                    .font(.pixel(9))
+                                    .foregroundColor(.inkBone.opacity(0.9))
+                            }
+                            Spacer(minLength: 0)
+                            if claimed {
+                                PixelBadge(text: "ПОЛУЧЕНО", color: .inkAmberHi)
+                            }
+                        }
+                        .padding(8)
+                        .background(palette.primary.opacity(0.10))
+                        .cornerRadius(3)
+                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(palette.primary.opacity(0.45), lineWidth: 1))
+                    }
+                }
             }
             .padding(12)
             .background(Color.inkPanel)
             .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.7), lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(palette.primary.opacity(0.8), lineWidth: 2))
         }
     }
 

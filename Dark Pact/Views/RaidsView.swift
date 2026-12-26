@@ -134,6 +134,13 @@ struct RaidsView: View {
         }
         .overlay(flashOverlay)
         .overlay(resultOverlay)
+        .onAppear {
+            game.acknowledgeBadge(BadgeKey.raidsOps(RaidTargetDef.mainRivalID))
+            game.acknowledgeBadge(BadgeKey.raidsOps(selectedTarget))
+        }
+        .onChange(of: selectedTarget) { _, target in
+            game.acknowledgeBadge(BadgeKey.raidsOps(target))
+        }
     }
 
     // MARK: Сводка силы рейдов
@@ -156,6 +163,7 @@ struct RaidsView: View {
 
     private var abyssButton: some View {
         Button {
+            game.acknowledgeBadge(.raidsAbyss)
             showAbyss = true
         } label: {
             HStack(spacing: 12) {
@@ -181,12 +189,14 @@ struct RaidsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.raidsAbyss))
     }
 
     // MARK: Испытания бездны
 
     private var trialsButton: some View {
         Button {
+            game.acknowledgeBadge(.raidsTrials)
             showTrials = true
         } label: {
             HStack(spacing: 12) {
@@ -212,6 +222,7 @@ struct RaidsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.raidsTrials))
     }
 
     // MARK: Осада Ватикана
@@ -225,6 +236,7 @@ struct RaidsView: View {
             subtitle = "Сломлено фаз: \(min(game.vaticanPhase, VaticanPhaseDef.all.count)) из \(VaticanPhaseDef.all.count) · сила рейда: \(Fmt.n(game.raidPower))"
         }
         return Button {
+            game.acknowledgeBadge(.raidsVatican)
             showVatican = true
         } label: {
             HStack(spacing: 12) {
@@ -250,6 +262,7 @@ struct RaidsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.raidsVatican))
     }
 
     // MARK: Главный соперник (дуэль за мир)
@@ -369,9 +382,9 @@ struct RaidsView: View {
                 }
                 Spacer()
             }
-            SegmentBar(total: 10,
-                       filled: maxPower > 0 ? Int((state.power / maxPower * 10).rounded()) : 0,
-                       color: .inkRedBright, height: 8)
+            RaidWeakeningBar(weakening: game.raidWeakening(targetID),
+                             stage: game.raidStage(targetID),
+                             color: .inkRedBright)
             StatRow(label: "Сила", value: "\(Fmt.n(state.power)) / \(Fmt.n(maxPower))", valueColor: .inkRedBright)
             StatRow(label: "Паства", value: Fmt.n(state.followers))
             StatRow(label: "Архивы", value: "\(state.archives)")
@@ -382,6 +395,13 @@ struct RaidsView: View {
                         value: "\(state.defeated) · волна сильнее в \(Fmt.n(pow(3, Double(state.defeated))))×",
                         valueColor: .inkAmberHi)
             }
+            let rivalOps = game.raidOperationDefs(for: targetID)
+            let rivalUnlocked = rivalOps.filter { game.isRaidOperationUnlocked($0, targetID: targetID) }.count
+            Text("Операции: доступно \(rivalUnlocked) из \(rivalOps.count)")
+                .font(.pixel(9, weight: .heavy))
+                .foregroundColor(.inkDim)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            countermeasureNote(for: RaidTargetDef.mainRival, color: .inkRedBright)
             ForEach(game.dossierRevealedWeaknesses(targetID)) { weakness in
                 HStack(spacing: 6) {
                     Image(systemName: weakness.symbol)
@@ -436,8 +456,8 @@ struct RaidsView: View {
         TimelineView(.periodic(from: .now, by: 0.5)) { _ in
             VStack(spacing: 10) {
                 SectionHeader(title: "ОПЕРАЦИИ ПРОТИВ «\(game.rivalName.uppercased())»",
-                              subtitle: "Та же система операций, что и против чужих сект: цена, шанс успеха, откат и последствия для силы, паствы и архивов.")
-                ForEach(RaidOperationDef.all) { op in
+                              subtitle: "У каждой операции своя цена, шанс, откат и последствия. Ослабляй силу, паству, архивы и веру — это приближает разгром.")
+                ForEach(game.raidOperationDefs(for: RaidTargetDef.mainRivalID)) { op in
                     RaidOperationRow(op: op, targetID: RaidTargetDef.mainRivalID) { result in
                         outcome = result
                         pulseFlash()
@@ -530,11 +550,12 @@ struct RaidsView: View {
         let maxPower = def.maxPower(defeated: state.defeated)
         return VStack(spacing: 10) {
             SectionHeader(title: "ДРУГИЕ СЕКТЫ",
-                          subtitle: "Выбери цель. У каждой секты своя сила, архивы и вера паствы — и свои способы её сломать.")
+                          subtitle: "Выбери цель. У каждой секты свой характер, предводитель, доктрина, любимые и слабые операции и уникальная награда.")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(RaidTargetDef.all) { target in
                         TargetChip(target: target, selected: target.id == selectedTarget) {
+                            game.acknowledgeBadge(BadgeKey.raidsOps(target.id))
                             selectedTarget = target.id
                         }
                     }
@@ -542,24 +563,96 @@ struct RaidsView: View {
                 .padding(.vertical, 2)
             }
             VStack(spacing: 9) {
-                HStack(spacing: 10) {
-                    PixelIconBox(symbol: def.symbol, tint: .inkRedBright, size: 44)
-                    VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .top, spacing: 12) {
+                    RaidTargetArt(def: def, size: 84)
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(def.name)
-                            .font(.pixel(13, weight: .heavy))
-                            .foregroundColor(.inkBone)
-                            .lineLimit(1)
+                            .font(.pixel(15, weight: .heavy))
+                            .foregroundColor(def.palette.primary)
+                            .lineLimit(2)
                             .minimumScaleFactor(0.75)
-                        Text(def.flavor)
-                            .font(.pixel(9))
-                            .foregroundColor(.inkDim)
+                        HStack(spacing: 5) {
+                            PixelBadge(text: def.character.title.uppercased(), color: def.palette.primary)
+                            Text("Предводитель: \(def.leader)")
+                                .font(.pixel(9, weight: .heavy))
+                                .foregroundColor(.inkDim)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.7)
+                        }
+                        Text("Доктрина: «\(def.doctrine)»")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkAmberHi.opacity(0.9))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                 }
-                SegmentBar(total: 10,
-                           filled: maxPower > 0 ? Int((state.power / maxPower * 10).rounded()) : 0,
-                           color: .inkRedBright, height: 8)
-                StatRow(label: "Сила", value: "\(Fmt.n(state.power)) / \(Fmt.n(maxPower))", valueColor: .inkRedBright)
+                Text(def.story)
+                    .font(.pixel(10))
+                    .foregroundColor(.inkDim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(def.character.summary)
+                    .font(.pixel(9))
+                    .foregroundColor(.inkDim.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let quote = def.quote(forDefeatedCount: state.defeated) {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "quote.opening")
+                            .font(.pixel(9))
+                            .foregroundColor(def.palette.primary)
+                        Text(quote)
+                            .font(.pixel(10, weight: .heavy))
+                            .foregroundColor(.inkBone.opacity(0.9))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.black.opacity(0.25))
+                    .cornerRadius(3)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Любимые операции (секта к ним готова): \(def.favoriteOpNames)")
+                        .font(.pixel(9, weight: .heavy))
+                        .foregroundColor(.inkRedBright)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Слабые операции (секта уязвима): \(def.weakOpNames)")
+                        .font(.pixel(9, weight: .heavy))
+                        .foregroundColor(.inkAmberHi)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.inkPanelHi.opacity(0.55))
+                .cornerRadius(3)
+                if let reward = def.uniqueReward {
+                    let claimed = game.raidRewardClaimed(def.id)
+                    HStack(spacing: 8) {
+                        Image(systemName: reward.symbol)
+                            .font(.pixel(12))
+                            .foregroundColor(def.palette.primary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("УНИКАЛЬНАЯ НАГРАДА: «\(reward.name.uppercased())»")
+                                .font(.pixel(9, weight: .heavy))
+                                .foregroundColor(def.palette.primary)
+                            Text(reward.desc)
+                                .font(.pixel(9))
+                                .foregroundColor(.inkBone.opacity(0.9))
+                        }
+                        Spacer(minLength: 0)
+                        if claimed {
+                            PixelBadge(text: "ПОЛУЧЕНО", color: .inkAmberHi)
+                        }
+                    }
+                    .padding(8)
+                    .background(def.palette.primary.opacity(0.10))
+                    .cornerRadius(3)
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(def.palette.primary.opacity(0.45), lineWidth: 1))
+                }
+                RaidWeakeningBar(weakening: game.raidWeakening(def.id),
+                                 stage: game.raidStage(def.id),
+                                 color: def.palette.primary)
+                StatRow(label: "Сила", value: "\(Fmt.n(state.power)) / \(Fmt.n(maxPower))", valueColor: def.palette.primary)
                 StatRow(label: "Паства", value: Fmt.n(state.followers))
                 StatRow(label: "Архивы", value: "\(state.archives)")
                 StatRow(label: "Вера паствы", value: "\(Int(state.morale.rounded()))%")
@@ -568,6 +661,27 @@ struct RaidsView: View {
                     StatRow(label: "Разгромлена раз", value: "\(state.defeated) · волна сильнее в \(Fmt.n(pow(3, Double(state.defeated))))×",
                             valueColor: .inkAmberHi)
                 }
+                if let curse = game.activeSectCurse(def.id) {
+                    SectCurseCard(curse: curse, showSource: false)
+                } else if state.defeated > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles")
+                            .font(.pixel(9))
+                            .foregroundColor(.inkDim)
+                        Text("Проклятие «\(GameState.sectCurseKind(for: def).name)» уже рассеялось")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkDim)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                let sectOps = game.raidOperationDefs(for: def.id)
+                let sectUnlocked = sectOps.filter { game.isRaidOperationUnlocked($0, targetID: def.id) }.count
+                Text("Операции: доступно \(sectUnlocked) из \(sectOps.count)")
+                    .font(.pixel(9, weight: .heavy))
+                    .foregroundColor(.inkDim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                countermeasureNote(for: def, color: def.palette.primary)
                 ForEach(game.dossierRevealedWeaknesses(def.id)) { weakness in
                     HStack(spacing: 6) {
                         Image(systemName: weakness.symbol)
@@ -615,7 +729,7 @@ struct RaidsView: View {
                 .buttonStyle(PixelPressStyle())
             }
             .padding(12)
-            .pixelPanel(border: .inkRed.opacity(0.7))
+            .pixelPanel(border: def.palette.primary.opacity(0.75))
         }
     }
 
@@ -624,8 +738,8 @@ struct RaidsView: View {
         return TimelineView(.periodic(from: .now, by: 0.5)) { _ in
             VStack(spacing: 10) {
                 SectionHeader(title: "ОПЕРАЦИИ ПРОТИВ «\(def.name.uppercased())»",
-                              subtitle: "У каждой операции своя цена, сложность, откат и эффект. Шанс зависит от твоей силы рейдов и силы цели.")
-                ForEach(RaidOperationDef.all) { op in
+                              subtitle: "Ослабляй секту: «Трещины» с 20%, «Надломлена» с 45%, «На грани краха» с 70%. Разгром — при ослаблении 80% или силе ≤1%. Провал включает контрмеру секты.")
+                ForEach(game.raidOperationDefs(for: def.id)) { op in
                     RaidOperationRow(op: op, targetID: def.id) { result in
                         outcome = result
                         pulseFlash()
@@ -633,6 +747,23 @@ struct RaidsView: View {
                 }
             }
         }
+    }
+
+    private func countermeasureNote(for def: RaidTargetDef, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("КОНТРМЕРА ПРИ ПРОВАЛЕ")
+                .font(.pixel(9, weight: .heavy))
+                .foregroundColor(color)
+            Text("«\(def.countermeasure.text)» — \(def.countermeasure.effectSummary)")
+                .font(.pixel(9))
+                .foregroundColor(.inkBone.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(color.opacity(0.10))
+        .cornerRadius(3)
+        .overlay(RoundedRectangle(cornerRadius: 3).stroke(color.opacity(0.45), lineWidth: 1))
     }
 
     // MARK: Лента
@@ -679,26 +810,135 @@ struct RaidsView: View {
     @ViewBuilder
     private var resultOverlay: some View {
         if let outcome {
+            let palette = RaidTargetDef.def(outcome.targetID)?.palette ?? .crimson
             ZStack {
                 Color.black.opacity(0.78).ignoresSafeArea()
                 VStack(spacing: 12) {
-                    Image(systemName: outcome.defeated ? "crown.fill" : outcome.success ? "shield.fill" : "xmark.shield.fill")
-                        .font(.pixel(28))
-                        .foregroundColor(outcome.success ? .inkAmberHi : .inkRedBright)
-                    Text(outcome.defeated
-                         ? (outcome.isMainRival ? "СОПЕРНИК РАЗГРОМЛЕН" : "СЕКТА РАЗГРОМЛЕНА")
-                         : outcome.success ? "УСПЕХ" : "ПРОВАЛ")
-                        .font(.pixel(15, weight: .heavy))
-                        .foregroundColor(outcome.success ? .inkAmberHi : .inkRedBright)
-                        .tracking(2)
-                    Text("\(outcome.operationName) · \(outcome.targetName)")
-                        .font(.pixel(11, weight: .heavy))
-                        .foregroundColor(.inkBone)
-                        .multilineTextAlignment(.center)
-                    Text(outcome.text)
-                        .font(.pixel(11))
-                        .foregroundColor(.inkDim)
-                        .multilineTextAlignment(.center)
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 10) {
+                            RaidOperationScene(op: outcome.opID,
+                                               palette: palette,
+                                               size: 96,
+                                               playing: true,
+                                               success: outcome.success)
+                            Text(outcome.defeated
+                                 ? (outcome.isMainRival ? "СОПЕРНИК РАЗГРОМЛЕН" : "СЕКТА РАЗГРОМЛЕНА")
+                                 : outcome.success ? "УСПЕХ" : "ПРОВАЛ")
+                                .font(.pixel(15, weight: .heavy))
+                                .foregroundColor(outcome.success ? .inkAmberHi : .inkRedBright)
+                                .tracking(2)
+                            Text("\(outcome.operationName) · \(outcome.targetName)")
+                                .font(.pixel(11, weight: .heavy))
+                                .foregroundColor(.inkBone)
+                                .multilineTextAlignment(.center)
+                            if !outcome.defeated, outcome.success, !outcome.consequences.isEmpty {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    ForEach(outcome.consequences, id: \.self) { line in
+                                        HStack(alignment: .top, spacing: 6) {
+                                            Text("▸")
+                                                .font(.pixel(9, weight: .heavy))
+                                                .foregroundColor(.inkAmberHi)
+                                            Text(line)
+                                                .font(.pixel(10, weight: .heavy))
+                                                .foregroundColor(.inkBone)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            if let counter = outcome.countermeasureText {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("КОНТРМЕРА СЕКТЫ")
+                                        .font(.pixel(9, weight: .heavy))
+                                        .foregroundColor(.inkRedBright)
+                                    Text("«\(counter)»\(outcome.countermeasureEffect.map { " — \($0)" } ?? "")")
+                                        .font(.pixel(10, weight: .heavy))
+                                        .foregroundColor(.inkBone)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .padding(8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.inkRed.opacity(0.14))
+                                .cornerRadius(3)
+                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.inkRed.opacity(0.5), lineWidth: 1))
+                            }
+                            if outcome.influenceGain > 0 || outcome.followersGain > 0 || outcome.essenceGain > 0 || outcome.trophyGain > 0 {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    if outcome.influenceGain > 0 {
+                                        rewardLine("+\(Fmt.n(outcome.influenceGain)) влияния", symbol: "sparkles", color: .inkAmberHi)
+                                    }
+                                    if outcome.followersGain > 0 {
+                                        rewardLine("+\(Fmt.n(outcome.followersGain, decimals: 1)) учеников", symbol: "person.2.fill", color: .inkBone)
+                                    }
+                                    if outcome.essenceGain > 0 {
+                                        rewardLine("+\(outcome.essenceGain) эссенции бездны", symbol: "sparkles", color: .inkAmber)
+                                    }
+                                    if outcome.trophyGain > 0 {
+                                        rewardLine("+\(outcome.trophyGain) трофея", symbol: "diamond.fill", color: .inkAmberHi)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            if !outcome.defeated {
+                                RaidWeakeningBar(weakening: outcome.weakeningAfter,
+                                                 stage: outcome.stageAfter,
+                                                 color: palette.primary)
+                                if outcome.success {
+                                    Text("Ослабление: \(Int((outcome.weakeningBefore * 100).rounded()))% → \(Int((outcome.weakeningAfter * 100).rounded()))% · этап «\(outcome.stageAfter.title)»")
+                                        .font(.pixel(9, weight: .heavy))
+                                        .foregroundColor(outcome.stageAfter == .intact ? .inkDim : palette.primary)
+                                        .multilineTextAlignment(.center)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            if !outcome.unlockedOperations.isEmpty {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("ОТКРЫТЫ НОВЫЕ ОПЕРАЦИИ")
+                                        .font(.pixel(9, weight: .heavy))
+                                        .foregroundColor(.inkAmberHi)
+                                    Text(outcome.unlockedOperations.joined(separator: ", "))
+                                        .font(.pixel(10, weight: .heavy))
+                                        .foregroundColor(.inkBone)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .padding(8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.inkAmber.opacity(0.10))
+                                .cornerRadius(3)
+                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.inkAmber.opacity(0.5), lineWidth: 1))
+                            }
+                            if outcome.defeated {
+                                Text(outcome.text)
+                                    .font(.pixel(10))
+                                    .foregroundColor(.inkDim)
+                                    .multilineTextAlignment(.center)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if let curseNote = outcome.curseNote {
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Image(systemName: "exclamationmark.triangle.fill")
+                                            .font(.pixel(10))
+                                            .foregroundColor(.inkRedBright)
+                                        Text(curseNote)
+                                            .font(.pixel(10, weight: .heavy))
+                                            .foregroundColor(.inkRedBright)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color.inkRed.opacity(0.14))
+                                    .cornerRadius(3)
+                                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.inkRed.opacity(0.55), lineWidth: 1))
+                                }
+                            } else if !outcome.success {
+                                Text("Операция сорвалась, цель ответила контрмерой.")
+                                    .font(.pixel(10))
+                                    .foregroundColor(.inkDim)
+                                    .multilineTextAlignment(.center)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 520)
                     Button("ПОНЯТНО") {
                         self.outcome = nil
                     }
@@ -708,8 +948,19 @@ struct RaidsView: View {
                 .background(Color.inkPanel)
                 .cornerRadius(UIStyle.smallRadius)
                 .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke((outcome.success ? Color.inkAmber : Color.inkRed).opacity(0.8), lineWidth: 2))
-                .padding(.horizontal, 30)
+                .padding(.horizontal, 26)
             }
+        }
+    }
+
+    private func rewardLine(_ text: String, symbol: String, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.pixel(9))
+                .foregroundColor(color)
+            Text(text)
+                .font(.pixel(10, weight: .heavy))
+                .foregroundColor(color)
         }
     }
 
@@ -733,9 +984,7 @@ struct TargetChip: View {
         let state = game.raidState(target.id)
         Button(action: action) {
             VStack(spacing: 5) {
-                Image(systemName: target.symbol)
-                    .font(.pixel(16))
-                    .foregroundColor(selected ? .inkAmberHi : .inkAmber.opacity(0.7))
+                RaidTargetArt(def: target, size: 34)
                 Text(target.name)
                     .font(.pixel(9, weight: .heavy))
                     .foregroundColor(selected ? .inkBone : .inkDim)
@@ -751,7 +1000,7 @@ struct TargetChip: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 9)
-            .frame(width: 118, height: 106)
+            .frame(width: 118, height: 120)
             .background(selected ? Color.inkPurple.opacity(0.5) : Color.inkPanel)
             .cornerRadius(UIStyle.smallRadius)
             .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
@@ -759,6 +1008,7 @@ struct TargetChip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(BadgeKey.raidsOps(target.id)))
     }
 }
 
@@ -766,24 +1016,26 @@ struct TargetChip: View {
 
 struct RaidOperationRow: View {
     @EnvironmentObject private var game: GameState
-    let op: RaidOperationDef
+    let op: RaidTargetOperationDef
     let targetID: String
     let onPerform: (RaidOutcome) -> Void
 
     @State private var flash = false
 
     var body: some View {
-        let requirement = game.raidRequirementText(op)
-        let cooldown = game.raidCooldownRemaining(op)
+        let lockReason = game.raidOperationLockReason(op, targetID: targetID)
+        let locked = lockReason != nil
+        let cooldown = game.raidCooldownRemaining(targetID: targetID, op: op.op)
         let cost = game.raidOperationCost(op, targetID: targetID)
         let chance = game.raidSuccessChance(op, targetID: targetID)
-        let weaknessBonus = game.dossierWeaknessBonus(targetID, op: op.id)
-        let affordable = requirement == nil && cooldown <= 0 && game.influence >= cost
+        let weaknessBonus = game.dossierWeaknessBonus(targetID, op: op.op)
+        let affinity = game.raidOperationAffinity(targetID, op: op.op)
+        let affordable = !locked && cooldown <= 0 && game.influence >= cost
+        let palette = RaidTargetDef.def(targetID)?.palette ?? .crimson
 
         HStack(spacing: 10) {
-            PixelIconBox(symbol: op.symbol,
-                         tint: requirement == nil ? .inkAmber : .inkDim.opacity(0.7),
-                         size: 42)
+            RaidOperationScene(op: op.op, palette: palette, size: 46)
+                .opacity(locked ? 0.45 : 1)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(op.name)
@@ -791,30 +1043,41 @@ struct RaidOperationRow: View {
                         .foregroundColor(.inkBone)
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
-                    if requirement == nil && cooldown <= 0 {
+                    if !locked && cooldown <= 0 {
                         PixelBadge(text: "\(Int((chance * 100).rounded()))%", color: chance >= 0.5 ? .inkAmberHi : .inkRedBright)
                     }
                 }
-                Text(op.effectText)
+                Text(op.effectSummary)
                     .font(.pixel(9))
                     .foregroundColor(.inkAmberHi.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
                 if weaknessBonus > 1 {
-                    Text("Слабость раскрыта: +50% к эффекту")
+                    Text("Слабость раскрыта: +\(Int((weaknessBonus * 100 - 100).rounded()))% к эффекту")
                         .font(.pixel(9, weight: .heavy))
                         .foregroundColor(.inkAmberHi)
                 }
-                if let requirement {
-                    Text("ЗАПЕРТО · \(requirement)")
+                if let affinity {
+                    Text(affinity == .favorite
+                         ? "Любимая операция секты: сопротивление (шанс −8%, эффект −10%)"
+                         : "Слабая операция секты: уязвимость (шанс +8%, эффект +25%)")
+                        .font(.pixel(9, weight: .heavy))
+                        .foregroundColor(affinity == .favorite ? .inkRedBright : .inkAmberHi)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let lockReason {
+                    Text("ЗАПЕРТО · \(lockReason)")
                         .font(.pixel(9, weight: .heavy))
                         .foregroundColor(.inkRed.opacity(0.95))
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(op.desc)
                         .font(.pixel(9))
                         .foregroundColor(.inkDim.opacity(0.75))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 4)
-            if requirement != nil {
+            if locked {
                 Image(systemName: "lock.fill")
                     .font(.pixel(14))
                     .foregroundColor(.inkRed.opacity(0.6))
@@ -830,7 +1093,7 @@ struct RaidOperationRow: View {
                 .frame(minWidth: 74)
             } else {
                 PixelBuyButton(title: "ПРОВЕСТИ", caption: Fmt.n(cost), affordable: affordable) {
-                    if let result = game.performRaidOperation(op.id, targetID: targetID) {
+                    if let result = game.performRaidOperation(op.op, targetID: targetID) {
                         onPerform(result)
                         withAnimation(.easeOut(duration: 0.25)) { flash = true }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -846,7 +1109,7 @@ struct RaidOperationRow: View {
         .overlay(
             RoundedRectangle(cornerRadius: UIStyle.smallRadius)
                 .stroke(affordable ? Color.inkRed.opacity(0.9)
-                        : requirement == nil ? Color.inkPurple.opacity(0.5)
+                        : !locked ? Color.inkPurple.opacity(0.5)
                         : Color.inkPurple.opacity(0.28), lineWidth: 2)
         )
         .overlay(

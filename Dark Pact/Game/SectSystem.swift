@@ -288,14 +288,26 @@ struct SectPerson: Codable, Equatable, Identifiable {
 }
 
 enum SectPeopleInfo {
-    static let maxPeople = 200
+    /// Базовый предел людей в секте; сооружения поднимают его до 3000.
+    static let baseMaxPeople = 200
     static let faithDecayPerSecond: Double = 0.012
     static let lowestFaithTaskCount = 10
 
+    /// Каждый следующий порог выше предыдущего в 1,75 раза.
+    static let joinThresholdGrowth: Double = 1.75
+    static let joinBaseFollowers: Double = 4
+    static let joinBaseInfluence: Double = 150
+
     /// Сколько учеников нужно, чтобы в секту пришёл следующий человек.
-    /// Плавный рост ×1,10 за человека позволяет дойти до всех 200 людей.
-    static func joinThreshold(count: Int) -> Double {
-        ceil(50 * pow(1.10, Double(max(0, count))))
+    /// Каждый следующий порог выше в 1,75 раза, поэтому люди приходят медленно.
+    static func joinFollowersThreshold(count: Int) -> Double {
+        joinBaseFollowers * pow(joinThresholdGrowth, Double(max(0, count)))
+    }
+
+    /// Сколько всего влияния нужно, чтобы в секту пришёл следующий человек.
+    /// Растёт тем же шагом ×1,75 от человека к человеку.
+    static func joinInfluenceThreshold(count: Int) -> Double {
+        joinBaseInfluence * pow(joinThresholdGrowth, Double(max(0, count)))
     }
 
     static func peopleWord(_ n: Int) -> String {

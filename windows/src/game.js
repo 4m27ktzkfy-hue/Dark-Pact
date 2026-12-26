@@ -52,9 +52,78 @@
   };
 
   function progressionCost(base, growth, level) {
-    let value = base * Math.pow(growth, level) * 1.18;
-    if (level > 2) value *= Math.pow(1.65, level - 2);
-    return Math.ceil(value);
+    return Math.ceil(base * Math.pow(growth, Math.max(0, level)));
+  }
+
+  // ---------- Дурак: карты и правила ----------
+  const FOOL_SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
+  const FOOL_TURN_SECONDS = 30;
+  const FOOL_AI_DELAY = 0.8;
+
+  function foolCard(suit, rank) {
+    return { id: suit + '-' + rank, suit, rank };
+  }
+  function foolCanBeatCard(card, attack, trump) {
+    if (card.suit === attack.suit) return card.rank > attack.rank;
+    return card.suit === trump && attack.suit !== trump;
+  }
+  function foolCardStrength(card, trump) {
+    return (card.suit === trump ? 20 : 0) + card.rank;
+  }
+  function foolSortHand(cards, trump) {
+    return cards.slice().sort((a, b) => {
+      const at = a.suit === trump;
+      const bt = b.suit === trump;
+      if (at !== bt) return at ? 1 : -1;
+      if (a.suit !== b.suit) return FOOL_SUITS.indexOf(a.suit) - FOOL_SUITS.indexOf(b.suit);
+      return a.rank - b.rank;
+    });
+  }
+  function foolMakeDeck() {
+    const deck = [];
+    for (const suit of FOOL_SUITS) {
+      for (let rank = 6; rank <= 14; rank += 1) deck.push(foolCard(suit, rank));
+    }
+    for (let i = deck.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = deck[i];
+      deck[i] = deck[j];
+      deck[j] = tmp;
+    }
+    return deck;
+  }
+  function foolPendingIndex(match) {
+    if (!match || !Array.isArray(match.table)) return -1;
+    return match.table.findIndex((s) => !s.defense);
+  }
+  function foolTableRanks(table) {
+    const ranks = new Set();
+    for (const slot of table || []) {
+      ranks.add(slot.attack.rank);
+      if (slot.defense) ranks.add(slot.defense.rank);
+    }
+    return ranks;
+  }
+  function foolPickLine(lines) {
+    if (!Array.isArray(lines) || !lines.length) return '';
+    return lines[Math.floor(Math.random() * lines.length)];
+  }
+  function foolMatchTrump(match) {
+    return match && match.noTrump ? null : (match ? match.trump : null);
+  }
+  function foolRewardText(kind, amount) {
+    if (kind === 'influence') return '+' + Fmt.n(amount) + ' влияния';
+    if (kind === 'followers') return '+' + Fmt.n(amount) + ' учеников';
+    if (kind === 'trophies') return '+' + amount + (amount === 1 ? ' трофей' : amount < 5 ? ' трофея' : ' трофеев');
+    return '+' + amount + ' эссенции бездны';
+  }
+  function foolCountdown(seconds) {
+    const total = Math.max(0, Math.ceil(Number(seconds) || 0));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const p = (x) => String(x).padStart(2, '0');
+    return p(h) + ':' + p(m) + ':' + p(s);
   }
 
   class Game {
@@ -64,6 +133,8 @@
       this.offlineGain = null;
       this.loadedFromSave = false;
       this._saveAccum = 0;
+      this._badgeCounts = {};
+      this._badgeSignals = {};
       this._lastTickAt = nowMs();
       this.state = this.defaultState();
       if (this.storage) {
@@ -81,9 +152,14 @@
         } catch (e) { /* повреждённое сохранение — начинаем заново */ }
       }
       this.ensureRaidStates();
+      this.refreshSacrifices();
+      this.expireBeyond();
+      this._beyondLastActivityAt = nowMs();
+      this.refreshPilgrimages();
       if (this.loadedFromSave) this.applyOfflineOnLoad();
       this.refreshThemes(false);
       this.refreshRelics(true);
+      this.refreshBadges();
     }
 
     defaultState() {
@@ -100,8 +176,14 @@
         cooldownEnds: {},
         ownedCountries: [],
         branches: {},
+        branchStructureLevels: {},
+        branchStructureEnds: {},
         sphereSegments: {},
         totalSpheresBought: 0,
+        completedBuildings: [],
+        buildingStartDates: {},
+        cathedralStages: {},
+        pilgrimages: {},
         collectedRelics: [],
         seals: 0,
         prestigeLevels: {},
@@ -109,12 +191,21 @@
         runInfluence: 0,
         chronicle: [],
         claimedAchievements: [],
+        claimedAchievementCategoryRewards: [],
+        achievementCounters: {},
+        badgeSeen: {},
+        foolProfile: { selectedOpponentId: 'widow', wins: 0, losses: 0, streak: 0, bestStreak: 0, winsByOpponent: {} },
+        foolMatch: null,
+        foolDaily: null,
         acolytes: 0,
         mediaLevels: {},
         starLevels: {},
         raidTrophies: 0,
         raidTargets: {},
         raidCooldowns: {},
+        claimedRaidRewards: [],
+        sectCurses: {},
+        dossierAgents: {},
         totalRaidsWon: 0,
         totalRaidsLost: 0,
         totalRaidsDefeated: 0,
@@ -127,6 +218,10 @@
         cryptLevels: {},
         missions: [],
         missionCompletedCountries: [],
+        orderLevels: {},
+        legatesHired: 0,
+        legateCountries: [],
+        legateNextAt: {},
         reliquarySlots: [null, null, null, null],
         shrineInventory: {},
         shrineUpgrades: {},
@@ -138,6 +233,25 @@
         omenChosen: null,
         omenIncomeEnds: 0,
         omenTapEnds: 0,
+        sacrificeDay: -1,
+        sacrificeOfferedToday: null,
+        sacrificeGiftToday: null,
+        sacrificeBoosts: {},
+        sacrificeBonuses: {},
+        beyondAttention: 0,
+        beyondFrequency: 'normal',
+        beyondIncomeFactor: 1,
+        beyondIncomeEnds: 0,
+        beyondDistortionKind: null,
+        beyondDistortionEnds: 0,
+        beyondEventArmed: false,
+        beyondVisit: null,
+        beyondVisitHistory: [],
+        beyondAcceptedSigns: 0,
+        beyondTurnedAway: 0,
+        beyondWhisperCount: 0,
+        beyondInterventionsCount: 0,
+        beyondNextCheckAt: now + 30000,
         blackMarketDay: -1,
         blackMarketPurchased: [],
         blackMarketIncomeEnds: 0,
@@ -187,8 +301,173 @@
       if (!Array.isArray(s.abyssBlessings)) s.abyssBlessings = [];
       if (!Array.isArray(s.chronicle)) s.chronicle = [];
       if (!Array.isArray(s.claimedAchievements)) s.claimedAchievements = [];
+      const validAchIds = new Set((DATA.ACHIEVEMENTS || []).map((a) => a.id));
+      s.claimedAchievements = s.claimedAchievements.filter((id) => validAchIds.has(id));
+      if (!Array.isArray(s.claimedAchievementCategoryRewards)) s.claimedAchievementCategoryRewards = [];
+      const validAchievementCats = new Set((DATA.ACHIEVEMENT_CATEGORIES || []).map((c) => c.id));
+      s.claimedAchievementCategoryRewards = s.claimedAchievementCategoryRewards.filter((id) => validAchievementCats.has(id));
+      if (!s.achievementCounters || typeof s.achievementCounters !== 'object') s.achievementCounters = {};
+      const achCounters = {};
+      for (const [k, v] of Object.entries(s.achievementCounters)) {
+        if (Number(v) > 0) achCounters[k] = Math.floor(Number(v));
+      }
+      s.achievementCounters = achCounters;
+      if (!s.badgeSeen || typeof s.badgeSeen !== 'object' || Array.isArray(s.badgeSeen)) s.badgeSeen = {};
+      const cleanedBadgeSeen = {};
+      for (const [key, ids] of Object.entries(s.badgeSeen)) {
+        if (!Array.isArray(ids)) continue;
+        const uniq = Array.from(new Set(ids.filter((x) => typeof x === 'string' && x)));
+        if (uniq.length) cleanedBadgeSeen[key] = uniq;
+      }
+      s.badgeSeen = cleanedBadgeSeen;
+      const chars = DATA.FOOL_CHARACTER_BY_ID || {};
+      const defaultOpp = DATA.FOOL_CHARACTERS && DATA.FOOL_CHARACTERS[0] ? DATA.FOOL_CHARACTERS[0].id : 'widow';
+      if (!s.foolProfile || typeof s.foolProfile !== 'object' || Array.isArray(s.foolProfile)) {
+        s.foolProfile = { selectedOpponentId: defaultOpp, wins: 0, losses: 0, streak: 0, bestStreak: 0, winsByOpponent: {} };
+      } else {
+        if (!chars[s.foolProfile.selectedOpponentId]) s.foolProfile.selectedOpponentId = defaultOpp;
+        for (const k of ['wins', 'losses', 'streak', 'bestStreak']) {
+          s.foolProfile[k] = Math.max(0, Math.floor(Number(s.foolProfile[k]) || 0));
+        }
+        if (!s.foolProfile.winsByOpponent || typeof s.foolProfile.winsByOpponent !== 'object') s.foolProfile.winsByOpponent = {};
+      }
+      if (s.foolMatch) {
+        const m = s.foolMatch;
+        const valid = m && typeof m === 'object' && chars[m.opponentID]
+          && Array.isArray(m.deck) && Array.isArray(m.playerHand) && Array.isArray(m.aiHand) && Array.isArray(m.table)
+          && FOOL_SUITS.includes(m.trump) && typeof m.attackerIsPlayer === 'boolean' && typeof m.turnIsPlayer === 'boolean';
+        if (valid) {
+          if (typeof m.playerBeats !== 'number') m.playerBeats = 0;
+          if (typeof m.lastEventSeq !== 'number') m.lastEventSeq = 0;
+          if (m.finished === undefined) m.finished = false;
+          if (m.handLimit !== undefined) m.handLimit = Math.max(1, Math.min(6, Math.floor(Number(m.handLimit) || 6)));
+          m.noTrump = !!m.noTrump;
+          m.isDailyChallenge = !!m.isDailyChallenge;
+        } else {
+          s.foolMatch = null;
+        }
+      } else {
+        s.foolMatch = null;
+      }
+      if (s.foolDaily) {
+        const d = s.foolDaily;
+        const rules = DATA.FOOL_DAILY_RULE_BY_ID || {};
+        const validDaily = d && typeof d === 'object' && typeof d.dateKey === 'string' && d.dateKey
+          && chars[d.opponentID] && rules[d.rule];
+        if (validDaily) {
+          d.completed = !!d.completed;
+          if (d.result !== 'win' && d.result !== 'lose') d.result = null;
+          if (typeof d.resolvedAt !== 'number') d.resolvedAt = null;
+        } else {
+          s.foolDaily = null;
+        }
+      } else {
+        s.foolDaily = null;
+      }
       if (!Array.isArray(s.unlockedThemes)) s.unlockedThemes = ['crimsonPact'];
       if (!Array.isArray(s.sectPeople)) s.sectPeople = [];
+      if (!Array.isArray(s.completedBuildings)) s.completedBuildings = [];
+      if (!s.buildingStartDates || typeof s.buildingStartDates !== 'object') s.buildingStartDates = {};
+      if (!s.branchStructureLevels || typeof s.branchStructureLevels !== 'object') s.branchStructureLevels = {};
+      if (!s.branchStructureEnds || typeof s.branchStructureEnds !== 'object') s.branchStructureEnds = {};
+      if (!s.dossierAgents || typeof s.dossierAgents !== 'object') s.dossierAgents = {};
+      if (!Array.isArray(s.claimedRaidRewards)) s.claimedRaidRewards = [];
+      if (!s.sectCurses || typeof s.sectCurses !== 'object') s.sectCurses = {};
+      const curseNow = nowMs();
+      const restoredCurses = {};
+      for (const [targetId, c] of Object.entries(s.sectCurses)) {
+        const def = DATA.RAID_TARGET_BY_ID[targetId];
+        if (!def || def.isMainRival || !c || typeof c !== 'object') continue;
+        if (!DATA.SECT_CURSE_BY_ID[c.kind] || !(c.endsAt > curseNow)) continue;
+        restoredCurses[targetId] = {
+          kind: c.kind,
+          targetID: targetId,
+          targetName: def.name,
+          tier: Math.max(1, Math.floor(Number(c.tier) || 1)),
+          endsAt: Number(c.endsAt),
+        };
+      }
+      s.sectCurses = restoredCurses;
+      s.sacrificeDay = Math.floor(Number(s.sacrificeDay));
+      if (!Number.isFinite(s.sacrificeDay)) s.sacrificeDay = -1;
+      if (!DATA.SACRIFICE_BY_ID[s.sacrificeOfferedToday]) s.sacrificeOfferedToday = null;
+      if (!s.sacrificeOfferedToday || (s.sacrificeGiftToday !== 'temporary' && s.sacrificeGiftToday !== 'permanent')) {
+        s.sacrificeGiftToday = null;
+      }
+      if (!s.sacrificeBoosts || typeof s.sacrificeBoosts !== 'object') s.sacrificeBoosts = {};
+      const restoredSacBoosts = {};
+      const sacNow = nowMs();
+      for (const [k, v] of Object.entries(s.sacrificeBoosts)) {
+        if (DATA.SACRIFICE_BOOST_BY_ID[k] && typeof v === 'number' && v > sacNow) restoredSacBoosts[k] = v;
+      }
+      s.sacrificeBoosts = restoredSacBoosts;
+      if (!s.sacrificeBonuses || typeof s.sacrificeBonuses !== 'object') s.sacrificeBonuses = {};
+      const restoredSacBonuses = {};
+      for (const [k, v] of Object.entries(s.sacrificeBonuses)) {
+        if (DATA.SACRIFICE_PERMANENT_BY_ID[k] && Number(v) > 0) restoredSacBonuses[k] = Number(v);
+      }
+      s.sacrificeBonuses = restoredSacBonuses;
+      // Тот, кто за пределами
+      s.beyondAttention = clamp(Number(s.beyondAttention) || 0, 0, 100);
+      if (!['normal', 'rare', 'off'].includes(s.beyondFrequency)) s.beyondFrequency = 'normal';
+      s.beyondIncomeFactor = Number(s.beyondIncomeFactor) || 1;
+      s.beyondIncomeEnds = Number(s.beyondIncomeEnds) || 0;
+      if (!(s.beyondIncomeEnds > nowMs()) || s.beyondIncomeFactor < 0.5 || s.beyondIncomeFactor > 1.5) {
+        s.beyondIncomeEnds = 0;
+        s.beyondIncomeFactor = 1;
+      }
+      if (!['flicker', 'eye', 'scramble'].includes(s.beyondDistortionKind)) s.beyondDistortionKind = null;
+      s.beyondDistortionEnds = Number(s.beyondDistortionEnds) || 0;
+      if (!(s.beyondDistortionEnds > nowMs())) {
+        s.beyondDistortionKind = null;
+        s.beyondDistortionEnds = 0;
+      }
+      s.beyondEventArmed = !!s.beyondEventArmed;
+      if (!s.beyondVisit || typeof s.beyondVisit !== 'object' || !s.beyondVisit.text) s.beyondVisit = null;
+      if (!Array.isArray(s.beyondVisitHistory)) s.beyondVisitHistory = [];
+      s.beyondVisitHistory = s.beyondVisitHistory
+        .filter((v) => v && typeof v === 'object' && typeof v.text === 'string')
+        .slice(0, 6);
+      s.beyondAcceptedSigns = Math.max(0, Math.floor(Number(s.beyondAcceptedSigns) || 0));
+      s.beyondTurnedAway = Math.max(0, Math.floor(Number(s.beyondTurnedAway) || 0));
+      s.beyondWhisperCount = Math.max(0, Math.floor(Number(s.beyondWhisperCount) || 0));
+      s.beyondInterventionsCount = Math.max(0, Math.floor(Number(s.beyondInterventionsCount) || 0));
+      s.beyondNextCheckAt = Number(s.beyondNextCheckAt) || (nowMs() + 30000);
+      if (!s.cathedralStages || typeof s.cathedralStages !== 'object') s.cathedralStages = {};
+      const cath = {};
+      for (const [k, v] of Object.entries(s.cathedralStages)) {
+        const def = DATA.CATHEDRAL_BY_ID[k];
+        if (def && v > 0) cath[k] = Math.min(def.stages, Math.floor(v));
+      }
+      s.cathedralStages = cath;
+      if (!s.pilgrimages || typeof s.pilgrimages !== 'object') s.pilgrimages = {};
+      const pil = {};
+      for (const [k, v] of Object.entries(s.pilgrimages)) {
+        if (v && typeof v === 'object' && v.endsAt > 0) pil[k] = v;
+      }
+      s.pilgrimages = pil;
+      // Ордена служителей
+      if (!s.orderLevels || typeof s.orderLevels !== 'object') s.orderLevels = {};
+      const ord = {};
+      for (const [k, v] of Object.entries(s.orderLevels)) {
+        const def = DATA.ORDER_BY_ID[k];
+        if (def && v > 0) ord[k] = Math.min(def.maxLevel, Math.max(0, Math.floor(v)));
+      }
+      s.orderLevels = ord;
+      // Легаты
+      s.legatesHired = Math.min(DATA.LEGATES.maxLegates, Math.max(0, Math.floor(Number(s.legatesHired) || 0)));
+      if (!Array.isArray(s.legateCountries)) s.legateCountries = [];
+      const ownedLegates = s.legateCountries.filter((id, i, arr) =>
+        s.ownedCountries.includes(id) && arr.indexOf(id) === i
+      ).slice(0, s.legatesHired);
+      s.legateCountries = ownedLegates;
+      if (!s.legateNextAt || typeof s.legateNextAt !== 'object') s.legateNextAt = {};
+      const nextMap = {};
+      for (const id of ownedLegates) {
+        const val = s.legateNextAt[id];
+        if (typeof val === 'number' && val > 0) nextMap[id] = val;
+      }
+      s.legateNextAt = nextMap;
       if (!s.reliquarySlots) s.reliquarySlots = [null, null, null, null];
       // Инвентарь святынь: привести к известным id
       const inv = {};
@@ -214,10 +493,23 @@
         if (!(main.power > 0)) main.power = Math.max(500, this.state.rivalInfluence || 500);
         if (this.state.rivalInfluence < main.power) this.state.rivalInfluence = main.power;
       }
+      // Совместимость со старыми id целей
+      for (const legacy of ['crimsonCross', 'voidBrethren', 'glassEye', 'lastDay', 'silenceLegion', 'blackStar']) {
+        if (this.state.raidTargets[legacy] && !DATA.RAID_TARGET_BY_ID[legacy]) {
+          delete this.state.raidTargets[legacy];
+        }
+      }
+    }
+
+    raidBasePower(def) {
+      if (def.isMainRival) return Math.max(500, this.state.rivalInfluence || 500);
+      const stageInfluence = def.stageInfluence || 0;
+      const referenceIncome = Math.max(0.05, stageInfluence * 0.00055);
+      return Math.ceil(referenceIncome * 120);
     }
 
     initialRaidState(def) {
-      const basePower = def.isMainRival ? Math.max(500, this.state.rivalInfluence || 500) : def.basePower;
+      const basePower = def.isMainRival ? Math.max(500, this.state.rivalInfluence || 500) : this.raidBasePower(def);
       return {
         power: basePower,
         followers: basePower * 4,
@@ -225,6 +517,7 @@
         morale: 100,
         reputation: 100,
         defeated: 0,
+        opSuccesses: {},
       };
     }
 
@@ -309,6 +602,7 @@
       if (newLevel < def.maxLevel) {
         this.state.upgradeCooldowns[def.id] = nowMs() + this.upgradeCooldownDuration(newLevel) * 1000;
       }
+      this.beyondAddAttention(0.25);
       return true;
     }
 
@@ -374,53 +668,369 @@
       }
       this.state.finaleUnlocked = this.state.ownedCountries.length >= DATA.COUNTRIES.length || this.hasRelic('worldCrown');
     }
-    achievementMet(id) {
+    achievementDef(id) { return (DATA.ACHIEVEMENT_BY_ID && DATA.ACHIEVEMENT_BY_ID[id]) || null; }
+    achievementCategoryDef(id) { return (DATA.ACHIEVEMENT_CATEGORY_BY_ID && DATA.ACHIEVEMENT_CATEGORY_BY_ID[id]) || null; }
+    achievementCounter(key) {
+      return (this.state.achievementCounters && this.state.achievementCounters[key]) || 0;
+    }
+    bumpAchievementCounter(key, by = 1) {
+      if (!key || !by) return;
+      if (!this.state.achievementCounters || typeof this.state.achievementCounters !== 'object') {
+        this.state.achievementCounters = {};
+      }
+      this.state.achievementCounters[key] = this.achievementCounter(key) + by;
+    }
+    achievementStatValue(stat, param) {
       const s = this.state;
-      switch (id) {
-        case 'flock50': return s.followers >= 50;
-        case 'taps1000': return s.totalTaps >= 1000;
-        case 'firstRegion': return s.ownedCountries.length >= 1;
-        case 'runMillion': return s.runInfluence >= 1e6;
-        case 'relics4': return s.collectedRelics.length >= 4;
-        case 'firstRebirth': return s.rebirths >= 1;
-        case 'firstRaid': return s.totalRaidsWon >= 1;
-        case 'firstCapture': return this.capturedCountryCount >= 1;
-        case 'mediaMogul': return this.mediaReach >= 1000;
-        case 'starIcon': return this.starsTotalLevels >= 5;
-        case 'themeMaster': return this.unlockedThemeCount >= 3;
-        default: return false;
+      switch (stat) {
+        case 'taps': return s.totalTaps;
+        case 'tapValue': return this.tapValue;
+        case 'followersPerTap': return this.followersPerTap;
+        case 'rituals': return s.totalRituals;
+        case 'followers': return s.followers;
+        case 'followersPerSecond': return this.followersPerSecond;
+        case 'followersGained': return s.totalFollowersGained;
+        case 'acolytes': return s.acolytes;
+        case 'sectPeople': return s.sectPeople.length;
+        case 'countries': return s.ownedCountries.length;
+        case 'capturedCountries': return this.capturedCountryCount;
+        case 'spheresBought': return s.totalSpheresBought || 0;
+        case 'branches': return Object.values(s.branches || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+        case 'missionsDone': return (s.missionCompletedCountries || []).length;
+        case 'cathedralsBuilt': return this.cathedralBuiltCount;
+        case 'raidWins': return s.totalRaidsWon || 0;
+        case 'raidDefeated': return s.totalRaidsDefeated || 0;
+        case 'trophies': return s.raidTrophies;
+        case 'raidPower': return this.raidPower;
+        case 'raidUniqueRewards': return (s.claimedRaidRewards || []).length;
+        case 'dossierAgents': return Object.values(s.dossierAgents || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+        case 'essence': return s.abyssEssence;
+        case 'abyssBlessings': return (s.abyssBlessings || []).length;
+        case 'abyssFloors': return (s.abyssTrialCycle || 0) * 5 + (s.abyssTrialFloor || 0);
+        case 'abyssCycles': return s.abyssTrialCycle || 0;
+        case 'familiarLevels': return Object.values(s.familiarLevels || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+        case 'relics': return (s.collectedRelics || []).length;
+        case 'shrines': return Object.keys(s.shrineInventory || {}).length;
+        case 'reliquaryFilled': return (s.reliquarySlots || []).filter(Boolean).length;
+        case 'shrineUpgrades': return Object.values(s.shrineUpgrades || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+        case 'cryptLevels': return Object.values(s.cryptLevels || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+        case 'rebirths': return s.rebirths || 0;
+        case 'seals': return s.seals || 0;
+        case 'prestigeLevels': return Object.values(s.prestigeLevels || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+        case 'sectLimit': return this.sectPeopleLimit();
+        case 'legates': return s.legatesHired || 0;
+        case 'totalInfluence': return s.totalInfluence || 0;
+        case 'runInfluence': return s.runInfluence || 0;
+        case 'income': return this.incomePerSecond;
+        case 'buildingsDone': return (s.completedBuildings || []).length;
+        case 'orderLevels': return Object.values(s.orderLevels || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+        case 'mediaReach': return this.mediaReach;
+        case 'mediaLevels': return Object.values(s.mediaLevels || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+        case 'mediaOwned': return Object.values(s.mediaLevels || {}).filter((v) => v > 0).length;
+        case 'starLevels': return this.starsTotalLevels;
+        case 'mediaBoost': return this.mediaBoost;
+        case 'events': return s.totalEvents || 0;
+        case 'playSeconds': return s.playSeconds || 0;
+        case 'themesUnlocked': return this.unlockedThemeCount;
+        case 'themeUnlocked': return param && this.themeUnlocked(param) ? 1 : 0;
+        case 'themeSelected': return s.theme === param ? 1 : 0;
+        case 'counter': return this.achievementCounter(param || '');
+        case 'beyondInterventions': return s.beyondInterventionsCount || 0;
+        case 'beyondWhispers': return s.beyondWhisperCount || 0;
+        case 'beyondAccepted': return s.beyondAcceptedSigns || 0;
+        case 'beyondTurnedAway': return s.beyondTurnedAway || 0;
+        case 'beyondVisits': return (s.beyondVisitHistory || []).length;
+        case 'beyondAttention': return s.beyondAttention || 0;
+        default: return 0;
       }
     }
+    achievementProgressValue(def) {
+      return def ? this.achievementStatValue(def.stat, def.param) : 0;
+    }
+    achievementMet(id) {
+      const def = this.achievementDef(id);
+      return !!def && this.achievementProgressValue(def) >= def.target;
+    }
     achievementProgress(id) {
-      const s = this.state;
-      switch (id) {
-        case 'flock50': return Fmt.n(s.followers) + ' / 50';
-        case 'taps1000': return Fmt.n(s.totalTaps) + ' / 1К';
-        case 'firstRegion': return s.ownedCountries.length + ' / 1';
-        case 'runMillion': return Fmt.n(s.runInfluence) + ' / 1М';
-        case 'relics4': return s.collectedRelics.length + ' / 4';
-        case 'firstRebirth': return s.rebirths + ' / 1';
-        case 'firstRaid': return s.totalRaidsWon + ' / 1';
-        case 'firstCapture': return this.capturedCountryCount + ' / 1';
-        case 'mediaMogul': return Fmt.n(this.mediaReach) + ' / 1К';
-        case 'starIcon': return this.starsTotalLevels + ' / 5';
-        case 'themeMaster': return this.unlockedThemeCount + ' / 3';
-        default: return '';
-      }
+      const def = this.achievementDef(id);
+      if (!def) return '';
+      const v = this.achievementProgressValue(def);
+      const fmt = (x) => {
+        if (x >= 1000) return Fmt.n(x);
+        if (x === Math.floor(x)) return String(x);
+        return Fmt.rate(x);
+      };
+      return fmt(v) + ' / ' + fmt(def.target);
+    }
+    achievementProgressFraction(id) {
+      const def = this.achievementDef(id);
+      if (!def || !(def.target > 0)) return 0;
+      return clamp(this.achievementProgressValue(def) / def.target, 0, 1);
+    }
+    achievementRewardText(def) {
+      if (!def || !def.reward) return '—';
+      const r = def.reward;
+      const parts = [];
+      if (r.influence > 0) parts.push('+' + Fmt.n(r.influence) + ' влияния');
+      if (r.followers > 0) parts.push('+' + Fmt.n(r.followers) + ' учеников');
+      if (r.trophies > 0) parts.push('+' + r.trophies + (r.trophies === 1 ? ' трофей' : ' трофея'));
+      if (r.essence > 0) parts.push('+' + r.essence + ' эссенции бездны');
+      return parts.length ? parts.join(' · ') : '—';
+    }
+    achievementCategoryRewardText(catId) {
+      const def = this.achievementCategoryDef(catId);
+      if (!def) return '—';
+      const r = def.reward || {};
+      const parts = [];
+      if (r.influence > 0) parts.push('+' + Fmt.n(r.influence) + ' влияния');
+      if (r.followers > 0) parts.push('+' + Fmt.n(r.followers) + ' учеников');
+      if (r.trophies > 0) parts.push('+' + r.trophies + ' трофеев');
+      if (r.essence > 0) parts.push('+' + r.essence + ' эссенции бездны');
+      parts.push('титул «' + def.rewardTitle + '»');
+      parts.push('значок «' + def.rewardBadgeName + '»');
+      return parts.join(' · ');
     }
     canClaimAchievement(id) {
       return !this.state.claimedAchievements.includes(id) && this.achievementMet(id);
     }
+    applyAchievementReward(reward) {
+      if (!reward) return;
+      if (reward.influence > 0) {
+        this.state.influence += reward.influence;
+        this.state.totalInfluence += reward.influence;
+        this.state.runInfluence += reward.influence;
+      }
+      if (reward.followers > 0) this.addFollowers(reward.followers, true);
+      if (reward.trophies > 0) this.state.raidTrophies += reward.trophies;
+      if (reward.essence > 0) this.state.abyssEssence += reward.essence;
+    }
     claimAchievement(id) {
       if (!this.canClaimAchievement(id)) return false;
-      const def = DATA.ACHIEVEMENTS.find((a) => a.id === id);
+      const def = this.achievementDef(id);
       this.state.claimedAchievements.push(id);
-      const reward = Math.max(250, this.incomePerSecond * 120, this.tapValue * 100);
-      this.state.influence += reward;
-      this.state.totalInfluence += reward;
-      this.state.runInfluence += reward;
-      this.addChronicle('Достижение «' + (def ? def.name : id) + '»: +' + Fmt.n(reward) + ' влияния', def ? def.icon : '🏆');
+      this.applyAchievementReward(def ? def.reward : null);
+      this.addChronicle('Достижение «' + (def ? def.name : id) + '»: ' + (def ? this.achievementRewardText(def) : '—'), def ? def.icon : '🏆');
       return true;
+    }
+    achievementRewardClaimed(catId) {
+      return (this.state.claimedAchievementCategoryRewards || []).includes(catId);
+    }
+    canClaimAchievementCategoryReward(catId) {
+      if (this.achievementRewardClaimed(catId)) return false;
+      const cat = this.achievementCategoryDef(catId);
+      if (!cat) return false;
+      const defs = DATA.ACHIEVEMENTS.filter((a) => a.cat === catId);
+      return defs.length > 0 && defs.every((a) => this.state.claimedAchievements.includes(a.id));
+    }
+    claimAchievementCategoryReward(catId) {
+      if (!this.canClaimAchievementCategoryReward(catId)) return false;
+      const cat = this.achievementCategoryDef(catId);
+      if (!Array.isArray(this.state.claimedAchievementCategoryRewards)) this.state.claimedAchievementCategoryRewards = [];
+      this.state.claimedAchievementCategoryRewards.push(catId);
+      this.applyAchievementReward(cat.reward);
+      this.addChronicle('Категория достижений «' + cat.title + '» пройдена: титул «' + cat.rewardTitle + '», значок «' + cat.rewardBadgeName + '»', cat.icon);
+      return true;
+    }
+    achievementTitles() {
+      return DATA.ACHIEVEMENT_CATEGORIES
+        .filter((c) => this.achievementRewardClaimed(c.id))
+        .map((c) => c.rewardTitle);
+    }
+    achievementBadges() {
+      return DATA.ACHIEVEMENT_CATEGORIES.filter((c) => this.achievementRewardClaimed(c.id));
+    }
+    activeAchievementTitle() {
+      const t = this.achievementTitles();
+      return t.length ? t[t.length - 1] : null;
+    }
+
+    // ---------- Счётчики уведомлений ----------
+    badgeCount(key) {
+      return (this._badgeCounts && this._badgeCounts[key]) || 0;
+    }
+    acknowledgeBadge(key) {
+      if (!key) return;
+      this.refreshBadges();
+      const current = this._badgeSignals ? this._badgeSignals[key] : null;
+      if (!current || !current.size) return;
+      const ids = Array.from(current);
+      if (!this.state.badgeSeen || typeof this.state.badgeSeen !== 'object') this.state.badgeSeen = {};
+      let changed = false;
+      const addTo = (k) => {
+        const old = new Set(this.state.badgeSeen[k] || []);
+        const before = old.size;
+        for (const id of ids) old.add(id);
+        if (old.size !== before) {
+          this.state.badgeSeen[k] = Array.from(old).sort();
+          changed = true;
+        }
+      };
+      addTo(key);
+      const dot = key.indexOf('.');
+      if (dot > 0) {
+        const parent = key.slice(0, dot);
+        if (['temple', 'disciples', 'sect', 'buildings', 'rituals', 'world', 'raids', 'more'].includes(parent)) {
+          addTo(parent);
+        }
+      }
+      if (changed) {
+        this.refreshBadges();
+        this.save();
+      }
+    }
+    refreshBadges(now = nowMs()) {
+      const signals = this.computeBadgeSignals(now);
+      this._badgeSignals = signals;
+      const previousSeen = (this.state && this.state.badgeSeen && typeof this.state.badgeSeen === 'object')
+        ? this.state.badgeSeen : {};
+      const keys = new Set(Object.keys(signals));
+      for (const k of Object.keys(previousSeen)) keys.add(k);
+      const newSeen = {};
+      let seenChanged = false;
+      const counts = {};
+      for (const key of keys) {
+        const current = signals[key] || new Set();
+        const old = new Set(Array.isArray(previousSeen[key]) ? previousSeen[key] : []);
+        const retained = new Set();
+        for (const id of old) { if (current.has(id)) retained.add(id); }
+        if (retained.size !== old.size) seenChanged = true;
+        if (retained.size) newSeen[key] = Array.from(retained).sort();
+        let unseen = 0;
+        for (const id of current) { if (!retained.has(id)) unseen += 1; }
+        if (unseen > 0) counts[key] = unseen;
+      }
+      if (seenChanged && this.state) {
+        this.state.badgeSeen = newSeen;
+      }
+      this._badgeCounts = counts;
+    }
+    computeBadgeSignals(now = nowMs()) {
+      const raw = {};
+      const add = (key, signal) => {
+        if (!raw[key]) raw[key] = new Set();
+        raw[key].add(signal);
+      };
+      const s = this.state;
+      // Храм
+      if (!s.omenChosen) add('temple.omen', 'omen');
+      if (this.canCelebrateFestival(now)) add('temple.calendar', 'festival');
+      if (!s.sacrificeOfferedToday && (DATA.SACRIFICES || []).some((d) => this.canAffordSacrifice(d))) {
+        add('temple.sacrifice', 'sacrifice');
+      }
+      // Ученики
+      for (const def of DATA.UPGRADES) {
+        if (this.canBuyUpgrade(def)) add('disciples.cat.' + def.cat, 'upgrade:' + def.id);
+      }
+      for (const def of DATA.ORDERS) {
+        if (this.canBuyOrder(def)) add('disciples.orders', 'order:' + def.id);
+      }
+      for (const def of (DATA.MEDIA_OUTLETS || [])) {
+        if (this.canUpgradeOutlet(def)) add('disciples.mediaStars', 'media:' + def.id);
+      }
+      for (const def of (DATA.STARS || [])) {
+        if (this.canUpgradeStar(def)) add('disciples.mediaStars', 'star:' + def.id);
+      }
+      for (const def of (DATA.FAMILIARS || [])) {
+        if (this.canUpgradeFamiliar(def)) add('more.familiars', 'familiar:' + def.id);
+      }
+      // Секта
+      for (const person of (s.sectPeople || [])) {
+        add('sect.people', 'person:' + person.id);
+      }
+      // Строения: завершённые фазы
+      for (const def of DATA.BUILDINGS) {
+        let completed = 0;
+        if (this.isBuildingBuilt(def.id)) completed = def.phases;
+        else if (s.buildingStartDates && s.buildingStartDates[def.id]) {
+          completed = this.buildingProgressState(def, s.buildingStartDates[def.id], now).completedPhases;
+        }
+        for (let phase = 1; phase <= completed; phase += 1) {
+          add('buildings', 'building:' + def.id + ':p' + phase);
+        }
+      }
+      // Обряды
+      for (const def of DATA.RITUALS) {
+        if (this.canCastRitual(def, now) && !this.ritualActive(def.id, now)) {
+          add('rituals', 'ritual:' + def.id);
+        }
+      }
+      // Мир
+      for (const countryID of (s.missionCompletedCountries || [])) {
+        add('world.missions', 'mission:' + countryID);
+      }
+      for (const id of (s.ownedCountries || [])) {
+        if (this.isCountryCaptured(id)) add('world.captures', 'capture:' + id);
+      }
+      for (const def of DATA.CATHEDRALS) {
+        if (this.canBuildCathedral(def)) add('world.cathedrals', 'cathedral:' + def.countryID);
+      }
+      if (this.pilgrimageUnlocked) {
+        for (const route of this.pilgrimageRoutes()) {
+          if (this.canStartPilgrimage(route)) add('world.pilgrimage', 'pilgrimage:' + route.id);
+        }
+      }
+      // Рейды
+      for (const def of (DATA.ABYSS_BLESSINGS || [])) {
+        if (this.canBuyBlessing(def)) add('raids.abyss', 'blessing:' + def.id);
+      }
+      const floor = this.abyssFloorDef(s.abyssTrialFloor);
+      if (floor && this.canAttemptAbyssTrial(floor)) {
+        add('raids.trials', 'trial:' + s.abyssTrialCycle + ':' + s.abyssTrialFloor);
+      }
+      for (const target of DATA.RAID_TARGETS) {
+        for (const op of this.raidOperationDefs(target.id)) {
+          if (this.canPerformRaid(op, target.id, now)) add('raids.ops.' + target.id, 'op:' + op.op);
+        }
+      }
+      // Ещё
+      const claimed = new Set(s.claimedAchievements || []);
+      const statCache = new Map();
+      for (const def of (DATA.ACHIEVEMENTS || [])) {
+        if (claimed.has(def.id)) continue;
+        const cacheKey = def.stat + '|' + (def.param || '');
+        let value = statCache.get(cacheKey);
+        if (value === undefined) {
+          value = this.achievementStatValue(def.stat, def.param);
+          statCache.set(cacheKey, value);
+        }
+        if (value >= def.target) add('more.achievements', 'ach:' + def.id);
+      }
+      for (const cat of (DATA.ACHIEVEMENT_CATEGORIES || [])) {
+        if (this.canClaimAchievementCategoryReward(cat.id)) add('more.achievements', 'cat:' + cat.id);
+      }
+      for (const heresy of (s.heresyCases || [])) {
+        add('more.inquisition', 'heresy:' + heresy.id);
+      }
+      for (const def of (DATA.CRYPT_RECIPES || [])) {
+        if (this.canForge(def)) add('more.crypt', 'crypt:' + def.id);
+      }
+      for (const def of (DATA.MARKET_LOTS || [])) {
+        if ((s.blackMarketPurchased || []).includes(def.id)) continue;
+        const affordable = def.pay === 'essence' ? s.abyssEssence >= def.price : s.raidTrophies >= def.price;
+        if (affordable) add('more.market', 'market:' + def.id);
+      }
+      // Вкладка объединяет счётчики своих разделов.
+      const categoryKeys = (DATA.UPGRADE_CATS || []).map((c) => 'disciples.cat.' + c.id);
+      const raidOpKeys = DATA.RAID_TARGETS.map((t) => 'raids.ops.' + t.id);
+      const tabChildren = {
+        temple: ['temple.omen', 'temple.calendar', 'temple.sacrifice'],
+        disciples: ['disciples.orders', 'disciples.mediaStars'].concat(categoryKeys),
+        sect: ['sect.people'],
+        world: ['world.missions', 'world.cathedrals', 'world.pilgrimage', 'world.captures'],
+        raids: ['raids.abyss', 'raids.trials'].concat(raidOpKeys),
+        more: ['more.achievements', 'more.inquisition', 'more.crypt', 'more.market', 'more.familiars'],
+      };
+      const signals = {};
+      for (const key of Object.keys(raw)) signals[key] = new Set(raw[key]);
+      for (const [tab, children] of Object.entries(tabChildren)) {
+        const union = new Set(raw[tab] || []);
+        for (const child of children) {
+          const childSignals = raw[child];
+          if (childSignals) for (const id of childSignals) union.add(id);
+        }
+        signals[tab] = union;
+      }
+      return signals;
     }
 
     // ---------- Звёзды, СМИ, бездна, крипта, фамильяры, реликварий ----------
@@ -717,6 +1327,7 @@
       } else {
         this.addChronicle('Проведён обряд «' + def.name + '»', def.icon);
       }
+      this.beyondAddAttention(0.5);
       return true;
     }
     get ritualPower() { return this.upgradeProduct('ritualPowerMult'); }
@@ -742,10 +1353,21 @@
     get capturedCountryCount() {
       return this.state.ownedCountries.filter((id) => this.isCountryCaptured(id)).length;
     }
-    get sphereDominationMultiplier() { return 1 + 0.05 * this.controlledSphereCount; }
+    raidRewardBonus(type) {
+      let sum = 0;
+      for (const targetId of (this.state.claimedRaidRewards || [])) {
+        const def = DATA.RAID_TARGET_BY_ID[targetId];
+        if (!def || !def.uniqueReward || def.uniqueReward.kind !== type) continue;
+        sum += def.uniqueReward.value || 0;
+      }
+      return sum;
+    }
+    get raidRewardTapMultiplier() { return 1 + this.raidRewardBonus('tap'); }
+    get raidRewardIncomeMultiplier() { return 1 + this.raidRewardBonus('income'); }
+    get raidRewardFollowerMultiplier() { return 1 + this.raidRewardBonus('followers'); }
+    get raidRewardRaidMultiplier() { return 1 + this.raidRewardBonus('raidPower'); }
     get globalMult() {
-      return this.allMultTotal * this.relicMultiplier * this.starsMultiplier
-        * this.raidTrophyMultiplier * this.sphereDominationMultiplier;
+      return this.allMultTotal * this.relicMultiplier * this.starsMultiplier * this.raidTrophyMultiplier;
     }
     get multiplier() { return this.globalMult; }
 
@@ -763,7 +1385,8 @@
     get followersPerTap() { return this.upgradeSum('followerTapAdd'); }
     get followersPerSecond() {
       const base = this.upgradeSum('followerRateAdd');
-      return base * this.festivalBoost('followerRate');
+      return base * this.orderFollowerMultiplier * this.festivalBoost('followerRate') * this.buildingsFollowerRateMultiplier
+        * (1 + this.branchSchoolFollowerBonus) * this.raidRewardFollowerMultiplier * this.curseFollowerRateFactor;
     }
     get followerIncomeBase() { return 0.4 + this.upgradeSum('followerIncomeAdd'); }
     get followerIncomeMultTotal() { return this.upgradeProduct('followerIncomeMult'); }
@@ -773,9 +1396,17 @@
     get eventRateUpgradeMul() { return this.upgradeProduct('eventRateMul'); }
     get raidPowerUpgradeAdd() { return this.upgradeSum('raidPowerAdd'); }
     get sphereEfficiencyAdd() {
-      return this.upgradeSum('sphereEfficiencyAdd') + 0.10 * this.cryptLevel('legateBrand') + this.abyssSphereEfficiencyAdd;
+      return this.upgradeSum('sphereEfficiencyAdd') + 0.10 * this.cryptLevel('legateBrand')
+        + this.abyssSphereEfficiencyAdd + this.cathedralSphereEfficiencyAdd;
     }
     get costDiscount() { return Math.min(0.6, this.upgradeSum('costReduce')); }
+    get passiveInfluencePerSecond() {
+      let total = 0;
+      for (const u of DATA.UPGRADES) {
+        if (u.eff === 'influenceRateAdd') total += u.val * this.level(u.id);
+      }
+      return total;
+    }
     get festivalAllIncomeMultiplier() { return this.festivalBoost('allIncome'); }
     get festivalTapMultiplier() { return this.festivalBoost('tapPower'); }
     get festivalFollowerIncomeMultiplier() { return this.festivalBoost('followerIncome'); }
@@ -785,25 +1416,36 @@
 
     get tapValue() {
       return this.tapAddTotal * this.tapMultTotal * this.globalMult * this.tapBoost
-        * this.prestigeTapMultiplier * this.festivalTapMultiplier * this.omenTapMultiplier
-        * (1 + this.familiarBonus('tap'));
+        * this.prestigeTapMultiplier * this.orderTapMultiplier * this.festivalTapMultiplier * this.omenTapMultiplier
+        * this.sacrificeTapMultiplier
+        * (1 + this.familiarBonus('tap')) * this.streetsSphereMultiplier
+        * this.buildingsTapMultiplier * this.raidRewardTapMultiplier;
     }
 
     get commonIncomeBuff() {
       return this.incomeBoost * this.festivalAllIncomeMultiplier * this.abyssIncomeMultiplier
-        * this.blackMarketIncomeMultiplier * this.omenIncomeMultiplier * this.templeRaidIncomeFactor;
+        * this.blackMarketIncomeMultiplier * this.omenIncomeMultiplier * this.templeRaidIncomeFactor
+        * this.cathedralIncomeMultiplier;
     }
     get influencePerFollower() {
       return this.followerIncomeBase * this.followerIncomeMultTotal * this.prestigeFollowerMultiplier
-        * this.globalMult * this.commonIncomeBuff * this.festivalFollowerIncomeMultiplier;
+        * this.globalMult * this.commonIncomeBuff * this.festivalFollowerIncomeMultiplier
+        * this.streetsSphereMultiplier * this.faithSphereMultiplier
+        * this.buildingsFollowerIncomeMultiplier * this.buildingsIncomeMultiplier
+        * this.raidRewardIncomeMultiplier;
     }
-    get followerIncomePerSecond() { return this.state.followers * this.influencePerFollower; }
+    get followerIncomePerSecond() {
+      return this.state.followers * this.influencePerFollower * this.curseFollowerIncomeFactor
+        * this.sacrificeFollowerIncomeMultiplier;
+    }
     get mediaIncomePerSecond() {
       return this.mediaOutletIncomeBase * this.mediaPrestigeMultiplier * this.globalMult
-        * this.commonIncomeBuff * this.mediaBoost;
+        * this.commonIncomeBuff * this.mediaBoost * this.mediaSphereMultiplier * this.faithSphereMultiplier
+        * this.buildingsMediaMultiplier * this.buildingsIncomeMultiplier * this.raidRewardIncomeMultiplier;
     }
     get acolyteIncomePerSecond() {
-      return this.state.acolytes * this.tapValue * this.acolyteMultTotal * this.commonIncomeBuff;
+      return this.state.acolytes * this.tapValue * this.acolyteMultTotal * this.commonIncomeBuff
+        * this.faithSphereMultiplier * this.buildingsIncomeMultiplier * this.raidRewardIncomeMultiplier;
     }
     get countryIncomePerSecond() {
       let sum = 0;
@@ -813,35 +1455,51 @@
       }
       return sum;
     }
-    countryIncome(def) {
-      if (!this.state.ownedCountries.includes(def.id)) return 0;
+    countryBaseIncome(def) {
       return def.income
-        * this.countrySphereFactor(def.id)
-        * this.branchMultiplier(def.id)
+        * (this.isCountryCaptured(def.id) ? 1.5 : 1.0)
+        * this.faithSphereMultiplier
+        * this.moneySphereMultiplier
         * this.countryMultTotal
         * this.globalMult
-        * this.commonIncomeBuff
+        * this.abyssIncomeMultiplier
+        * this.cathedralIncomeMultiplier
+        * (1 + this.familiarBonus('country'))
+        * this.buildingsCountryMultiplier
+        * this.buildingsIncomeMultiplier;
+    }
+    countryIncome(def) {
+      if (!this.state.ownedCountries.includes(def.id)) return 0;
+      return this.countryBaseIncome(def)
+        * this.incomeBoost
         * this.countryRitualBoost
         * this.festivalCountryMultiplier
-        * (1 + this.familiarBonus('country'))
-        * this.heresyIncomeFactor(def.id);
+        * this.festivalAllIncomeMultiplier
+        * this.heresyIncomeFactor(def.id)
+        * this.blackMarketIncomeMultiplier
+        * this.omenIncomeMultiplier
+        * this.templeRaidIncomeFactor
+        * (1 + this.branchParishIncomeBonus(def.id))
+        * this.sacrificeCountryIncomeMultiplier;
     }
     get incomePerSecond() {
-      return this.followerIncomePerSecond + this.countryIncomePerSecond
-        + this.mediaIncomePerSecond + this.acolyteIncomePerSecond;
+      return (this.followerIncomePerSecond + this.countryIncomePerSecond
+        + this.mediaIncomePerSecond + this.acolyteIncomePerSecond) * this.beyondIncomeMultiplier;
     }
     incomeBreakdown() {
+      const mult = this.beyondIncomeMultiplier;
       return [
-        { label: 'Ученики', value: this.followerIncomePerSecond },
-        { label: 'Страны', value: this.countryIncomePerSecond },
-        { label: 'СМИ', value: this.mediaIncomePerSecond },
-        { label: 'Служки', value: this.acolyteIncomePerSecond },
+        { label: 'Ученики', value: this.followerIncomePerSecond * mult },
+        { label: 'Страны', value: this.countryIncomePerSecond * mult },
+        { label: 'СМИ', value: this.mediaIncomePerSecond * mult },
+        { label: 'Служки', value: this.acolyteIncomePerSecond * mult },
       ].filter((x) => x.value > 0);
     }
 
     get raidPower() {
       const econ = Math.max(this.tapValue * 40, this.incomePerSecond * 120);
       const boost = (1 + this.raidPowerUpgradeAdd)
+        * this.orderRaidMultiplier
         * this.festivalRaidMultiplier
         * this.cryptRaidMultiplier
         * this.abyssRaidMultiplier
@@ -849,17 +1507,33 @@
         * this.raidRitualBoost
         * this.blackMarketRaidMultiplier
         * (1 + this.familiarBonus('raid'))
-        * this.reliquaryRaidMultiplier;
+        * this.reliquaryRaidMultiplier
+        * this.powerSphereMultiplier
+        * this.buildingsRaidMultiplier
+        * this.raidRewardRaidMultiplier
+        * this.cathedralRaidMultiplier
+        * this.curseRaidPowerFactor
+        * this.sacrificeRaidMultiplier;
       return econ * boost;
     }
 
     // ---------- Страны и сферы ----------
     countryOwned(id) { return this.state.ownedCountries.includes(id); }
     missionCompleted(id) { return this.state.missionCompletedCountries.includes(id); }
-    countryCost(def) {
-      const base = def.cost * (1 - this.costDiscount);
+    countryPaybackSeconds(def) {
       const missionFactor = this.missionCompleted(def.id) ? DATA.MISSIONS.discount : 1;
-      return Math.ceil(base * missionFactor);
+      return 48 * 3600 * def.difficulty * (1 - this.costDiscount) * missionFactor;
+    }
+    countryPaybackText(def) {
+      const seconds = this.countryPaybackSeconds(def);
+      if (seconds <= 0) return '—';
+      if (seconds < 60) return 'меньше минуты';
+      return '≈ ' + Fmt.duration(seconds);
+    }
+    countryCost(def) {
+      const base = this.countryBaseIncome(def) * 48 * 3600 * def.difficulty * (1 - this.costDiscount);
+      const missionFactor = this.missionCompleted(def.id) ? DATA.MISSIONS.discount : 1;
+      return Math.ceil(Math.max(0.5, base * missionFactor));
     }
     buyCountry(id) {
       const def = DATA.COUNTRY_BY_ID[id];
@@ -868,15 +1542,17 @@
       if (this.state.influence < cost) return false;
       this.state.influence -= cost;
       this.state.ownedCountries.push(id);
+      this.beyondAddAttention(4.0);
       this.addChronicle('Страна ' + def.name + ' начинает обращение', '🗺');
       return true;
     }
     branchCount(id) { return this.state.branches[id] || 0; }
-    branchMultiplier(id) { return Math.pow(1.25, this.branchCount(id)); }
+    branchMultiplier(id) { return 1 + 0.50 * this.branchCount(id); }
     branchCost(id, index) {
       const def = DATA.COUNTRY_BY_ID[id];
       if (!def) return Infinity;
-      return Math.ceil(def.cost * 0.4 * Math.pow(2.5, index) * (1 - this.costDiscount));
+      const base = this.countryBaseIncome(def) * 900 * def.difficulty * Math.pow(2, index);
+      return Math.ceil(Math.max(1, base * (1 - this.costDiscount)));
     }
     buyBranch(id) {
       const def = DATA.COUNTRY_BY_ID[id];
@@ -887,8 +1563,133 @@
       if (this.state.influence < cost) return false;
       this.state.influence -= cost;
       this.state.branches[id] = next + 1;
+      this.beyondAddAttention(0.3);
+      this.addChronicle('Открыт филиал «' + def.cities[next] + '» в стране ' + def.name, '🏙');
       return true;
     }
+
+    // Структуры филиалов
+    branchStructureKey(countryID, cityIndex, structureID) { return countryID + '|' + cityIndex + '|' + structureID; }
+    parseBranchStructureKey(key) {
+      const parts = String(key || '').split('|');
+      if (parts.length !== 3) return null;
+      const countryID = parts[0];
+      const cityIndex = Number(parts[1]);
+      const structureID = parts[2];
+      if (!DATA.COUNTRY_BY_ID[countryID] || !DATA.BRANCH_STRUCTURE_BY_ID[structureID] || !(cityIndex >= 0)) return null;
+      return { countryID, cityIndex, structureID };
+    }
+    branchStructureLevel(countryID, cityIndex, structureID) {
+      const key = this.branchStructureKey(countryID, cityIndex, structureID);
+      const def = DATA.BRANCH_STRUCTURE_BY_ID[structureID];
+      const maxLevel = def ? def.maxLevel : 0;
+      return Math.min(maxLevel, Math.max(0, this.state.branchStructureLevels[key] || 0));
+    }
+    branchStructureEndsAt(countryID, cityIndex, structureID) {
+      return this.state.branchStructureEnds[this.branchStructureKey(countryID, cityIndex, structureID)] || null;
+    }
+    branchStructureRemaining(countryID, cityIndex, structureID, now = nowMs()) {
+      const end = this.branchStructureEndsAt(countryID, cityIndex, structureID);
+      if (!end) return 0;
+      return Math.max(0, (end - now) / 1000);
+    }
+    branchStructureDuration(def, currentLevel) {
+      if (!def.levelDurations.length) return 0;
+      return def.levelDurations[Math.min(Math.max(0, currentLevel), def.levelDurations.length - 1)];
+    }
+    branchStructureCost(countryID, cityIndex, structureID, currentLevel) {
+      const def = DATA.BRANCH_STRUCTURE_BY_ID[structureID];
+      if (!def) return Infinity;
+      const base = this.branchCost(countryID, cityIndex) * def.costFactor * Math.pow(def.costGrowth, currentLevel);
+      return Math.ceil(Math.max(1, base));
+    }
+    canUpgradeBranchStructure(countryID, cityIndex, structureID) {
+      const def = DATA.BRANCH_STRUCTURE_BY_ID[structureID];
+      const country = DATA.COUNTRY_BY_ID[countryID];
+      if (!def || !country) return false;
+      if (!this.countryOwned(countryID) || this.branchCount(countryID) <= cityIndex) return false;
+      if (this.branchStructureEndsAt(countryID, cityIndex, structureID)) return false;
+      const level = this.branchStructureLevel(countryID, cityIndex, structureID);
+      if (level >= def.maxLevel) return false;
+      const cost = this.branchStructureCost(countryID, cityIndex, structureID, level);
+      return this.state.influence >= cost;
+    }
+    upgradeBranchStructure(countryID, cityIndex, structureID) {
+      if (!this.canUpgradeBranchStructure(countryID, cityIndex, structureID)) return false;
+      const def = DATA.BRANCH_STRUCTURE_BY_ID[structureID];
+      const country = DATA.COUNTRY_BY_ID[countryID];
+      const level = this.branchStructureLevel(countryID, cityIndex, structureID);
+      const cost = this.branchStructureCost(countryID, cityIndex, structureID, level);
+      this.state.influence -= cost;
+      const key = this.branchStructureKey(countryID, cityIndex, structureID);
+      this.state.branchStructureEnds[key] = nowMs() + this.branchStructureDuration(def, level) * 1000;
+      this.addChronicle('Начато развитие филиала «' + country.cities[cityIndex] + '»: ' + def.name + ' до ур. ' + (level + 1), def.icon);
+      return true;
+    }
+    branchStructureSum(countryID, structureID) {
+      const count = this.branchCount(countryID);
+      if (count <= 0) return 0;
+      let total = 0;
+      for (let i = 0; i < count; i++) total += this.branchStructureLevel(countryID, i, structureID);
+      return total;
+    }
+    branchTotalStructureLevels(countryID, cityIndex) {
+      let total = 0;
+      for (const def of DATA.BRANCH_STRUCTURES) total += this.branchStructureLevel(countryID, cityIndex, def.id);
+      return total;
+    }
+    branchMaxStructureLevels() {
+      return DATA.BRANCH_STRUCTURES.reduce((sum, d) => sum + d.maxLevel, 0);
+    }
+    branchGrowthStage(countryID, cityIndex) {
+      const fraction = this.branchTotalStructureLevels(countryID, cityIndex) / Math.max(1, this.branchMaxStructureLevels());
+      if (fraction >= 0.85) return 4;
+      if (fraction >= 0.60) return 3;
+      if (fraction >= 0.35) return 2;
+      if (fraction >= 0.15) return 1;
+      return 0;
+    }
+    branchParishIncomeBonus(countryID) {
+      return this.branchStructureSum(countryID, 'parish') * 0.03;
+    }
+    get branchSchoolFollowerBonus() {
+      let total = 0;
+      for (const id of this.state.ownedCountries) total += this.branchStructureSum(id, 'school');
+      return total * 0.02;
+    }
+    branchStructureSphereBonus(countryID, sphere) {
+      let total = 0;
+      for (const def of DATA.BRANCH_STRUCTURES) {
+        if (def.effect.type === 'sphere' && def.effect.sphere === sphere) {
+          total += this.branchStructureSum(countryID, def.id) * def.effect.value;
+        }
+      }
+      return total;
+    }
+    branchShelterSlowdown(countryID) {
+      const levels = this.branchStructureSum(countryID, 'shelter');
+      return Math.max(0.25, 1 - levels * 0.08);
+    }
+    refreshBranchStructures(now = nowMs()) {
+      const ends = this.state.branchStructureEnds || {};
+      const completed = Object.keys(ends).filter((k) => ends[k] <= now);
+      if (!completed.length) return;
+      for (const key of completed) {
+        delete ends[key];
+        const parsed = this.parseBranchStructureKey(key);
+        if (!parsed) continue;
+        const def = DATA.BRANCH_STRUCTURE_BY_ID[parsed.structureID];
+        const country = DATA.COUNTRY_BY_ID[parsed.countryID];
+        if (!def || !country || !this.countryOwned(country.id)) continue;
+        if (this.branchCount(country.id) <= parsed.cityIndex) continue;
+        const current = this.branchStructureLevel(parsed.countryID, parsed.cityIndex, parsed.structureID);
+        if (current >= def.maxLevel) continue;
+        const next = current + 1;
+        this.state.branchStructureLevels[key] = next;
+        this.addChronicle('Филиал «' + country.cities[parsed.cityIndex] + '»: ' + def.name + ' улучшен до ур. ' + next, def.icon);
+      }
+    }
+
     sphereKey(country, sphere) { return country + '|' + sphere; }
     sphereSegmentsOf(country, sphere) { return this.state.sphereSegments[this.sphereKey(country, sphere)] || 0; }
     countryTotalSegments(id) {
@@ -899,9 +1700,35 @@
     countrySpherePercent(id) {
       return this.countryTotalSegments(id) / (DATA.SPHERES.length * DATA.SPHERE_SEGMENTS) * 100;
     }
+    // Бонусы сфер: +1% за сегмент, +10% за захваченную страну особой сферы,
+    // каждый филиал усиливает особую сферу страны на +50%.
+    sphereCountryContribution(countryID, sphere) {
+      const segments = this.sphereSegmentsOf(countryID, sphere);
+      if (!segments) return 0;
+      const def = DATA.COUNTRY_BY_ID[countryID];
+      const branchBoost = def && def.specialty === sphere ? 1 + 0.50 * this.branchCount(countryID) : 1;
+      return segments * branchBoost * 0.01;
+    }
+    sphereBonus(sphere) {
+      let sum = 0;
+      for (const id of this.state.ownedCountries) {
+        sum += this.sphereCountryContribution(id, sphere);
+        const def = DATA.COUNTRY_BY_ID[id];
+        if (def && def.specialty === sphere && this.isCountryCaptured(id)) sum += 0.10;
+        sum += this.branchStructureSphereBonus(id, sphere);
+      }
+      return sum;
+    }
+    get streetsSphereMultiplier() { return 1 + this.sphereBonus('streets'); }
+    get faithSphereMultiplier() { return 1 + this.sphereBonus('faith'); }
+    get mediaSphereMultiplier() { return 1 + this.sphereBonus('media'); }
+    get moneySphereMultiplier() { return 1 + this.sphereBonus('money'); }
+    get powerSphereMultiplier() { return 1 + this.sphereBonus('power'); }
+    get starsSphereMultiplier() { return 1 + this.sphereBonus('stars'); }
     countrySphereFactor(id) {
-      const base = 1 + 0.025 * this.countryTotalSegments(id);
-      return this.isCountryCaptured(id) ? base * 2 : base;
+      // Совместимость: суммарный бонус всех сфер страны к её доходу.
+      const base = 1 + this.countryTotalSegments(id) * 0.01;
+      return this.isCountryCaptured(id) ? base * 1.5 : base;
     }
     isCountryCaptured(id) {
       if (!this.countryOwned(id)) return false;
@@ -931,9 +1758,9 @@
     sphereSegmentCost(def, sphereId) {
       const sphere = DATA.SPHERE_BY_ID[sphereId];
       const seg = this.sphereSegmentsOf(def.id, sphereId);
-      const base = def.cost * 0.55 * sphere.costFactor * Math.pow(1.32, seg) * def.difficulty;
+      const base = this.countryBaseIncome(def) * 240 * sphere.costFactor * Math.pow(1.32, seg);
       const discounted = base * (1 - this.costDiscount) / Math.max(1, 1 + this.sphereEfficiencyAdd);
-      return Math.ceil(discounted);
+      return Math.ceil(Math.max(1, discounted));
     }
     canBuySphereSegment(countryId, sphereId) {
       const def = DATA.COUNTRY_BY_ID[countryId];
@@ -948,19 +1775,32 @@
       const def = DATA.COUNTRY_BY_ID[countryId];
       const cost = this.sphereSegmentCost(def, sphereId);
       this.state.influence -= cost;
+      this.applySphereSegment(countryId, sphereId);
+      this.beyondAddAttention(0.4);
+      return true;
+    }
+    applySphereSegment(countryId, sphereId) {
+      const def = DATA.COUNTRY_BY_ID[countryId];
+      if (!def || !this.countryOwned(countryId)) return;
+      const seg = this.sphereSegmentsOf(countryId, sphereId);
+      if (seg >= DATA.SPHERE_SEGMENTS) return;
+      const wasCaptured = this.isCountryCaptured(countryId);
       const key = this.sphereKey(countryId, sphereId);
-      const seg = (this.state.sphereSegments[key] || 0) + 1;
-      this.state.sphereSegments[key] = seg;
+      this.state.sphereSegments[key] = seg + 1;
       this.state.totalSpheresBought = (this.state.totalSpheresBought || 0) + 1;
-      if (seg === DATA.SPHERE_SEGMENTS) {
+      if (seg + 1 === DATA.SPHERE_SEGMENTS) {
         const sphere = DATA.SPHERE_BY_ID[sphereId];
         this.addChronicle('Сфера «' + sphere.name + '» в стране ' + def.name + ' под контролем Пакта', '🏴');
       }
-      return true;
+      if (!wasCaptured && this.isCountryCaptured(countryId)) {
+        this.addChronicle('Страна ' + def.name + ' полностью под Пактом: доход страны +50%, особая сфера усилена', '🏴');
+      }
     }
 
     // ---------- Миссии ----------
-    missionCost(def) { return Math.ceil(Math.max(def.cost * DATA.MISSIONS.costFactor, DATA.MISSIONS.minCost)); }
+    missionCost(def) {
+      return Math.ceil(Math.max(this.countryBaseIncome(def) * DATA.MISSIONS.costSeconds * def.difficulty, DATA.MISSIONS.minCost));
+    }
     missionDuration(def) {
       const idx = Math.max(0, DATA.COUNTRIES.findIndex((c) => c.id === def.id));
       return DATA.MISSIONS.baseDuration + Math.min(idx, DATA.MISSIONS.maxSteps) * DATA.MISSIONS.step;
@@ -1076,16 +1916,123 @@
     }
 
     // ---------- Люди секты (упрощённо) ----------
+    sectPeopleLimit() {
+      let limit = DATA.SECT_BASE_PEOPLE_LIMIT || 200;
+      for (const id of (this.state.completedBuildings || [])) {
+        const def = DATA.BUILDING_BY_ID[id];
+        if (def && def.peopleLimitAfter > limit) limit = def.peopleLimitAfter;
+      }
+      return Math.max(limit, 200);
+    }
+    nextPersonFollowersNeeded() {
+      return 4 * Math.pow(1.75, Math.max(0, this.state.sectPeople.length));
+    }
+    nextPersonInfluenceNeeded() {
+      return 150 * Math.pow(1.75, Math.max(0, this.state.sectPeople.length));
+    }
     refreshSect(now = nowMs()) {
-      if (this.state.sectPeople.length >= 200) return;
-      const need = Math.ceil(50 * Math.pow(1.10, this.state.sectPeople.length));
-      if (this.state.followers >= need && now >= this.state.nextPersonAt) {
+      if (this.state.sectPeople.length >= this.sectPeopleLimit()) return;
+      const needFollowers = this.nextPersonFollowersNeeded();
+      const needInfluence = this.nextPersonInfluenceNeeded();
+      if ((this.state.followers >= needFollowers || this.state.totalInfluence >= needInfluence) && now >= this.state.nextPersonAt) {
         const first = ['Иван', 'Марья', 'Пётр', 'Ольга', 'Яков', 'Анна', 'Лука', 'Зоя', 'Тихон', 'Агата', 'Фома', 'Варвара'];
         const last = ['Пепельный', 'Тихий', 'Свечной', 'Чёрный', 'Слепой', 'Ржавый', 'Полуночный', 'Бледный', 'Хромой', 'Молчаливый'];
         const name = first[Math.floor(Math.random() * first.length)] + ' ' + last[Math.floor(Math.random() * last.length)];
-        this.state.sectPeople.push({ id: Math.random().toString(36).slice(2), name });
-        this.state.nextPersonAt = now + Math.floor(rand(60, 150)) * 1000;
-        this.addChronicle('В секту вступил новый человек: ' + name, '👤');
+        this.state.sectPeople.push({ id: Math.random().toString(36).slice(2), name, joinedAt: now });
+        this.state.nextPersonAt = now + Math.floor(rand(300, 720)) * 1000;
+        this.addChronicle('В секту вступил новый человек: ' + name + ' (людей: ' + this.state.sectPeople.length + ' из ' + this.sectPeopleLimit() + ')', '👤');
+      }
+    }
+
+    // ---------- Строения секты ----------
+    buildingDef(id) { return DATA.BUILDING_BY_ID[id]; }
+    isBuildingBuilt(id) { return (this.state.completedBuildings || []).includes(id); }
+    nextBuildingDef() { return DATA.BUILDINGS.find((b) => !this.isBuildingBuilt(b.id)) || null; }
+    isBuildingUnlocked(def) {
+      if (this.isBuildingBuilt(def.id) || this.state.buildingStartDates[def.id]) return true;
+      const idx = DATA.BUILDINGS.findIndex((b) => b.id === def.id);
+      if (idx <= 0) return true;
+      return this.isBuildingBuilt(DATA.BUILDINGS[idx - 1].id);
+    }
+    buildingBonus(effect) {
+      let sum = 0;
+      for (const id of (this.state.completedBuildings || [])) {
+        const def = DATA.BUILDING_BY_ID[id];
+        if (def && def.effect === effect) sum += def.bonus;
+      }
+      return sum;
+    }
+    get buildingsFollowerIncomeMultiplier() { return 1 + this.buildingBonus('followerIncome'); }
+    get buildingsFollowerRateMultiplier() { return 1 + this.buildingBonus('followerRate'); }
+    get buildingsMediaMultiplier() { return 1 + this.buildingBonus('mediaIncome'); }
+    get buildingsTapMultiplier() { return 1 + this.buildingBonus('tap'); }
+    get buildingsEventMultiplier() { return 1 + this.buildingBonus('eventReward'); }
+    get buildingsCountryMultiplier() { return 1 + this.buildingBonus('countryIncome'); }
+    get buildingsRaidMultiplier() { return 1 + this.buildingBonus('raidPower'); }
+    get buildingsIncomeMultiplier() { return 1 + this.buildingBonus('income'); }
+    buildingProgressState(def, startedAt, now = nowMs()) {
+      const elapsed = Math.max(0, (now - startedAt) / 1000);
+      const durations = def.phaseDurations;
+      if (!(def.totalDuration > 0)) {
+        return { completedPhases: def.phases, phaseFraction: 1, phaseRemaining: 0, totalFraction: 1, isComplete: true };
+      }
+      let remaining = elapsed;
+      for (let i = 0; i < durations.length; i++) {
+        if (remaining >= durations[i]) { remaining -= durations[i]; continue; }
+        return {
+          completedPhases: i,
+          phaseFraction: Math.min(1, Math.max(0, remaining / durations[i])),
+          phaseRemaining: Math.max(0, durations[i] - remaining),
+          totalFraction: Math.min(1, elapsed / def.totalDuration),
+          isComplete: false,
+        };
+      }
+      return { completedPhases: def.phases, phaseFraction: 1, phaseRemaining: 0, totalFraction: 1, isComplete: true };
+    }
+    canStartBuilding(def) {
+      return this.isBuildingUnlocked(def)
+        && !this.isBuildingBuilt(def.id)
+        && !this.state.buildingStartDates[def.id]
+        && this.state.influence >= def.cost;
+    }
+    startBuilding(id) {
+      const def = DATA.BUILDING_BY_ID[id];
+      if (!def || !this.canStartBuilding(def)) return false;
+      this.state.influence -= def.cost;
+      this.state.buildingStartDates[id] = nowMs();
+      this.beyondAddAttention(1.0);
+      this.addChronicle('Начата стройка: ' + def.name + ' — ' + def.phases + ' фаз впереди', '🔨');
+      return true;
+    }
+    buildingRemaining(id, now = nowMs()) {
+      const def = DATA.BUILDING_BY_ID[id];
+      const started = this.state.buildingStartDates[id];
+      if (!def || !started) return 0;
+      const st = this.buildingProgressState(def, started, now);
+      if (st.isComplete) return 0;
+      // Оставшееся время по всем фазам после текущей.
+      let remaining = st.phaseRemaining;
+      for (let i = st.completedPhases + 1; i < def.phaseDurations.length; i++) remaining += def.phaseDurations[i];
+      return remaining;
+    }
+    refreshBuildings(now = nowMs()) {
+      const starts = this.state.buildingStartDates || {};
+      const ids = Object.keys(starts);
+      if (!ids.length) return;
+      let finished = [];
+      for (const id of ids) {
+        const def = DATA.BUILDING_BY_ID[id];
+        if (!def) { finished.push(id); continue; }
+        if (this.buildingProgressState(def, starts[id], now).isComplete) finished.push(id);
+      }
+      if (!finished.length) return;
+      for (const id of finished) {
+        delete starts[id];
+        const def = DATA.BUILDING_BY_ID[id];
+        if (!def || this.isBuildingBuilt(id)) continue;
+        this.state.completedBuildings.push(id);
+        const effectText = (DATA.BUILDING_EFFECT_TEXT[def.effect] || ((v) => '+' + v))(def.bonus);
+        this.addChronicle('Стройка завершена: ' + def.name + ' — ' + effectText + ', лимит секты до ' + def.peopleLimitAfter, '🔨');
       }
     }
 
@@ -1095,14 +2042,33 @@
     }
     eventRewardMultiplier(now = nowMs()) {
       return (1 + this.eventRewardUpgradeAdd) * this.mediaBoost * this.eventRewardRitualBoost
-        * this.festivalEventMultiplier(now) * this.cryptEventMultiplier
-        * (1 + this.familiarBonus('events')) * this.reliquaryEventMultiplier;
+        * this.festivalEventMultiplier * this.cryptEventMultiplier
+        * (1 + this.familiarBonus('events')) * this.reliquaryEventMultiplier
+        * this.mediaSphereMultiplier * this.starsSphereMultiplier * this.buildingsEventMultiplier;
     }
     nextEventDelay(now = nowMs()) {
       const base = rand(150, 300);
       return Math.max(20, base * this.eventRateUpgradeMul * this.eventIntervalRitualMul);
     }
     makeEvent(now = nowMs()) {
+      const event = this.makeBaseEvent(now);
+      if (!this.state.beyondEventArmed) return event;
+      this.state.beyondEventArmed = false;
+      if (!Array.isArray(event.choices) || event.choices.length < 2) return event;
+      const labels = [
+        'Ответить тому, кто за пределами',
+        'Подчиниться чужому взгляду',
+        'Зажечь свечу для Того, кто за пределами',
+        'Сделать вид, что не заметил глаза',
+      ];
+      event.choices[1] = Object.assign({}, event.choices[1], {
+        label: labels[Math.floor(Math.random() * labels.length)],
+      });
+      event.body = event.body + ' По краю кадра кто-то смотрит.';
+      this.addChronicle('Тот, кто за пределами, подменил вариант всплеска «' + event.title + '»', '👁');
+      return event;
+    }
+    makeBaseEvent(now = nowMs()) {
       const tpl = DATA.EVENTS[Math.floor(Math.random() * DATA.EVENTS.length)];
       const mult = this.eventRewardMultiplier(now);
       const choices = tpl.choices.map((c) => {
@@ -1179,6 +2145,276 @@
       return true;
     }
 
+    // ---------- Жертвенник ----------
+    get sacrificeInfluenceCost() {
+      return Math.ceil(Math.max(DATA.SACRIFICE_RULES.minInfluenceCost,
+        this.incomePerSecond * DATA.SACRIFICE_RULES.influenceCostSeconds));
+    }
+    sacrificePriceText(def) {
+      switch (def.costKind) {
+        case 'influence': return Fmt.n(this.sacrificeInfluenceCost) + ' влияния';
+        case 'trophies': return DATA.SACRIFICE_RULES.trophyCost + ' трофея';
+        case 'essence': return DATA.SACRIFICE_RULES.essenceCost + ' эссенция бездны';
+        default: return '';
+      }
+    }
+    canAffordSacrifice(def) {
+      switch (def.costKind) {
+        case 'influence': return this.state.influence >= this.sacrificeInfluenceCost;
+        case 'trophies': return this.state.raidTrophies >= DATA.SACRIFICE_RULES.trophyCost;
+        case 'essence': return this.state.abyssEssence >= DATA.SACRIFICE_RULES.essenceCost;
+        default: return false;
+      }
+    }
+    secondsUntilNextSacrifice(now = nowMs()) { return this.secondsUntilNextDay(now); }
+    sacrificePermanentBonus(id) {
+      return (this.state.sacrificeBonuses && this.state.sacrificeBonuses[id]) || 0;
+    }
+    sacrificeBoostRemaining(id, now = nowMs()) {
+      const end = (this.state.sacrificeBoosts && this.state.sacrificeBoosts[id]) || 0;
+      return Math.max(0, (end - now) / 1000);
+    }
+    sacrificeBoostActive(id, now = nowMs()) { return this.sacrificeBoostRemaining(id, now) > 0; }
+    get sacrificeTapMultiplier() {
+      return this.sacrificeBoostActive('tapPower') ? DATA.SACRIFICE_RULES.multiplier : 1;
+    }
+    get sacrificeRaidMultiplier() {
+      return (1 + this.sacrificePermanentBonus('raidPower'))
+        * (this.sacrificeBoostActive('raidPower') ? DATA.SACRIFICE_RULES.multiplier : 1);
+    }
+    get sacrificeFollowerIncomeMultiplier() {
+      return (1 + this.sacrificePermanentBonus('followerIncome'))
+        * (this.sacrificeBoostActive('followerIncome') ? DATA.SACRIFICE_RULES.multiplier : 1);
+    }
+    get sacrificeCountryIncomeMultiplier() { return 1 + this.sacrificePermanentBonus('countryIncome'); }
+    get sacrificeGiftPowerPercent() {
+      let permanent = 0;
+      for (const v of Object.values(this.state.sacrificeBonuses || {})) permanent += Number(v) || 0;
+      let temporary = 0;
+      for (const b of DATA.SACRIFICE_BOOSTS) {
+        if (this.sacrificeBoostActive(b.id)) temporary += DATA.SACRIFICE_RULES.multiplier - 1;
+      }
+      return Math.round((permanent + temporary) * 100);
+    }
+    canOfferSacrifice(id) {
+      this.refreshSacrifices();
+      const def = DATA.SACRIFICE_BY_ID[id];
+      return !!def && !this.state.sacrificeOfferedToday && this.canAffordSacrifice(def);
+    }
+    offerSacrifice(id, gift, now = nowMs()) {
+      this.refreshSacrifices(now);
+      const def = DATA.SACRIFICE_BY_ID[id];
+      if (!def || this.state.sacrificeOfferedToday || !this.canAffordSacrifice(def)) return false;
+      if (gift !== 'temporary' && gift !== 'permanent') return false;
+      if (def.costKind === 'influence') this.state.influence -= this.sacrificeInfluenceCost;
+      else if (def.costKind === 'trophies') this.state.raidTrophies -= DATA.SACRIFICE_RULES.trophyCost;
+      else if (def.costKind === 'essence') this.state.abyssEssence -= DATA.SACRIFICE_RULES.essenceCost;
+      this.state.sacrificeOfferedToday = id;
+      this.state.sacrificeGiftToday = gift;
+      this.beyondAddAttention(0.8);
+      this.bumpAchievementCounter('sacrifices');
+      if (gift === 'temporary') {
+        const boost = DATA.SACRIFICE_BOOST_BY_ID[def.boostId];
+        this.state.sacrificeBoosts[def.boostId] = now + DATA.SACRIFICE_RULES.boostDuration * 1000;
+        if (boost) this.addChronicle('Подношение «' + def.name + '»: дар «' + boost.name + '» — ' + boost.desc, boost.icon);
+      } else {
+        const perm = DATA.SACRIFICE_PERMANENT_BY_ID[def.permanentId];
+        this.state.sacrificeBonuses[def.permanentId] = this.sacrificePermanentBonus(def.permanentId) + DATA.SACRIFICE_RULES.permanentBonus;
+        if (perm) this.addChronicle('Подношение «' + def.name + '»: вечный дар «' + perm.name + '» — ' + perm.desc, perm.icon);
+      }
+      this.save();
+      return true;
+    }
+    refreshSacrifices(now = nowMs()) {
+      const day = this.dayNumber(this.state.startedAt, now);
+      let changed = false;
+      if (this.state.sacrificeDay !== day) {
+        this.state.sacrificeDay = day;
+        if (this.state.sacrificeOfferedToday || this.state.sacrificeGiftToday) {
+          this.state.sacrificeOfferedToday = null;
+          this.state.sacrificeGiftToday = null;
+        }
+        changed = true;
+      }
+      for (const [k, end] of Object.entries(this.state.sacrificeBoosts || {})) {
+        if (!(end > now)) {
+          delete this.state.sacrificeBoosts[k];
+          changed = true;
+        }
+      }
+      if (changed) this.save();
+    }
+
+    // ---------- Тот, кто за пределами ----------
+    get beyondIncomeMultiplier() {
+      return (this.state.beyondIncomeEnds || 0) > nowMs() ? (this.state.beyondIncomeFactor || 1) : 1;
+    }
+    beyondIncomeRemaining(now = nowMs()) {
+      return Math.max(0, ((this.state.beyondIncomeEnds || 0) - now) / 1000);
+    }
+    get beyondDistortionActive() {
+      return !!(this.state.beyondDistortionKind && (this.state.beyondDistortionEnds || 0) > nowMs());
+    }
+    beyondDistortionRemaining(now = nowMs()) {
+      return Math.max(0, ((this.state.beyondDistortionEnds || 0) - now) / 1000);
+    }
+    beyondDistortedHeading(text, now = nowMs()) {
+      if (!this.beyondDistortionActive || this.state.beyondDistortionKind !== 'scramble') return text;
+      const chars = Array.from(String(text));
+      if (chars.length < 3) return text;
+      const bucket = Math.floor(now / 250);
+      let seed = ((Math.imul(bucket | 0, 2654435761) >>> 0) + chars.length) >>> 0;
+      const next = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed;
+      };
+      const result = chars.slice();
+      const swaps = Math.max(2, Math.min(5, Math.floor(chars.length / 4)));
+      for (let s = 0; s < swaps; s++) {
+        const r = next();
+        const i = r % chars.length;
+        const j = (r >>> 13) % chars.length;
+        if (i !== j && result[i] !== ' ' && result[j] !== ' ') {
+          const tmp = result[i];
+          result[i] = result[j];
+          result[j] = tmp;
+        }
+      }
+      return result.join('');
+    }
+    setBeyondFrequency(freq) {
+      if (!['normal', 'rare', 'off'].includes(freq)) return false;
+      if (this.state.beyondFrequency === freq) return true;
+      this.state.beyondFrequency = freq;
+      this.state.beyondNextCheckAt = nowMs() + (freq === 'off' ? 3600 * 1000 : this.beyondInterventionInterval());
+      this.save();
+      return true;
+    }
+    beyondAddAttention(amount) {
+      if (!(amount > 0)) return;
+      this._beyondLastActivityAt = nowMs();
+      const next = Math.min(100, Math.max(0, (this.state.beyondAttention || 0) + amount));
+      if (Math.abs(next - (this.state.beyondAttention || 0)) > 0.0001) this.state.beyondAttention = next;
+    }
+    expireBeyond(now = nowMs()) {
+      if (this.state.beyondIncomeEnds && this.state.beyondIncomeEnds <= now) {
+        this.state.beyondIncomeEnds = 0;
+        this.state.beyondIncomeFactor = 1;
+      }
+      if (this.state.beyondDistortionEnds && this.state.beyondDistortionEnds <= now) {
+        this.state.beyondDistortionEnds = 0;
+        this.state.beyondDistortionKind = null;
+      }
+    }
+    beyondInterventionInterval() {
+      if (this.state.beyondFrequency === 'rare') return rand(200, 360) * 1000;
+      if (this.state.beyondFrequency === 'off') return 3600 * 1000;
+      return rand(60, 120) * 1000;
+    }
+    makeBeyondWhisper() {
+      const s = this.state;
+      const templates = [
+        'Тот, кто за пределами, шепчет: «' + s.totalTaps + ' проповедей… Я слышал каждую».',
+        'Тот, кто за пределами, считает: «' + s.ownedCountries.length + ' стран под твоим знаком. Мне видно все».',
+        'Тот, кто за пределами, усмехается: «' + (s.totalRaidsDefeated || 0) + ' разгромленных сект. Ты не устал?».',
+        'Тот, кто за пределами, помнит: «' + (s.rebirths || 0) + ' перерождений. Я помню твои прежние имена».',
+        'Тот, кто за пределами, стучит изнутри: «Ты провёл здесь ' + Fmt.duration(s.playSeconds || 0) + '. Я жду дольше».',
+        'Тот, кто за пределами, повторяет: «Не смотри в отражение, когда молишься».',
+        'Тот, кто за пределами, шепчет: «Свеча, которую ты зажёг, горит не для меня».',
+        'Тот, кто за пределами, считает твои тени: «Их стало на одну больше».',
+      ];
+      return templates[Math.floor(Math.random() * templates.length)];
+    }
+    makeBeyondVisitText() {
+      return this.makeBeyondWhisper() + '\n\nТот, кто за пределами, остановил время и ждёт ответа. Принять знак или отвернуться?';
+    }
+    simulateBeyond(dt, now = nowMs()) {
+      this.expireBeyond(now);
+      const last = this._beyondLastActivityAt || now;
+      if ((this.state.beyondAttention || 0) > 0 && now - last > 8000) {
+        this.state.beyondAttention = Math.max(0, this.state.beyondAttention - 0.02 * dt);
+      }
+      if (this.state.beyondFrequency === 'off') {
+        if ((this.state.beyondNextCheckAt || 0) < now) this.state.beyondNextCheckAt = now + 30000;
+        return;
+      }
+      if (now < (this.state.beyondNextCheckAt || 0)) return;
+      if (this.state.beyondVisit || this.state.pendingEvent) {
+        this.state.beyondNextCheckAt = now + 15000;
+        return;
+      }
+      if ((this.state.beyondAttention || 0) < 60) {
+        this.state.beyondNextCheckAt = now + 20000;
+        return;
+      }
+      this.triggerBeyondIntervention(now);
+    }
+    triggerBeyondIntervention(now = nowMs()) {
+      const canVisit = (this.state.beyondAttention || 0) >= 70 && !this.state.beyondVisit;
+      const roll = Math.random();
+      let chosen = 'whisper';
+      if (roll < 0.25) chosen = 'income';
+      else if (roll < 0.50) chosen = 'whisper';
+      else if (roll < 0.70) chosen = 'distortion';
+      else if (roll < 0.85) chosen = 'event';
+      else chosen = canVisit ? 'visit' : 'whisper';
+      if (chosen === 'income') {
+        const mag = rand(0.10, 0.25);
+        const positive = Math.random() < 0.5;
+        const factor = 1 + (positive ? mag : -mag);
+        const duration = rand(120, 240);
+        this.state.beyondIncomeFactor = factor;
+        this.state.beyondIncomeEnds = now + duration * 1000;
+        const pct = Math.round(mag * 100);
+        const mins = Math.max(1, Math.round(duration / 60));
+        this.addChronicle('Тот, кто за пределами, ' + (positive ? 'дышит рядом: доход +' : 'отвёл взгляд: доход −') + pct + '% на ' + mins + ' мин', '👁');
+      } else if (chosen === 'distortion') {
+        const kinds = ['flicker', 'eye', 'scramble'];
+        const kind = kinds[Math.floor(Math.random() * kinds.length)];
+        this.state.beyondDistortionKind = kind;
+        this.state.beyondDistortionEnds = now + rand(3, 5) * 1000;
+        this.state.beyondWhisperCount = (this.state.beyondWhisperCount || 0) + 1;
+        const texts = {
+          flicker: 'мир на миг задрожал и погас',
+          eye: 'в частицах открылся лишний глаз',
+          scramble: 'буквы в заголовках переставились сами',
+        };
+        this.addChronicle('Тот, кто за пределами, коснулся взглядом: ' + texts[kind], '👁');
+      } else if (chosen === 'event') {
+        this.state.beyondEventArmed = true;
+        this.state.beyondWhisperCount = (this.state.beyondWhisperCount || 0) + 1;
+        this.addChronicle('Тот, кто за пределами, усмехнулся: «Следующий всплеск будет немного не твоим»', '👁');
+      } else if (chosen === 'visit') {
+        this.state.beyondVisit = { id: 'visit-' + now, text: this.makeBeyondVisitText(), createdAt: now };
+      } else {
+        this.state.beyondWhisperCount = (this.state.beyondWhisperCount || 0) + 1;
+        this.addChronicle(this.makeBeyondWhisper(), '👁');
+      }
+      this.state.beyondInterventionsCount = (this.state.beyondInterventionsCount || 0) + 1;
+      this.state.beyondAttention = Math.max(0, (this.state.beyondAttention || 0) - rand(2, 5));
+      this.state.beyondNextCheckAt = now + this.beyondInterventionInterval();
+    }
+    resolveBeyondVisit(accept) {
+      const visit = this.state.beyondVisit;
+      if (!visit) return false;
+      this.state.beyondVisit = null;
+      if (accept) {
+        this.state.beyondAcceptedSigns = (this.state.beyondAcceptedSigns || 0) + 1;
+        this.state.beyondAttention = Math.max(0, (this.state.beyondAttention || 0) - 8);
+        this.addChronicle('Знак принят. Тот, кто за пределами, на мгновение отвёл взгляд', '👁');
+      } else {
+        this.state.beyondTurnedAway = (this.state.beyondTurnedAway || 0) + 1;
+        this.state.beyondAttention = Math.max(0, (this.state.beyondAttention || 0) - 18);
+        this.addChronicle('Ты отвернулся от знака. Тот, кто за пределами, запомнил это', '👁');
+      }
+      if (!Array.isArray(this.state.beyondVisitHistory)) this.state.beyondVisitHistory = [];
+      this.state.beyondVisitHistory.unshift({ date: nowMs(), accepted: !!accept, text: visit.text });
+      if (this.state.beyondVisitHistory.length > 6) this.state.beyondVisitHistory.length = 6;
+      this.state.beyondNextCheckAt = nowMs() + this.beyondInterventionInterval();
+      this.save();
+      return true;
+    }
+
     // ---------- Чёрный рынок ----------
     refreshMarket(now = nowMs()) {
       const day = this.dayNumber(this.state.startedAt, now);
@@ -1206,6 +2442,8 @@
       else if (id === 'terrorSeal') this.state.blackMarketRaidEnds = now + 15 * 60 * 1000;
       else if (id === 'trophyCrate') this.state.raidTrophies += 2;
       else if (id === 'darkExchange') this.state.abyssEssence += 1;
+      this.beyondAddAttention(0.4);
+      this.bumpAchievementCounter('marketBuys');
       this.addChronicle('Чёрный рынок: куплено «' + def.name + '»', def.icon);
       return true;
     }
@@ -1250,131 +2488,492 @@
       return true;
     }
 
-    // ---------- Рейды ----------
+    // ---------- Проклятия побеждённых сект ----------
+    sectCurseBaseDuration(targetId) {
+      const idx = Math.max(0, DATA.RAID_TARGETS.findIndex((t) => t.id === targetId));
+      const rules = DATA.SECT_CURSE_RULES;
+      const span = Math.floor((rules.baseDurationMax - rules.baseDurationMin) / 60) + 1;
+      const minutes = rules.baseDurationMin / 60 + (idx % span);
+      return minutes * 60 * 1000;
+    }
+    sectCurseKindFor(targetId) {
+      return DATA.SECT_CURSE_FOR_TARGET[targetId] || null;
+    }
+    sectCursePenalty(curse) {
+      const def = DATA.SECT_CURSE_BY_ID[curse && curse.kind];
+      if (!def) return 0;
+      const scale = 1 + DATA.SECT_CURSE_RULES.repeatPenaltyStep * Math.max(0, (curse.tier || 1) - 1);
+      return Math.min(0.9, def.basePenalty * scale);
+    }
+    sectCursePenaltyPercent(curse) {
+      return Math.round(this.sectCursePenalty(curse) * 100);
+    }
+    sectCurseEffectText(curse) {
+      const def = DATA.SECT_CURSE_BY_ID[curse && curse.kind];
+      if (!def) return '';
+      const pct = this.sectCursePenaltyPercent(curse);
+      switch (def.effect) {
+        case 'followerIncome': return 'Доход учеников −' + pct + '%';
+        case 'followerRate': return 'Приток учеников −' + pct + '%';
+        case 'raidPower': return 'Сила рейдов −' + pct + '%';
+        default: return def.desc;
+      }
+    }
+    get sectCurseList() {
+      const now = nowMs();
+      return Object.values(this.state.sectCurses || {})
+        .filter((c) => c && c.endsAt > now)
+        .sort((a, b) => a.endsAt - b.endsAt);
+    }
+    sectCurse(targetId, now = nowMs()) {
+      const c = (this.state.sectCurses || {})[targetId];
+      return c && c.endsAt > now ? c : null;
+    }
+    sectCurseRemaining(targetId, now = nowMs()) {
+      const c = this.sectCurse(targetId, now);
+      return c ? Math.max(0, (c.endsAt - now) / 1000) : 0;
+    }
+    sectCursePenaltyByEffect(effect, now = nowMs()) {
+      const list = this.sectCurseList.filter((c) => {
+        const def = DATA.SECT_CURSE_BY_ID[c.kind];
+        return def && def.effect === effect && c.endsAt > now;
+      });
+      return Math.min(0.9, list.reduce((sum, c) => sum + this.sectCursePenalty(c), 0));
+    }
+    get curseFollowerIncomeFactor() { return 1 - this.sectCursePenaltyByEffect('followerIncome'); }
+    get curseFollowerRateFactor() { return 1 - this.sectCursePenaltyByEffect('followerRate'); }
+    get curseRaidPowerFactor() { return 1 - this.sectCursePenaltyByEffect('raidPower'); }
+    applySectCurse(def, tier, now = nowMs()) {
+      if (!def || def.isMainRival) return null;
+      const kindId = this.sectCurseKindFor(def.id);
+      const kind = DATA.SECT_CURSE_BY_ID[kindId];
+      if (!kind) return null;
+      if (!this.state.sectCurses || typeof this.state.sectCurses !== 'object') this.state.sectCurses = {};
+      const existing = this.state.sectCurses[def.id];
+      const wasActive = !!(existing && existing.endsAt > now);
+      const clampedTier = Math.max(1, Math.floor(tier || 1));
+      const baseMs = this.sectCurseBaseDuration(def.id);
+      const rules = DATA.SECT_CURSE_RULES;
+      let endsAt;
+      if (wasActive) {
+        endsAt = Math.max(now, existing.endsAt) + baseMs * rules.repeatDurationStep;
+      } else {
+        endsAt = now + baseMs * (1 + rules.repeatDurationStep * Math.max(0, clampedTier - 1));
+      }
+      const curse = { kind: kindId, targetID: def.id, targetName: def.name, tier: clampedTier, endsAt };
+      this.state.sectCurses[def.id] = curse;
+      const effect = this.sectCurseEffectText(curse);
+      const remaining = Fmt.duration(Math.max(0, (endsAt - now) / 1000));
+      if (wasActive) {
+        this.addChronicle('Проклятие «' + kind.name + '» усилилось после разгрома ' + def.name + ': ' + effect + ' на ' + remaining, '⚠');
+      } else if (clampedTier > 1) {
+        this.addChronicle('Проклятие «' + kind.name + '» снова пало на секту после разгрома ' + def.name + ': ' + effect + ' на ' + remaining + ' (усилено повтором)', '⚠');
+      } else {
+        this.addChronicle('Проклятие «' + kind.name + '» пало на секту после разгрома ' + def.name + ': ' + effect + ' на ' + remaining, '⚠');
+      }
+      return 'Проклятие «' + kind.name + '»: ' + effect + ' на ' + remaining;
+    }
+    canRemoveSectCurse(targetId, payWithTrophies) {
+      if (!this.sectCurse(targetId)) return false;
+      return payWithTrophies
+        ? this.state.raidTrophies >= DATA.SECT_CURSE_RULES.removeTrophies
+        : this.state.abyssEssence >= DATA.SECT_CURSE_RULES.removeEssence;
+    }
+    removeSectCurse(targetId, payWithTrophies) {
+      const curse = this.sectCurse(targetId);
+      if (!curse) return false;
+      let paymentText;
+      if (payWithTrophies) {
+        if (this.state.raidTrophies < DATA.SECT_CURSE_RULES.removeTrophies) return false;
+        this.state.raidTrophies -= DATA.SECT_CURSE_RULES.removeTrophies;
+        paymentText = '1 трофей';
+      } else {
+        if (this.state.abyssEssence < DATA.SECT_CURSE_RULES.removeEssence) return false;
+        this.state.abyssEssence -= DATA.SECT_CURSE_RULES.removeEssence;
+        paymentText = '1 эссенцию бездны';
+      }
+      delete this.state.sectCurses[targetId];
+      const kind = DATA.SECT_CURSE_BY_ID[curse.kind];
+      this.addChronicle('Проклятие «' + (kind ? kind.name : curse.kind) + '» снято с секты за ' + paymentText, '✨');
+      return true;
+    }
+    refreshSectCurses(now = nowMs()) {
+      if (!this.state.sectCurses || typeof this.state.sectCurses !== 'object') return;
+      for (const [targetId, curse] of Object.entries(this.state.sectCurses)) {
+        if (!curse || curse.endsAt <= now) {
+          delete this.state.sectCurses[targetId];
+          const kind = curse ? DATA.SECT_CURSE_BY_ID[curse.kind] : null;
+          this.addChronicle('Проклятие «' + (kind ? kind.name : 'секты') + '» рассеялось', '✨');
+        }
+      }
+    }
+
+    // ---------- Рейды (переработанные: характеры, операции, ослабление, досье) ----------
     raidTargetDef(id) { return DATA.RAID_TARGET_BY_ID[id]; }
     raidState(id) {
       if (!this.state.raidTargets[id]) {
         const def = this.raidTargetDef(id);
         this.state.raidTargets[id] = this.initialRaidState(def || DATA.RAID_TARGETS[0]);
       }
-      return this.state.raidTargets[id];
+      const st = this.state.raidTargets[id];
+      if (!st.opSuccesses) st.opSuccesses = {};
+      return st;
     }
     raidTargetMaxPower(targetId) {
       const def = this.raidTargetDef(targetId);
       if (!def) return 1;
       const st = this.raidState(targetId);
       if (def.isMainRival) return Math.max(st.power, 1);
-      return def.basePower * Math.pow(3, st.defeated);
+      return this.raidBasePower(def) * Math.pow(3, st.defeated);
+    }
+    parseRaidUnlock(raw) {
+      const parts = String(raw || 'always').split(':');
+      if (parts[0] === 'after') return { type: 'afterSuccess', op: parts[1], count: Number(parts[2] || 1) };
+      if (parts[0] === 'stage') return { type: 'stage', value: Number(parts[1] || 0) };
+      if (parts[0] === 'archives') return { type: 'archivesDestroyed', count: Number(parts[1] || 0) };
+      if (parts[0] === 'faith') return { type: 'faithBelow', value: Number(parts[1] || 1) };
+      if (parts[0] === 'followers') return { type: 'followersBelow', value: Number(parts[1] || 1) };
+      if (parts[0] === 'power') return { type: 'powerBelow', value: Number(parts[1] || 1) };
+      return { type: 'always' };
+    }
+    raidUnlockRequirementText(unlock) {
+      switch (unlock.type) {
+        case 'afterSuccess': {
+          const base = DATA.RAID_OP_BY_ID[unlock.op];
+          return 'Нужно успешно провести «' + (base ? base.name : unlock.op) + '» ×' + unlock.count;
+        }
+        case 'stage': return 'Нужно ослабить секту до этапа «' + this.raidStageForWeakening([0, 0.2, 0.45, 0.70][Math.max(0, Math.min(3, unlock.value))]).title + '»';
+        case 'archivesDestroyed': return 'Нужно уничтожить архивов: ' + unlock.count;
+        case 'faithBelow': return 'Нужно опустить веру паствы до ' + Math.round(unlock.value * 100) + '%';
+        case 'followersBelow': return 'Нужно сократить паству до ' + Math.round(unlock.value * 100) + '%';
+        case 'powerBelow': return 'Нужно ослабить силу секты до ' + Math.round(unlock.value * 100) + '%';
+        default: return '';
+      }
+    }
+    raidStageForWeakening(w) {
+      const stages = [
+        { stage: 0, title: 'Секта цела', short: 'Цела' },
+        { stage: 1, title: 'Трещины в вере', short: 'Трещины' },
+        { stage: 2, title: 'Надломлена', short: 'Надломлена' },
+        { stage: 3, title: 'На грани краха', short: 'На грани' },
+      ];
+      if (w >= 0.70) return stages[3];
+      if (w >= 0.45) return stages[2];
+      if (w >= 0.20) return stages[1];
+      return stages[0];
+    }
+    raidOperationDefs(targetId) {
+      const raw = DATA.RAID_TARGET_OPS[targetId];
+      const build = (opId, unlock, overrides) => {
+        const base = DATA.RAID_OP_BY_ID[opId];
+        if (!base) return null;
+        const o = overrides || {};
+        const powerDamage = o.power !== undefined ? o.power : base.powerDamage;
+        const followersDamage = o.followers !== undefined ? o.followers : base.followersDamage;
+        const archiveDamage = o.archives !== undefined ? o.archives : base.archiveDamage;
+        const moraleDamage = o.morale !== undefined ? o.morale : base.moraleDamage;
+        const reputationDamage = o.reputation !== undefined ? o.reputation : base.reputationDamage;
+        const lootFactor = o.loot !== undefined ? o.loot : base.lootFactor;
+        const trophyReward = o.trophy !== undefined ? o.trophy : base.defaultTrophy;
+        const essenceReward = o.essence !== undefined ? o.essence : base.defaultEssence;
+        const effectParts = [];
+        if (powerDamage > 0) effectParts.push('сила −' + Math.round(powerDamage * 100) + '%');
+        if (followersDamage > 0) effectParts.push('паства −' + Math.round(followersDamage * 100) + '%');
+        if (archiveDamage > 0) effectParts.push('архив −' + archiveDamage);
+        if (moraleDamage > 0) effectParts.push('вера −' + moraleDamage);
+        if (reputationDamage > 0) effectParts.push('репутация −' + reputationDamage);
+        if (lootFactor > 0) effectParts.push('добыча влиянием');
+        if (trophyReward > 0) effectParts.push('+' + trophyReward + ' трофей');
+        if (essenceReward > 0) effectParts.push('+' + essenceReward + ' эссенция');
+        return {
+          op: opId, id: opId, name: base.name, desc: base.desc, icon: base.icon,
+          unlock,
+          requiresMedia: base.requiresMedia, requiresStar: base.requiresStar,
+          costFactor: o.costFactor !== undefined ? o.costFactor : base.costFactor,
+          difficulty: o.difficulty !== undefined ? o.difficulty : base.difficulty,
+          cooldown: o.cooldown !== undefined ? o.cooldown : base.cooldown,
+          powerDamage, followersDamage, archiveDamage, moraleDamage, reputationDamage, lootFactor,
+          trophyReward, essenceReward,
+          effectSummary: effectParts.join(' · '),
+        };
+      };
+      if (raw) {
+        return raw.map((r) => build(r[0], this.parseRaidUnlock(r[1]), r[2])).filter(Boolean);
+      }
+      return DATA.RAID_OPS.map((o) => build(o.id, { type: 'always' }, null));
+    }
+    raidOperationDef(opId, targetId) {
+      return this.raidOperationDefs(targetId).find((o) => o.op === opId) || null;
     }
     raidOperationCost(op, targetId) {
       const maxP = this.raidTargetMaxPower(targetId);
       return Math.ceil(maxP * op.costFactor * (1 - this.costDiscount));
     }
+    raidOperationAffinity(targetId, opId) {
+      const def = this.raidTargetDef(targetId);
+      if (!def || def.isMainRival) return null;
+      if ((def.favoriteOps || []).includes(opId)) return { type: 'favorite', chanceDelta: -0.08, multiplier: 0.90 };
+      if ((def.weakOps || []).includes(opId)) return { type: 'weak', chanceDelta: 0.08, multiplier: 1.25 };
+      return null;
+    }
     raidSuccessChance(op, targetId) {
       const st = this.raidState(targetId);
       const defense = Math.max(st.power, 1) * op.difficulty;
-      return clamp(this.raidPower / (this.raidPower + defense), 0.05, 0.95);
+      const p = this.raidPower / (this.raidPower + defense);
+      const aff = this.raidOperationAffinity(targetId, op.op || op.id);
+      const delta = aff ? aff.chanceDelta : 0;
+      return clamp(p + delta, 0.05, 0.95);
     }
-    raidCooldownRemaining(op, now = nowMs()) {
-      return Math.max(0, ((this.state.raidCooldowns[op.id] || 0) - now) / 1000);
+    raidCooldownKey(targetId, opId) { return targetId + '|' + opId; }
+    raidCooldownRemaining(op, targetId, now = nowMs()) {
+      const opId = op && op.op ? op.op : (op && op.id ? op.id : op);
+      const key = this.raidCooldownKey(targetId, opId);
+      return Math.max(0, ((this.state.raidCooldowns[key] || 0) - now) / 1000);
     }
     raidRequirementText(op) {
       if (op.requiresMedia > 0 && this.mediaReach < op.requiresMedia) return 'Нужен медиа-охват ' + Fmt.n(op.requiresMedia);
       if (op.requiresStar > 0 && this.starsTotalLevels < op.requiresStar) return 'Нужна хотя бы одна звезда';
       return null;
     }
-    canPerformRaid(op, targetId, now = nowMs()) {
+    raidWeakening(targetId) {
+      const def = this.raidTargetDef(targetId);
+      if (!def) return 0;
+      const st = this.raidState(targetId);
+      const maxP = Math.max(this.raidTargetMaxPower(targetId), 1);
+      const maxF = Math.max(maxP * 4, 1);
+      const maxA = Math.max(def.baseArchives + st.defeated, 1);
+      const powerLoss = 1 - Math.min(1, Math.max(0, st.power / maxP));
+      const followerLoss = 1 - Math.min(1, Math.max(0, st.followers / maxF));
+      const archiveLoss = 1 - Math.min(1, Math.max(0, st.archives / maxA));
+      const moraleLoss = 1 - Math.min(1, Math.max(0, st.morale / 100));
+      return clamp(0.55 * powerLoss + 0.20 * followerLoss + 0.15 * archiveLoss + 0.10 * moraleLoss, 0, 1);
+    }
+    raidStage(targetId) { return this.raidStageForWeakening(this.raidWeakening(targetId)); }
+    raidOperationUnlocked(op, targetId) {
       const def = this.raidTargetDef(targetId);
       if (!def) return false;
-      if (this.raidRequirementText(op)) return false;
-      if (this.raidCooldownRemaining(op, now) > 0) return false;
       const st = this.raidState(targetId);
-      if (def.isMainRival ? st.power <= 0 : st.power <= 0) return false;
-      return this.state.influence >= this.raidOperationCost(op, targetId);
+      const maxP = this.raidTargetMaxPower(targetId);
+      const u = op.unlock || { type: 'always' };
+      switch (u.type) {
+        case 'afterSuccess': return (st.opSuccesses[u.op] || 0) >= u.count;
+        case 'stage': return this.raidStage(targetId).stage >= Math.max(0, Math.min(3, u.value));
+        case 'archivesDestroyed': {
+          const maxA = Math.max(def.baseArchives + st.defeated, 1);
+          return (maxA - Math.min(st.archives, maxA)) >= u.count;
+        }
+        case 'faithBelow': return st.morale <= u.value * 100;
+        case 'followersBelow': return st.followers <= Math.max(maxP * 4, 1) * u.value;
+        case 'powerBelow': return st.power <= Math.max(maxP, 1) * u.value;
+        default: return true;
+      }
+    }
+    isRaidOperationUnlocked(op, targetId) { return this.raidOperationUnlocked(op, targetId); }
+    raidOperationLockReason(op, targetId) {
+      if (!this.raidOperationUnlocked(op, targetId)) return this.raidUnlockRequirementText(op.unlock);
+      return this.raidRequirementText(op);
+    }
+    canPerformRaid(opOrId, targetId, now = nowMs()) {
+      const op = typeof opOrId === 'string' ? this.raidOperationDef(opOrId, targetId) : opOrId;
+      const def = this.raidTargetDef(targetId);
+      if (!op || !def) return false;
+      if (!this.raidOperationUnlocked(op, targetId)) return false;
+      if (this.raidRequirementText(op)) return false;
+      if (this.raidCooldownRemaining(op, targetId, now) > 0) return false;
+      const st = this.raidState(targetId);
+      if (!(st.power > 0 || def.isMainRival)) return false;
+      const maxP = this.raidTargetMaxPower(targetId);
+      return this.state.influence >= this.raidOperationCost(op, targetId) && maxP > 0;
     }
     performRaid(opId, targetId) {
-      const op = DATA.RAID_OP_BY_ID[opId];
       const def = this.raidTargetDef(targetId);
-      if (!op || !def) return null;
+      const op = this.raidOperationDef(opId, targetId);
+      if (!def || !op) return null;
       const now = nowMs();
       if (!this.canPerformRaid(op, targetId, now)) return null;
-      const cost = this.raidOperationCost(op, targetId);
+      const isMainRival = !!def.isMainRival;
       const st = this.raidState(targetId);
-      this.state.influence -= cost;
-      this.state.raidCooldowns[opId] = now + op.cooldown * 1000;
-      const success = Math.random() <= this.raidSuccessChance(op, targetId);
-      const mult = success ? 1.0 : 0.25;
       const maxP = this.raidTargetMaxPower(targetId);
+      const maxF = Math.max(maxP * 4, 1);
+      const maxA = Math.max(def.baseArchives + st.defeated, 1);
+      const cost = this.raidOperationCost(op, targetId);
+      const stageBefore = this.raidStage(targetId);
+      const weakeningBefore = this.raidWeakening(targetId);
+      const unlockedBefore = this.raidOperationDefs(targetId).filter((o) => this.raidOperationUnlocked(o, targetId)).map((o) => o.op);
+      this.state.influence -= cost;
+      const cooldownKey = this.raidCooldownKey(targetId, opId);
+      this.state.raidCooldowns[cooldownKey] = now + op.cooldown * 1000;
+      const success = Math.random() <= this.raidSuccessChance(op, targetId);
       let loot = 0;
       let gainedFollowers = 0;
-      let trophy = false;
-      switch (opId) {
-        case 'raid':
-          st.power -= st.power * 0.08 * mult; loot = maxP * 0.01 * mult; break;
-        case 'arson':
-          st.power -= st.power * 0.05 * mult; st.morale -= 12 * mult; break;
-        case 'purge':
-          st.followers -= st.followers * 0.20 * mult; st.power -= st.power * 0.04 * mult; break;
-        case 'archives':
-          if (success && st.archives > 0) st.archives -= 1;
-          st.power -= st.power * 0.02 * mult; break;
-        case 'indoctrinate': {
-          const convert = st.followers * 0.05 * mult;
-          st.followers -= convert; gainedFollowers += convert; st.morale -= 8 * mult; break;
+      let trophiesGained = 0;
+      let essenceGain = 0;
+      let counterText = null;
+      let counterEffect = null;
+      const consequences = [];
+      const operationReward = (fixed, incomeSeconds, factor) => {
+        const seconds = Math.min(20, Math.max(0, incomeSeconds * factor));
+        return Math.ceil(Math.max(0, fixed * factor) + Math.max(0, this.incomePerSecond) * seconds);
+      };
+      if (success) {
+        const weakness = this.dossierWeaknessBonus(targetId, opId);
+        const aff = this.raidOperationAffinity(targetId, opId);
+        const mult = weakness * (aff ? aff.multiplier : 1);
+        if (op.powerDamage > 0) {
+          st.power -= maxP * op.powerDamage * mult;
+          consequences.push('Сила −' + Fmt.rate(op.powerDamage * mult * 100) + '%');
         }
-        case 'blackPR':
-          st.reputation -= 20 * this.mediaBoost * mult; st.power -= st.power * 0.03 * mult; break;
-        case 'bribe':
-          st.power -= st.power * 0.04 * mult; st.morale -= 6 * mult; break;
-        case 'espionage':
-          loot = cost * 1.6 * mult; st.power -= st.power * 0.02 * mult; break;
-        case 'relicTheft':
-          if (st.archives > 0) st.archives -= 1;
-          st.power -= st.power * 0.02 * mult;
-          if (success) trophy = true;
-          break;
-        case 'exposure':
-          st.reputation -= 30 * (1 + this.starsRawBonus) * mult;
-          st.power -= st.power * 0.07 * mult; st.morale -= 10; break;
-        case 'crusade':
-          st.power -= st.power * 0.25 * mult; st.morale -= 15; loot = maxP * 0.05 * mult; break;
-        default: break;
+        if (op.followersDamage > 0) {
+          const amount = maxF * op.followersDamage * mult;
+          if (opId === 'indoctrinate') {
+            const convert = Math.min(st.followers, amount);
+            st.followers -= convert;
+            gainedFollowers += convert;
+            consequences.push('Паства −' + Fmt.rate(op.followersDamage * mult * 100) + '%, к тебе ушло ' + Fmt.n(convert) + ' учеников');
+          } else {
+            st.followers -= amount;
+            consequences.push('Паства −' + Fmt.rate(op.followersDamage * mult * 100) + '%');
+          }
+        }
+        if (op.archiveDamage > 0) {
+          const before = st.archives;
+          st.archives = Math.max(0, st.archives - op.archiveDamage);
+          if (before > st.archives) consequences.push('Архивы −' + (before - st.archives));
+        }
+        if (op.moraleDamage > 0) {
+          st.morale -= op.moraleDamage * mult;
+          consequences.push('Вера паствы −' + Fmt.rate(op.moraleDamage * mult));
+        }
+        if (op.reputationDamage > 0) {
+          let repBoost = 1;
+          if (opId === 'blackPR') repBoost = this.mediaBoost;
+          else if (opId === 'exposure') repBoost = 1 + this.starsRawBonus * 0.05;
+          st.reputation -= op.reputationDamage * repBoost * mult;
+          consequences.push('Репутация −' + Fmt.rate(op.reputationDamage * repBoost * mult));
+        }
+        if (op.lootFactor > 0) {
+          loot = operationReward(maxP * op.lootFactor, Math.min(1.5, Math.max(0.4, op.lootFactor * 60)), mult);
+        }
+        if (op.trophyReward > 0) { trophiesGained += op.trophyReward; consequences.push('Трофей +' + op.trophyReward); }
+        if (op.essenceReward > 0) { essenceGain += op.essenceReward; consequences.push('Эссенция +' + op.essenceReward); }
+        st.opSuccesses[opId] = (st.opSuccesses[opId] || 0) + 1;
+      } else {
+        const cm = DATA.RAID_COUNTERMEASURES[targetId] || { text: 'Секта перегруппировывается', power: 0.01 };
+        counterText = cm.text;
+        const parts = [];
+        if (cm.power) parts.push('сила +' + Fmt.rate(cm.power * 100) + '%');
+        if (cm.followers) parts.push('паства +' + Fmt.rate(cm.followers * 100) + '%');
+        if (cm.archives) parts.push('архивы +' + cm.archives);
+        if (cm.morale) parts.push('вера +' + Fmt.rate(cm.morale));
+        if (cm.reputation) parts.push('репутация +' + Fmt.rate(cm.reputation));
+        counterEffect = parts.join(' · ');
+        st.power = Math.min(maxP, st.power + maxP * (cm.power || 0));
+        st.followers = Math.min(maxF, st.followers + maxF * (cm.followers || 0));
+        st.archives = Math.min(maxA, st.archives + (cm.archives || 0));
+        st.morale = Math.min(100, st.morale + (cm.morale || 0));
+        st.reputation = Math.min(100, st.reputation + (cm.reputation || 0));
       }
       st.power = Math.max(0, st.power);
       st.followers = Math.max(0, st.followers);
+      st.morale = Math.max(0, Math.min(100, st.morale));
+      st.reputation = Math.max(0, Math.min(100, st.reputation));
+      st.archives = Math.max(0, Math.min(maxA, st.archives));
+      const postWeakening = this.raidWeakening(targetId);
+      let defeated = false;
+      let rewardNote = '';
+      let curseNote = null;
+      if (st.power <= maxP * 0.01 || postWeakening >= 0.80) {
+        defeated = true;
+        loot += Math.ceil(Math.max(0, maxP * 0.2) + Math.max(0, this.incomePerSecond) * 4);
+        st.defeated += 1;
+        const newMax = isMainRival ? maxP * 3 : this.raidBasePower(def) * Math.pow(3, st.defeated);
+        st.power = newMax;
+        st.followers = newMax * 4;
+        st.archives = def.baseArchives + st.defeated;
+        st.morale = 100;
+        st.reputation = 100;
+        st.opSuccesses = {};
+        trophiesGained += 1;
+        this.state.totalRaidsDefeated += 1;
+        if (isMainRival) {
+          this.state.rivalInfluence = Math.max(this.state.rivalInfluence || 0, newMax);
+          essenceGain += Math.min(6, 2 + st.defeated);
+        } else {
+          const idx = DATA.RAID_TARGETS.findIndex((t) => t.id === def.id);
+          essenceGain += Math.min(6, Math.max(1, idx + 1));
+          curseNote = this.applySectCurse(def, st.defeated, now);
+          if (def.uniqueReward && !(this.state.claimedRaidRewards || []).includes(def.id)) {
+            if (!Array.isArray(this.state.claimedRaidRewards)) this.state.claimedRaidRewards = [];
+            this.state.claimedRaidRewards.push(def.id);
+            if (def.uniqueReward.kind === 'trophies') trophiesGained += def.uniqueReward.value;
+            else if (def.uniqueReward.kind === 'essence') essenceGain += def.uniqueReward.value;
+            rewardNote = 'Уникальная награда: «' + def.uniqueReward.name + '» — ' + def.uniqueReward.desc;
+            this.addChronicle('Уникальная награда за разгром ' + def.name + ': «' + def.uniqueReward.name + '» — ' + def.uniqueReward.desc, '🏆');
+          }
+        }
+        this.addChronicle(def.name + ' разгромлена! Новая волна сильнее втрое, трофей +1, эссенция бездны +' + essenceGain, '🏆');
+      }
       if (loot > 0) this.addInfluence(loot);
       if (gainedFollowers > 0) this.addFollowers(gainedFollowers);
-      if (trophy) this.state.raidTrophies += 1;
-      let defeated = false;
-      if (st.power <= 0) {
-        defeated = true;
-        if (!def.isMainRival) {
-          st.defeated += 1;
-          st.power = def.basePower * Math.pow(3, st.defeated);
-          st.followers = st.power * 4;
-          st.archives = def.baseArchives;
-          st.morale = 100;
-          st.reputation = 100;
-        } else {
-          st.defeated += 1;
-          st.power = Math.max(500, (this.state.rivalInfluence || 500) * 1.5);
-          st.followers = st.power * 4;
-          st.archives = def.baseArchives;
-          st.morale = 100;
-          st.reputation = 100;
-        }
-        st.power = Math.max(st.power, 1);
-        this.state.rivalInfluence = Math.max(this.state.rivalInfluence, def.isMainRival ? st.power : this.state.rivalInfluence);
-        const essenceGain = Math.max(1, Math.ceil((1 + st.defeated * 0.5) * (1 + this.familiarBonus('essence'))));
-        this.state.abyssEssence += essenceGain;
-        this.state.raidTrophies += 1;
-        this.state.totalRaidsDefeated += 1;
-        this.addChronicle((def.isMainRival ? 'Главный соперник' : def.name) + ' разгромлена! Новая волна сильнее втрое, эссенция бездны +' + essenceGain + ', трофей +1', '🏆');
-      }
+      if (trophiesGained > 0) this.state.raidTrophies += trophiesGained;
+      if (essenceGain > 0) this.state.abyssEssence += essenceGain;
       if (success) this.state.totalRaidsWon += 1;
       else this.state.totalRaidsLost += 1;
-      this.addChronicle('Операция «' + op.name + '» против «' + def.name + '»: ' + (success ? 'успех' : 'провал') + (loot > 0 ? ', добыча +' + Fmt.n(loot) + ' влияния' : ''), op.icon);
-      return { success, operationName: op.name, targetName: def.name, loot, gainedFollowers, trophy, defeated };
+      this.beyondAddAttention(success ? (defeated ? 2.4 : 0.6) : 0.15);
+      const stageAfter = this.raidStage(targetId);
+      const weakeningAfter = this.raidWeakening(targetId);
+      const unlockedOperations = this.raidOperationDefs(targetId)
+        .filter((o) => this.raidOperationUnlocked(o, targetId) && !unlockedBefore.includes(o.op))
+        .map((o) => o.name);
+      const outcomeText = (success ? 'Успех: ' : 'Провал: ') + op.name + ' против «' + def.name + '». '
+        + (success ? consequences.join(' · ') : (counterText + (counterEffect ? ' (' + counterEffect + ')' : '')))
+        + (loot > 0 ? ' · добыча +' + Fmt.n(loot) + ' влияния' : '')
+        + (rewardNote ? ' · ' + rewardNote : '');
+      this.addChronicle((success ? 'Успех' : 'Провал') + ': «' + op.name + '» против «' + def.name + '»'
+        + (consequences.length && success ? ' — ' + consequences.join(', ') : '')
+        + (loot > 0 ? ', добыча +' + Fmt.n(loot) : ''), op.icon);
+      return {
+        success, operationName: op.name, targetName: def.name, text: outcomeText,
+        loot, influenceGain: loot, followersGain: gainedFollowers, trophy: trophiesGained > 0,
+        defeated, isMainRival, opID: opId, opId, targetID: targetId, targetId,
+        essenceGain, trophyGain: trophiesGained,
+        weakeningBefore, weakeningAfter, stageBefore: stageBefore.stage, stageAfter: stageAfter.stage,
+        countermeasureText: counterText, countermeasureEffect: counterEffect,
+        consequences, unlockedOperations, curseNote,
+      };
+    }
+
+    // ---------- Досье ----------
+    dossierDef(targetId) { return DATA.DOSSIER_BY_TARGET[targetId] || null; }
+    dossierAgentsSent(targetId) { return Math.min(3, Math.max(0, this.state.dossierAgents[targetId] || 0)); }
+    dossierAgentCost(targetId) {
+      const def = this.raidTargetDef(targetId);
+      if (!def) return Infinity;
+      const base = def.isMainRival ? this.raidTargetMaxPower(targetId) : this.raidBasePower(def);
+      return Math.ceil(base * 0.15 * Math.pow(2, this.dossierAgentsSent(targetId)));
+    }
+    canSendDossierAgent(targetId) {
+      return this.dossierAgentsSent(targetId) < 3 && this.state.influence >= this.dossierAgentCost(targetId);
+    }
+    sendDossierAgent(targetId) {
+      if (!this.raidTargetDef(targetId) || !this.canSendDossierAgent(targetId)) return false;
+      this.state.influence -= this.dossierAgentCost(targetId);
+      const next = this.dossierAgentsSent(targetId) + 1;
+      this.state.dossierAgents[targetId] = next;
+      const dd = this.dossierDef(targetId);
+      if (dd && next - 1 < dd.weaknesses.length) {
+        const w = dd.weaknesses[next - 1];
+        this.addChronicle('Досье: осведомитель раскрыл слабость — ' + w.title + ': ' + w.effect, '👁');
+      }
+      return true;
+    }
+    dossierRevealedWeaknesses(targetId) {
+      const dd = this.dossierDef(targetId);
+      if (!dd) return [];
+      return dd.weaknesses.slice(0, this.dossierAgentsSent(targetId));
+    }
+    dossierWeaknessBonus(targetId, opId) {
+      return this.dossierRevealedWeaknesses(targetId).some((w) => w.op === opId) ? 1.5 : 1.0;
     }
 
     // ---------- Испытания бездны ----------
@@ -1390,6 +2989,7 @@
       const def = this.abyssFloorDef(this.state.abyssTrialFloor);
       if (!def || !this.canAttemptAbyssTrial(def)) return null;
       this.state.abyssEssence -= def.essenceCost;
+      this.beyondAddAttention(1.5);
       const reward = this.abyssTrialInfluenceReward(def);
       this.addInfluence(reward);
       this.state.abyssEssence += def.essenceReward;
@@ -1540,13 +3140,286 @@
             templateId: tpl.id,
             startedAt: now,
             expiresAt: now + duration * 1000,
-            cost: Math.ceil(Math.max(country.cost * 0.12, 50)),
+            cost: Math.ceil(Math.max(this.countryBaseIncome(country) * 133, 50)),
           });
           this.addChronicle('Ересь в стране ' + country.name + ': «' + tpl.title + '». Дело ждёт инквизиторов', tpl.icon);
         }
         this.state.nextHeresyAt = now + Math.floor(rand(240, 480)) * 1000;
       }
       if (oldLen === 0 && this.state.heresyCases.length === 0) return;
+    }
+
+    // ---------- Великие соборы мира ----------
+    cathedralDef(countryID) { return DATA.CATHEDRAL_BY_ID[countryID] || null; }
+    cathedralStage(countryID) {
+      const def = DATA.CATHEDRAL_BY_ID[countryID];
+      if (!def) return 0;
+      return Math.min(def.stages, Math.max(0, this.state.cathedralStages[countryID] || 0));
+    }
+    isCathedralBuilt(countryID) {
+      const def = DATA.CATHEDRAL_BY_ID[countryID];
+      return !!def && this.cathedralStage(countryID) >= def.stages;
+    }
+    cathedralUnlocked(countryID) { return this.isCountryCaptured(countryID); }
+    cathedralBaseCost(countryID) {
+      const def = DATA.COUNTRY_BY_ID[countryID];
+      const income = def ? this.countryBaseIncome(def) : 0;
+      return Math.max(200, income * DATA.CATHEDRAL_BASE_SECONDS);
+    }
+    cathedralCost(def) {
+      const stage = this.cathedralStage(def.countryID);
+      return Math.ceil(this.cathedralBaseCost(def.countryID) * Math.pow(3, stage));
+    }
+    canBuildCathedral(def) {
+      return this.cathedralUnlocked(def.countryID)
+        && !this.isCathedralBuilt(def.countryID)
+        && this.state.influence >= this.cathedralCost(def);
+    }
+    buildCathedral(countryID) {
+      const def = DATA.CATHEDRAL_BY_ID[countryID];
+      if (!def || !this.canBuildCathedral(def)) return false;
+      this.state.influence -= this.cathedralCost(def);
+      this.state.cathedralStages[countryID] = this.cathedralStage(countryID) + 1;
+      this.beyondAddAttention(1.2);
+      if (this.isCathedralBuilt(countryID)) {
+        this.addChronicle('Возведён великий собор: ' + def.name, '⛪');
+      } else {
+        this.addChronicle('Стройка собора «' + def.name + '»: стадия ' + this.cathedralStage(countryID) + ' из ' + def.stages, '⛪');
+      }
+      return true;
+    }
+    get cathedralBuiltCount() {
+      return DATA.CATHEDRALS.filter((d) => this.isCathedralBuilt(d.countryID)).length;
+    }
+    cathedralBonus(effect) {
+      let sum = 0;
+      for (const def of DATA.CATHEDRALS) {
+        if (def.effect === effect) sum += def.bonusPerStage * this.cathedralStage(def.countryID);
+      }
+      return sum;
+    }
+    get cathedralIncomeMultiplier() { return 1 + this.cathedralBonus('income'); }
+    get cathedralRaidMultiplier() { return 1 + this.cathedralBonus('raidPower'); }
+    get cathedralSphereEfficiencyAdd() { return this.cathedralBonus('sphereEfficiency'); }
+
+    // ---------- Паломничество к соборам ----------
+    builtCathedralCountries() {
+      return DATA.CATHEDRALS.map((c) => c.countryID).filter((id) => this.isCathedralBuilt(id));
+    }
+    get pilgrimageUnlocked() { return this.builtCathedralCountries().length >= 2; }
+    makePilgrimRoute(a, b) {
+      const indexA = DATA.CATHEDRALS.findIndex((c) => c.countryID === a);
+      const indexB = DATA.CATHEDRALS.findIndex((c) => c.countryID === b);
+      const tier = Math.max(0, indexA, indexB);
+      const duration = Math.min(
+        DATA.PILGRIMAGE.maxDuration,
+        DATA.PILGRIMAGE.baseDuration + tier * DATA.PILGRIMAGE.durationStep
+      );
+      const tierCountryID = DATA.CATHEDRALS[Math.min(tier, DATA.CATHEDRALS.length - 1)].countryID;
+      const tierCost = (DATA.COUNTRY_BY_ID[tierCountryID] && DATA.COUNTRY_BY_ID[tierCountryID].stageInfluence) || 0;
+      const fixedReward = Math.ceil(Math.max(0.05, tierCost * 0.00055) * DATA.PILGRIMAGE.rewardFixedSeconds);
+      const incomeSeconds = Math.min(DATA.PILGRIMAGE.rewardMaxIncomeSeconds, duration / 24);
+      const reward = Math.ceil(Math.max(0, fixedReward) + Math.max(0, this.incomePerSecond) * Math.max(0, incomeSeconds));
+      const cost = Math.max(DATA.PILGRIMAGE.minCost, Math.ceil(this.incomePerSecond * duration / DATA.PILGRIMAGE.costSecondsDivisor));
+      return {
+        id: a + '|' + b,
+        fromCountryID: a,
+        toCountryID: b,
+        duration,
+        cost,
+        influenceReward: reward,
+        essenceReward: DATA.PILGRIMAGE.essenceReward,
+      };
+    }
+    pilgrimageRoutes() {
+      const built = this.builtCathedralCountries();
+      if (built.length < 2) return [];
+      const routes = [];
+      for (let i = 0; i < built.length - 1; i++) {
+        routes.push(this.makePilgrimRoute(built[i], built[i + 1]));
+      }
+      return routes;
+    }
+    get activePilgrimageCount() { return Object.keys(this.state.pilgrimages || {}).length; }
+    pilgrimageProgress(routeID) { return (this.state.pilgrimages || {})[routeID] || null; }
+    pilgrimageRemaining(routeID, now = nowMs()) {
+      const progress = this.pilgrimageProgress(routeID);
+      if (!progress) return 0;
+      return Math.max(0, (progress.endsAt - now) / 1000);
+    }
+    canStartPilgrimage(route) {
+      if (!route) return false;
+      return !this.pilgrimageProgress(route.id)
+        && this.activePilgrimageCount < DATA.PILGRIMAGE.maxActive
+        && this.state.influence >= route.cost;
+    }
+    startPilgrimage(route) {
+      if (!this.canStartPilgrimage(route)) return false;
+      this.state.influence -= route.cost;
+      const now = nowMs();
+      if (!this.state.pilgrimages) this.state.pilgrimages = {};
+      this.state.pilgrimages[route.id] = {
+        startedAt: now,
+        endsAt: now + route.duration * 1000,
+        rewardInfluence: route.influenceReward,
+        essenceReward: route.essenceReward,
+      };
+      return true;
+    }
+    refreshPilgrimages(now = nowMs()) {
+      const list = this.state.pilgrimages || {};
+      const finished = Object.keys(list).filter((id) => list[id] && list[id].endsAt <= now);
+      if (!finished.length) return;
+      for (const id of finished) {
+        const progress = list[id];
+        delete list[id];
+        const reward = progress.rewardInfluence || 0;
+        const essence = progress.essenceReward || DATA.PILGRIMAGE.essenceReward;
+        this.addInfluence(reward);
+        this.state.abyssEssence += essence;
+        const parts = id.split('|');
+        const fromDef = DATA.CATHEDRAL_BY_ID[parts[0]];
+        const toDef = DATA.CATHEDRAL_BY_ID[parts[1]];
+        const fromName = fromDef ? fromDef.name : 'собор';
+        const toName = toDef ? toDef.name : 'собор';
+        this.addChronicle('Паломники прошли путь «' + fromName + '» → «' + toName + '»: +' + Fmt.n(reward) + ' влияния, эссенция бездны +' + essence, '🚶');
+      }
+    }
+
+    // ---------- Ордена служителей ----------
+    orderDef(id) { return DATA.ORDER_BY_ID[id] || null; }
+    orderLevel(id) {
+      const def = DATA.ORDER_BY_ID[id];
+      if (!def) return 0;
+      return Math.min(def.maxLevel, Math.max(0, this.state.orderLevels[id] || 0));
+    }
+    orderMembers(id) {
+      const def = DATA.ORDER_BY_ID[id];
+      return def ? def.membersPerLevel * this.orderLevel(id) : 0;
+    }
+    get totalOrderMembers() {
+      let sum = 0;
+      for (const def of DATA.ORDERS) sum += this.orderMembers(def.id);
+      return sum;
+    }
+    orderCost(def) { return progressionCost(def.baseCost, def.growth, this.orderLevel(def.id)); }
+    isOrderMaxed(def) { return this.orderLevel(def.id) >= def.maxLevel; }
+    canBuyOrder(def) { return !this.isOrderMaxed(def) && this.state.influence >= this.orderCost(def); }
+    buyOrder(id) {
+      const def = DATA.ORDER_BY_ID[id];
+      if (!def || !this.canBuyOrder(def)) return false;
+      this.state.influence -= this.orderCost(def);
+      this.state.orderLevels[id] = this.orderLevel(id) + 1;
+      this.beyondAddAttention(0.5);
+      return true;
+    }
+    get orderRaidMultiplier() {
+      const def = DATA.ORDER_BY_ID.inquisitors;
+      return 1 + (def ? def.bonusPerLevel : 0) * this.orderLevel('inquisitors');
+    }
+    get orderFollowerMultiplier() {
+      const def = DATA.ORDER_BY_ID.missionaries;
+      return 1 + (def ? def.bonusPerLevel : 0) * this.orderLevel('missionaries');
+    }
+    get orderTapMultiplier() {
+      const def = DATA.ORDER_BY_ID.preachers;
+      return 1 + (def ? def.bonusPerLevel : 0) * this.orderLevel('preachers');
+    }
+
+    // ---------- Легаты: наместники в странах ----------
+    legateReferenceIncome() {
+      const owned = this.state.ownedCountries
+        .map((id) => DATA.COUNTRY_BY_ID[id])
+        .filter(Boolean);
+      if (!owned.length) {
+        const first = DATA.COUNTRIES[0];
+        return Math.max(1, this.countryBaseIncome(first));
+      }
+      let total = 0;
+      for (const def of owned) total += this.countryBaseIncome(def);
+      return Math.max(1, total / Math.max(1, owned.length));
+    }
+    legateCost() {
+      return Math.ceil(
+        Math.max(DATA.LEGATES.minCost, this.legateReferenceIncome() * DATA.LEGATES.baseSeconds)
+        * Math.pow(DATA.LEGATES.growth, this.state.legatesHired)
+      );
+    }
+    get legatesHired() { return this.state.legatesHired; }
+    get canHireLegate() { return this.state.legatesHired < DATA.LEGATES.maxLegates; }
+    get legatesAssigned() { return (this.state.legateCountries || []).length; }
+    get legatesFree() { return Math.max(0, this.state.legatesHired - this.legatesAssigned); }
+    hasLegate(countryID) { return (this.state.legateCountries || []).includes(countryID); }
+    hireLegate() {
+      if (!this.canHireLegate) return false;
+      const cost = this.legateCost();
+      if (this.state.influence < cost) return false;
+      this.state.influence -= cost;
+      this.state.legatesHired += 1;
+      this.beyondAddAttention(1.0);
+      return true;
+    }
+    assignLegate(countryID) {
+      if (!this.countryOwned(countryID) || this.hasLegate(countryID) || this.legatesFree <= 0) return false;
+      if (!Array.isArray(this.state.legateCountries)) this.state.legateCountries = [];
+      this.state.legateCountries.push(countryID);
+      if (!this.state.legateNextAt) this.state.legateNextAt = {};
+      this.state.legateNextAt[countryID] = nowMs() + DATA.LEGATES.interval * 1000;
+      return true;
+    }
+    recallLegate(countryID) {
+      if (!this.hasLegate(countryID)) return false;
+      this.state.legateCountries = (this.state.legateCountries || []).filter((id) => id !== countryID);
+      if (this.state.legateNextAt) delete this.state.legateNextAt[countryID];
+      return true;
+    }
+    legateRemaining(countryID, now = nowMs()) {
+      if (!this.hasLegate(countryID)) return 0;
+      const next = (this.state.legateNextAt || {})[countryID] || now;
+      return Math.max(0, (next - now) / 1000);
+    }
+    legateNextOperation(countryID) {
+      if (!this.countryOwned(countryID)) return null;
+      const def = DATA.COUNTRY_BY_ID[countryID];
+      if (!def) return null;
+      const candidates = DATA.SPHERES.filter((sp) =>
+        this.sphereSegmentsOf(countryID, sp.id) < DATA.SPHERE_SEGMENTS
+        && this.sphereOperationUnlocked(countryID, sp.id)
+      );
+      if (!candidates.length) return null;
+      let target = candidates[0];
+      let best = this.sphereSegmentsOf(countryID, target.id);
+      for (const sp of candidates) {
+        const seg = this.sphereSegmentsOf(countryID, sp.id);
+        if (seg < best) { best = seg; target = sp; }
+      }
+      return { sphere: target, cost: this.sphereSegmentCost(def, target.id) };
+    }
+    performLegateOperation(countryID) {
+      if (!this.countryOwned(countryID)) return false;
+      const next = this.legateNextOperation(countryID);
+      if (!next) return false;
+      if (this.state.influence < next.cost) return false;
+      this.state.influence -= next.cost;
+      this.applySphereSegment(countryID, next.sphere.id);
+      return true;
+    }
+    simulateLegates(now = nowMs()) {
+      const assigned = this.state.legateCountries || [];
+      if (!assigned.length) return;
+      if (!this.state.legateNextAt) this.state.legateNextAt = {};
+      for (const id of assigned) {
+        if (!this.countryOwned(id) || !DATA.COUNTRY_BY_ID[id]) continue;
+        const scheduled = this.state.legateNextAt[id];
+        if (scheduled) {
+          if (now >= scheduled) {
+            this.performLegateOperation(id);
+            this.state.legateNextAt[id] = now + DATA.LEGATES.interval * 1000;
+          }
+        } else {
+          this.state.legateNextAt[id] = now + DATA.LEGATES.interval * 1000;
+        }
+      }
     }
 
     // ---------- Основной тик ----------
@@ -1559,6 +3432,12 @@
         this.state.totalInfluence += inc;
         this.state.runInfluence += inc;
       }
+      const passive = this.passiveInfluencePerSecond * dt;
+      if (passive > 0) {
+        this.state.influence += passive;
+        this.state.totalInfluence += passive;
+        this.state.runInfluence += passive;
+      }
       const f = this.followersPerSecond * dt;
       if (f > 0) this.addFollowers(f, true);
       this.state.playSeconds += dt;
@@ -1566,20 +3445,30 @@
       // Рост главного соперника
       const main = this.state.raidTargets.mainRival;
       if (main) {
-        const growth = Math.max(0.5, main.power * 0.0005) * dt;
+        let slow = 1;
+        for (const id of this.state.ownedCountries) slow = Math.min(slow, this.branchShelterSlowdown(id));
+        const growth = Math.max(0.5, main.power * 0.0005) * dt * slow;
         main.power += growth;
         main.followers = Math.max(main.followers, main.power * 4);
         this.state.rivalInfluence = Math.max(this.state.rivalInfluence, main.power);
       }
       this.refreshMissions(now);
       this.refreshTempleRaids(now);
+      this.refreshSectCurses(now);
       this.refreshOmens(now);
+      this.refreshSacrifices(now);
+      this.simulateBeyond(dt, now);
       this.refreshMarket(now);
       this.refreshHeresies(now);
       this.refreshEvents(now);
       this.refreshSect(now);
+      this.refreshBuildings(now);
+      this.refreshBranchStructures(now);
+      this.refreshPilgrimages(now);
+      this.simulateLegates(now);
       this.refreshRelics(false);
       this.refreshThemes(false);
+      this.refreshBadges(now);
       this._saveAccum += dt;
       if (this._saveAccum >= 5) {
         this._saveAccum = 0;
@@ -1605,10 +3494,618 @@
       const value = this.tapValue;
       this.addInfluence(value);
       this.state.totalTaps += 1;
+      this.beyondAddAttention(0.03);
       const fp = this.followersPerTap;
       if (fp > 0) this.addFollowers(fp, true);
       this.refreshRelics(false);
       return { influence: value, followers: fp };
+    }
+
+    // ---------- Дурак ----------
+    foolCharacter(id) {
+      return (DATA.FOOL_CHARACTER_BY_ID && DATA.FOOL_CHARACTER_BY_ID[id]) || DATA.FOOL_CHARACTERS[0];
+    }
+    _foolEnsureProfile() {
+      if (!this.state.foolProfile || typeof this.state.foolProfile !== 'object') {
+        this.state.foolProfile = {
+          selectedOpponentId: (DATA.FOOL_CHARACTERS[0] || { id: 'widow' }).id,
+          wins: 0, losses: 0, streak: 0, bestStreak: 0, winsByOpponent: {},
+        };
+      }
+      if (!this.state.foolProfile.winsByOpponent || typeof this.state.foolProfile.winsByOpponent !== 'object') {
+        this.state.foolProfile.winsByOpponent = {};
+      }
+      return this.state.foolProfile;
+    }
+    foolRewardFor(character, streak) {
+      const kind = character.rewardKind;
+      const base = character.baseReward || 0;
+      if (kind === 'influence' || kind === 'followers') {
+        const mult = 1 + Math.min(5, Math.max(0, streak)) * 0.2;
+        const amount = Math.max(1, Math.round(base * mult));
+        return { kind, amount, text: foolRewardText(kind, amount) };
+      }
+      if (kind === 'trophies') {
+        const amount = base + Math.min(2, Math.floor(Math.max(0, streak) / 2));
+        return { kind, amount, text: foolRewardText('trophies', amount) };
+      }
+      const amount = base + Math.min(1, Math.floor(Math.max(0, streak) / 3));
+      return { kind: 'essence', amount, text: foolRewardText('essence', amount) };
+    }
+    foolRewardPreview(opponentId) {
+      const prof = this._foolEnsureProfile();
+      const ch = this.foolCharacter(opponentId || prof.selectedOpponentId);
+      return this.foolRewardFor(ch, prof.streak || 0);
+    }
+    foolDailyRule(id) {
+      return (DATA.FOOL_DAILY_RULE_BY_ID && DATA.FOOL_DAILY_RULE_BY_ID[id]) || DATA.FOOL_DAILY_RULES[0];
+    }
+    foolDailyRewardPreview(daily) {
+      const ch = this.foolCharacter(daily && daily.opponentID);
+      const base = this.foolRewardFor(ch, this._foolEnsureProfile().streak || 0);
+      return { kind: base.kind, amount: base.amount * 2, text: foolRewardText(base.kind, base.amount * 2) };
+    }
+    foolMatchRewardPreview(match) {
+      const ch = this.foolCharacter(match && match.opponentID);
+      const base = this.foolRewardFor(ch, this._foolEnsureProfile().streak || 0);
+      if (match && match.isDailyChallenge) {
+        return { kind: base.kind, amount: base.amount * 2, text: foolRewardText(base.kind, base.amount * 2) };
+      }
+      return base;
+    }
+    foolDateKey(now = nowMs()) {
+      const d = new Date(now);
+      const p = (x) => String(x).padStart(2, '0');
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    }
+    foolDailySecondsRemaining(now = nowMs()) {
+      return Math.max(0, this.secondsUntilNextDay(now));
+    }
+    foolEnsureDaily(now = nowMs()) {
+      const key = this.foolDateKey(now);
+      const chars = DATA.FOOL_CHARACTER_BY_ID || {};
+      const rules = DATA.FOOL_DAILY_RULE_BY_ID || {};
+      const existing = this.state.foolDaily;
+      if (existing && existing.dateKey === key && chars[existing.opponentID] && rules[existing.rule]) {
+        if (existing.result !== 'win' && existing.result !== 'lose') existing.result = null;
+        return existing;
+      }
+      const charsList = DATA.FOOL_CHARACTERS || [];
+      const rulesList = DATA.FOOL_DAILY_RULES || [];
+      const opponent = charsList[Math.floor(Math.random() * charsList.length)] || { id: 'widow' };
+      const rule = rulesList[Math.floor(Math.random() * rulesList.length)] || { id: 'noTrumps' };
+      this.state.foolDaily = {
+        dateKey: key,
+        opponentID: opponent.id,
+        rule: rule.id,
+        completed: false,
+        result: null,
+        resolvedAt: null,
+      };
+      this.save();
+      return this.state.foolDaily;
+    }
+    foolStartDailyChallenge(now = nowMs()) {
+      const daily = this.foolEnsureDaily(now);
+      if (!daily || daily.completed) return false;
+      const rules = DATA.FOOL_DAILY_RULE_BY_ID || {};
+      if (!rules[daily.rule] || !DATA.FOOL_CHARACTER_BY_ID[daily.opponentID]) return false;
+      return this._foolBeginMatch(daily.opponentID, daily.rule, daily.dateKey, now, false);
+    }
+    foolSetOpponent(id) {
+      if (!DATA.FOOL_CHARACTER_BY_ID[id]) return false;
+      this._foolEnsureProfile().selectedOpponentId = id;
+      this.save();
+      return true;
+    }
+    foolStartMatch(opponentId, now = nowMs()) {
+      if (opponentId && !DATA.FOOL_CHARACTER_BY_ID[opponentId]) return false;
+      return this._foolBeginMatch(opponentId, null, null, now, true);
+    }
+    _foolBeginMatch(opponentId, ruleId, dailyKey, now, updateSelection) {
+      const ch = this.foolCharacter(opponentId);
+      const handLimit = ruleId === 'smallHand' ? 4 : 6;
+      const noTrump = ruleId === 'noTrumps';
+      const deck = foolMakeDeck();
+      const playerHand = [];
+      const aiHand = [];
+      for (let i = 0; i < handLimit; i += 1) playerHand.push(deck.shift());
+      for (let i = 0; i < handLimit; i += 1) aiHand.push(deck.shift());
+      const bottom = deck[deck.length - 1];
+      const trump = bottom.suit;
+      const playerStarts = ruleId === 'opponentFirst' ? false : (Math.random() < 0.5);
+      const prof = this._foolEnsureProfile();
+      if (updateSelection) prof.selectedOpponentId = ch.id;
+      const effectiveTrump = noTrump ? null : trump;
+      this.state.foolMatch = {
+        id: 'fool-' + now + '-' + Math.floor(Math.random() * 1e9),
+        opponentID: ch.id,
+        deck,
+        playerHand: foolSortHand(playerHand, effectiveTrump),
+        aiHand: foolSortHand(aiHand, effectiveTrump),
+        table: [],
+        trump,
+        attackerIsPlayer: playerStarts,
+        turnIsPlayer: playerStarts,
+        playerBeats: 0,
+        turnDeadline: playerStarts ? now + FOOL_TURN_SECONDS * 1000 : null,
+        aiActionAt: playerStarts ? null : now + FOOL_AI_DELAY * 1000,
+        finished: false,
+        playerWon: null,
+        opponentLine: foolPickLine(prof.streak >= 2 ? ch.hotStreakGreetings : ch.greetings),
+        lastEvent: 'deal',
+        lastEventAt: now,
+        lastEventSeq: 1,
+        lastEventCardId: null,
+        lastRewardText: null,
+        noTrump,
+        handLimit,
+        isDailyChallenge: !!dailyKey,
+        dailyDateKey: dailyKey || null,
+        dailyRule: ruleId || null,
+      };
+      this.save();
+      return true;
+    }
+    foolClearFinishedMatch() {
+      if (this.state.foolMatch && this.state.foolMatch.finished) {
+        this.state.foolMatch = null;
+        this.save();
+      }
+    }
+    foolResume() {
+      const m = this.state.foolMatch;
+      if (!m || m.finished) return;
+      const now = nowMs();
+      if (m.turnIsPlayer) {
+        m.turnDeadline = now + FOOL_TURN_SECONDS * 1000;
+        m.aiActionAt = null;
+      } else {
+        m.aiActionAt = now + 600;
+        m.turnDeadline = null;
+      }
+    }
+    foolCanBeat(cardId) {
+      const m = this.state.foolMatch;
+      if (!m || m.finished || !m.turnIsPlayer || m.attackerIsPlayer || !cardId) return false;
+      const card = m.playerHand.find((c) => c.id === cardId);
+      if (!card) return false;
+      const idx = foolPendingIndex(m);
+      if (idx < 0 || !m.table[idx]) return false;
+      return foolCanBeatCard(card, m.table[idx].attack, foolMatchTrump(m));
+    }
+    foolCanAdd(cardId) {
+      const m = this.state.foolMatch;
+      if (!m || m.finished || !m.turnIsPlayer || !m.attackerIsPlayer || !cardId) return false;
+      const card = m.playerHand.find((c) => c.id === cardId);
+      if (!card) return false;
+      if (!m.table.length) return true;
+      if (!m.table.every((s) => s.defense) || m.table.length >= 6) return false;
+      return foolTableRanks(m.table).has(card.rank);
+    }
+    foolCanTransfer(cardId) {
+      const m = this.state.foolMatch;
+      if (!m || m.finished || !m.turnIsPlayer || m.attackerIsPlayer || !cardId) return false;
+      if (m.table.length !== 1 || m.table[0].defense) return false;
+      const card = m.playerHand.find((c) => c.id === cardId);
+      return !!card && card.rank === m.table[0].attack.rank;
+    }
+    foolCanTake() {
+      const m = this.state.foolMatch;
+      return !!m && !m.finished && m.turnIsPlayer && !m.attackerIsPlayer && m.table.length > 0;
+    }
+    foolCanPass() {
+      const m = this.state.foolMatch;
+      return !!m && !m.finished && m.turnIsPlayer && m.attackerIsPlayer
+        && m.table.length > 0 && m.table.every((s) => s.defense);
+    }
+    foolValidCardIds() {
+      const m = this.state.foolMatch;
+      const ids = new Set();
+      if (!m || m.finished || !m.turnIsPlayer) return ids;
+      for (const card of m.playerHand) {
+        if (m.attackerIsPlayer ? this.foolCanAdd(card.id) : (this.foolCanBeat(card.id) || this.foolCanTransfer(card.id))) {
+          ids.add(card.id);
+        }
+      }
+      return ids;
+    }
+    foolRemainingSeconds(now = nowMs()) {
+      const m = this.state.foolMatch;
+      if (!m || m.finished || !m.turnIsPlayer || !m.turnDeadline) return null;
+      return Math.max(0, Math.ceil((m.turnDeadline - now) / 1000));
+    }
+    foolPlayerBeat(cardId, now = nowMs()) { return this._foolPlayerAct('beat', cardId, now); }
+    foolPlayerAdd(cardId, now = nowMs()) { return this._foolPlayerAct('add', cardId, now); }
+    foolPlayerTransfer(cardId, now = nowMs()) { return this._foolPlayerAct('transfer', cardId, now); }
+    foolPlayerTake(now = nowMs()) { return this._foolPlayerAct('take', null, now); }
+    foolPlayerPass(now = nowMs()) { return this._foolPlayerAct('pass', null, now); }
+    _foolPlayerAct(kind, cardId, now) {
+      const m = this.state.foolMatch;
+      if (!m || m.finished) return false;
+      let ok = false;
+      if (kind === 'beat') ok = this._foolPerformBeat(m, cardId, now);
+      else if (kind === 'add') ok = this._foolPerformAdd(m, cardId, now);
+      else if (kind === 'transfer') ok = this._foolPerformTransfer(m, cardId, now);
+      else if (kind === 'take') ok = this._foolPerformTake(m, now);
+      else if (kind === 'pass') ok = this._foolPerformPass(m, now);
+      if (ok) {
+        m.lastEventSeq = (m.lastEventSeq || 0) + 1;
+        m.lastEventAt = now;
+        this.save();
+      }
+      return ok;
+    }
+    _foolPerformBeat(m, cardId, now) {
+      if (!m.turnIsPlayer || m.attackerIsPlayer) return false;
+      const idx = foolPendingIndex(m);
+      if (idx < 0) return false;
+      const hi = m.playerHand.findIndex((c) => c.id === cardId);
+      if (hi < 0) return false;
+      const card = m.playerHand[hi];
+      if (!foolCanBeatCard(card, m.table[idx].attack, foolMatchTrump(m))) return false;
+      m.playerHand.splice(hi, 1);
+      m.table[idx].defense = card;
+      m.playerBeats = (m.playerBeats || 0) + 1;
+      this.bumpAchievementCounter('foolCardsBeaten');
+      m.lastEvent = 'beat';
+      m.lastEventCardId = card.id;
+      if (foolPendingIndex(m) >= 0) {
+        m.turnDeadline = now + FOOL_TURN_SECONDS * 1000;
+      } else {
+        m.turnIsPlayer = false;
+        m.turnDeadline = null;
+        m.aiActionAt = now + FOOL_AI_DELAY * 1000;
+      }
+      return true;
+    }
+    _foolPerformAdd(m, cardId, now) {
+      if (!m.turnIsPlayer || !m.attackerIsPlayer) return false;
+      const hi = m.playerHand.findIndex((c) => c.id === cardId);
+      if (hi < 0) return false;
+      const card = m.playerHand[hi];
+      if (m.table.length) {
+        if (!m.table.every((s) => s.defense) || m.table.length >= 6) return false;
+        if (!foolTableRanks(m.table).has(card.rank)) return false;
+      }
+      m.playerHand.splice(hi, 1);
+      m.table.push({ attack: card, defense: null });
+      m.turnIsPlayer = false;
+      m.turnDeadline = null;
+      m.aiActionAt = now + FOOL_AI_DELAY * 1000;
+      m.lastEvent = 'attack';
+      m.lastEventCardId = card.id;
+      return true;
+    }
+    _foolPerformTransfer(m, cardId, now) {
+      if (!m.turnIsPlayer || m.attackerIsPlayer) return false;
+      if (m.table.length !== 1 || m.table[0].defense) return false;
+      const hi = m.playerHand.findIndex((c) => c.id === cardId);
+      if (hi < 0) return false;
+      const card = m.playerHand[hi];
+      if (card.rank !== m.table[0].attack.rank) return false;
+      const ch = this.foolCharacter(m.opponentID);
+      m.playerHand.splice(hi, 1);
+      m.table.push({ attack: card, defense: null });
+      m.attackerIsPlayer = !m.attackerIsPlayer;
+      m.turnIsPlayer = false;
+      m.turnDeadline = null;
+      m.aiActionAt = now + FOOL_AI_DELAY * 1000;
+      m.lastEvent = 'transfer';
+      m.lastEventCardId = card.id;
+      m.opponentLine = foolPickLine(ch.beatLines);
+      return true;
+    }
+    _foolPerformTake(m, now) {
+      if (!m.turnIsPlayer || m.attackerIsPlayer || !m.table.length) return false;
+      const taken = [];
+      for (const slot of m.table) {
+        taken.push(slot.attack);
+        if (slot.defense) taken.push(slot.defense);
+      }
+      m.playerHand = foolSortHand(m.playerHand.concat(taken), foolMatchTrump(m));
+      m.table = [];
+      m.lastEvent = 'take';
+      m.lastEventCardId = null;
+      this._foolCompleteBout(m, true, now);
+      return true;
+    }
+    _foolPerformPass(m, now) {
+      if (!m.turnIsPlayer || !m.attackerIsPlayer || !m.table.length) return false;
+      if (!m.table.every((s) => s.defense)) return false;
+      m.table = [];
+      m.lastEvent = 'pass';
+      m.lastEventCardId = null;
+      this._foolCompleteBout(m, false, now);
+      return true;
+    }
+    _foolCompleteBout(m, defenderTook, now) {
+      const attackerWasPlayer = m.attackerIsPlayer;
+      const ch = this.foolCharacter(m.opponentID);
+      this._foolDrawToSix(m, attackerWasPlayer);
+      if (!defenderTook) m.attackerIsPlayer = !m.attackerIsPlayer;
+      if (m.attackerIsPlayer) {
+        m.turnIsPlayer = true;
+        m.turnDeadline = now + FOOL_TURN_SECONDS * 1000;
+        m.aiActionAt = null;
+      } else {
+        m.turnIsPlayer = false;
+        m.turnDeadline = null;
+        m.aiActionAt = now + FOOL_AI_DELAY * 1000;
+      }
+      if (defenderTook && !attackerWasPlayer) m.opponentLine = foolPickLine(ch.takeLines);
+      if (this._foolCheckGameOver(m, now)) return;
+      m.opponentLine = foolPickLine(ch.attackLines);
+    }
+    _foolDrawToSix(m, attackerWasPlayer) {
+      const limit = Math.max(1, Math.min(6, m.handLimit || 6));
+      const trump = foolMatchTrump(m);
+      const fillPlayer = () => {
+        while (m.playerHand.length < limit && m.deck.length) m.playerHand.push(m.deck.shift());
+        m.playerHand = foolSortHand(m.playerHand, trump);
+      };
+      const fillAI = () => {
+        while (m.aiHand.length < limit && m.deck.length) m.aiHand.push(m.deck.shift());
+        m.aiHand = foolSortHand(m.aiHand, trump);
+      };
+      if (attackerWasPlayer) {
+        fillPlayer();
+        fillAI();
+      } else {
+        fillAI();
+        fillPlayer();
+      }
+    }
+    _foolCheckGameOver(m, now) {
+      if (m.deck.length) return false;
+      if (!m.playerHand.length || !m.aiHand.length) {
+        this._foolFinishMatch(m, !m.playerHand.length, now);
+        return true;
+      }
+      return false;
+    }
+    _foolFinishMatch(m, playerWon, now) {
+      const ch = this.foolCharacter(m.opponentID);
+      const prof = this._foolEnsureProfile();
+      m.finished = true;
+      m.playerWon = playerWon;
+      m.turnIsPlayer = false;
+      m.turnDeadline = null;
+      m.aiActionAt = null;
+      if (playerWon) {
+        const streakBefore = prof.streak || 0;
+        const reward = this.foolMatchRewardPreview(m);
+        prof.wins = (prof.wins || 0) + 1;
+        prof.streak = streakBefore + 1;
+        prof.bestStreak = Math.max(prof.bestStreak || 0, prof.streak);
+        prof.winsByOpponent[ch.id] = (prof.winsByOpponent[ch.id] || 0) + 1;
+        m.lastRewardText = reward.text;
+        this._foolApplyReward(reward);
+        this.bumpAchievementCounter('foolWins');
+        const cur = this.achievementCounter('foolStreak');
+        if (prof.streak > cur) this.bumpAchievementCounter('foolStreak', prof.streak - cur);
+        this.addChronicle('Дурак: победа над «' + ch.name + '» — ' + reward.text + ', серия ' + prof.streak, '🃏');
+        m.opponentLine = foolPickLine(prof.streak >= 2 ? ch.loseStreakLines : ch.loseLines);
+        m.lastEvent = 'win';
+      } else {
+        prof.losses = (prof.losses || 0) + 1;
+        prof.streak = 0;
+        m.lastRewardText = null;
+        m.opponentLine = foolPickLine(ch.winLines);
+        m.lastEvent = 'lose';
+      }
+      if (m.isDailyChallenge && this.state.foolDaily && this.state.foolDaily.dateKey === m.dailyDateKey) {
+        const daily = this.state.foolDaily;
+        if (playerWon) {
+          daily.completed = true;
+          daily.result = 'win';
+        } else {
+          daily.result = 'lose';
+        }
+        daily.resolvedAt = now;
+      }
+      this.bumpAchievementCounter('foolGames');
+      m.lastEventAt = now;
+      this.save();
+    }
+    _foolApplyReward(reward) {
+      if (!reward) return;
+      if (reward.kind === 'influence') {
+        const amount = reward.amount;
+        this.state.influence += amount;
+        this.state.totalInfluence += amount;
+        this.state.runInfluence += amount;
+      } else if (reward.kind === 'followers') {
+        this.addFollowers(reward.amount, true);
+      } else if (reward.kind === 'trophies') {
+        this.state.raidTrophies += reward.amount;
+      } else if (reward.kind === 'essence') {
+        this.state.abyssEssence += reward.amount;
+      }
+    }
+    _foolAIChooseLead(hand, trump, style) {
+      const nonTrumps = hand.filter((c) => c.suit !== trump).sort((a, b) => a.rank - b.rank);
+      for (const card of nonTrumps) {
+        const copies = hand.filter((c) => c.rank === card.rank).length;
+        if (copies >= 2 && card.rank <= 10) return card;
+      }
+      if (nonTrumps.length) return nonTrumps[0];
+      const trumps = hand.filter((c) => c.suit === trump).sort((a, b) => a.rank - b.rank);
+      if (trumps.length) {
+        if (style.trumpUse < 0.3) {
+          const other = hand.slice().sort((a, b) => a.rank - b.rank)[0];
+          return other;
+        }
+        return trumps[0];
+      }
+      return hand[0];
+    }
+    _foolAIChooseAdd(hand, table, trump, defenderCards, style) {
+      if (!table.length || table.length >= 6) return null;
+      const ranks = foolTableRanks(table);
+      const cands = hand.filter((c) => ranks.has(c.rank))
+        .sort((a, b) => foolCardStrength(a, trump) - foolCardStrength(b, trump));
+      if (!cands.length) return null;
+      const nonTrump = cands.find((c) => c.suit !== trump);
+      if (nonTrump) return style.addCards >= 0.30 ? nonTrump : null;
+      if (style.addCards >= 0.65 || defenderCards <= 1) return cands[0];
+      return null;
+    }
+    _foolAIChooseBeat(attack, hand, trump, style) {
+      const beaters = hand.filter((c) => foolCanBeatCard(c, attack, trump))
+        .sort((a, b) => foolCardStrength(a, trump) - foolCardStrength(b, trump));
+      if (!beaters.length) return null;
+      const best = beaters[0];
+      const needsTrump = best.suit === trump && attack.suit !== trump;
+      const trumpCount = hand.filter((c) => c.suit === trump).length;
+      const nonTrumpCount = hand.length - trumpCount;
+      if (needsTrump && trumpCount === 1 && attack.rank <= 8 && hand.length >= 4 && style.trumpUse < 0.5) return null;
+      if (needsTrump && style.trumpUse < 0.25 && attack.rank <= 7 && nonTrumpCount >= 4) return null;
+      return best;
+    }
+    _foolAITransferCard(m, ch) {
+      if (m.table.length !== 1 || m.table[0].defense) return null;
+      const attack = m.table[0].attack;
+      const trump = foolMatchTrump(m);
+      const same = m.aiHand.filter((c) => c.rank === attack.rank)
+        .sort((a, b) => foolCardStrength(a, trump) - foolCardStrength(b, trump))[0];
+      if (!same) return null;
+      const canBeat = m.aiHand.some((c) => foolCanBeatCard(c, attack, trump));
+      if (!canBeat) return same;
+      if (ch.style.transfer >= 0.70) return same;
+      if (m.playerHand.length <= 2 && ch.style.transfer >= 0.30) return same;
+      if (ch.style.transfer >= 0.50 && same.rank <= 9) return same;
+      return null;
+    }
+    _foolTakenCards(m) {
+      const taken = [];
+      for (const slot of m.table) {
+        taken.push(slot.attack);
+        if (slot.defense) taken.push(slot.defense);
+      }
+      return taken;
+    }
+    _foolAIStep(m, now) {
+      const ch = this.foolCharacter(m.opponentID);
+      if (m.attackerIsPlayer) {
+        const idx = foolPendingIndex(m);
+        if (idx < 0) {
+          m.turnIsPlayer = true;
+          m.turnDeadline = now + FOOL_TURN_SECONDS * 1000;
+          m.aiActionAt = null;
+          return true;
+        }
+        if (m.table.length === 1 && !m.table[0].defense) {
+          const transfer = this._foolAITransferCard(m, ch);
+          if (transfer) {
+            m.aiHand = m.aiHand.filter((c) => c.id !== transfer.id);
+            m.table.push({ attack: transfer, defense: null });
+            m.attackerIsPlayer = false;
+            m.turnIsPlayer = true;
+            m.turnDeadline = now + FOOL_TURN_SECONDS * 1000;
+            m.aiActionAt = null;
+            m.lastEvent = 'transfer';
+            m.lastEventCardId = transfer.id;
+            m.opponentLine = foolPickLine(ch.beatLines);
+            return true;
+          }
+        }
+        const attack = m.table[idx].attack;
+        const beat = this._foolAIChooseBeat(attack, m.aiHand, foolMatchTrump(m), ch.style);
+        if (beat) {
+          m.aiHand = m.aiHand.filter((c) => c.id !== beat.id);
+          m.table[idx].defense = beat;
+          m.lastEvent = 'aiBeat';
+          m.lastEventCardId = beat.id;
+          m.opponentLine = foolPickLine(ch.beatLines);
+          if (foolPendingIndex(m) >= 0) {
+            m.aiActionAt = now + 650;
+          } else {
+            m.turnIsPlayer = true;
+            m.turnDeadline = now + FOOL_TURN_SECONDS * 1000;
+            m.aiActionAt = null;
+          }
+          return true;
+        }
+        const taken = this._foolTakenCards(m);
+        m.aiHand = foolSortHand(m.aiHand.concat(taken), foolMatchTrump(m));
+        m.table = [];
+        m.lastEvent = 'aiTake';
+        m.lastEventCardId = null;
+        this._foolCompleteBout(m, true, now);
+        if (!m.finished) m.opponentLine = foolPickLine(ch.takeLines);
+        return true;
+      }
+      if (!m.table.length) {
+        if (!m.aiHand.length) {
+          this._foolFinishMatch(m, true, now);
+          return true;
+        }
+        const card = this._foolAIChooseLead(m.aiHand, foolMatchTrump(m), ch.style);
+        m.aiHand = m.aiHand.filter((c) => c.id !== card.id);
+        m.table.push({ attack: card, defense: null });
+        m.turnIsPlayer = true;
+        m.turnDeadline = now + FOOL_TURN_SECONDS * 1000;
+        m.aiActionAt = null;
+        m.lastEvent = 'aiAttack';
+        m.lastEventCardId = card.id;
+        m.opponentLine = foolPickLine(ch.attackLines);
+        return true;
+      }
+      const add = this._foolAIChooseAdd(m.aiHand, m.table, foolMatchTrump(m), m.playerHand.length, ch.style);
+      if (m.table.length < 6 && add) {
+        m.aiHand = m.aiHand.filter((c) => c.id !== add.id);
+        m.table.push({ attack: add, defense: null });
+        m.turnIsPlayer = true;
+        m.turnDeadline = now + FOOL_TURN_SECONDS * 1000;
+        m.aiActionAt = null;
+        m.lastEvent = 'aiAttack';
+        m.lastEventCardId = add.id;
+        m.opponentLine = foolPickLine(ch.attackLines);
+        return true;
+      }
+      m.table = [];
+      m.lastEvent = 'aiPass';
+      m.lastEventCardId = null;
+      this._foolCompleteBout(m, false, now);
+      return true;
+    }
+    _foolAutoPlayerStep(m, now) {
+      if (m.attackerIsPlayer) {
+        if (!m.table.length) {
+          if (!m.playerHand.length) {
+            this._foolFinishMatch(m, true, now);
+            return true;
+          }
+          const card = m.playerHand.slice().sort((a, b) => foolCardStrength(a, foolMatchTrump(m)) - foolCardStrength(b, foolMatchTrump(m)))[0];
+          return this._foolPerformAdd(m, card.id, now);
+        }
+        if (m.table.every((s) => s.defense)) return this._foolPerformPass(m, now);
+        return false;
+      }
+      const idx = foolPendingIndex(m);
+      if (idx < 0) return false;
+      const attack = m.table[idx].attack;
+      const beat = m.playerHand.filter((c) => foolCanBeatCard(c, attack, foolMatchTrump(m)))
+        .sort((a, b) => foolCardStrength(a, foolMatchTrump(m)) - foolCardStrength(b, foolMatchTrump(m)))[0];
+      if (beat) return this._foolPerformBeat(m, beat.id, now);
+      return this._foolPerformTake(m, now);
+    }
+    foolTick(now = nowMs()) {
+      const m = this.state.foolMatch;
+      if (!m || m.finished) return false;
+      let changed = false;
+      if (!m.turnIsPlayer && m.aiActionAt && now >= m.aiActionAt) {
+        changed = this._foolAIStep(m, now);
+      } else if (m.turnIsPlayer && m.turnDeadline && now >= m.turnDeadline) {
+        changed = this._foolAutoPlayerStep(m, now);
+      }
+      if (changed) {
+        m.lastEventSeq = (m.lastEventSeq || 0) + 1;
+        m.lastEventAt = now;
+        this.save();
+      }
+      return changed;
     }
 
     // ---------- Перерождение и сброс ----------
@@ -1618,6 +4115,7 @@
       const s = this.state;
       s.seals += earned;
       s.rebirths += 1;
+      this.beyondAddAttention(15.0);
       s.influence = this.startCapital;
       s.followers = 0;
       s.levels = {};
@@ -1626,7 +4124,14 @@
       s.cooldownEnds = {};
       s.ownedCountries = [];
       s.branches = {};
+      s.branchStructureLevels = {};
+      s.branchStructureEnds = {};
       s.sphereSegments = {};
+      s.dossierAgents = {};
+      s.orderLevels = {};
+      s.legatesHired = 0;
+      s.legateCountries = [];
+      s.legateNextAt = {};
       s.missions = [];
       s.missionCompletedCountries = [];
       s.runInfluence = 0;
@@ -1639,6 +4144,7 @@
       s.festivalCelebratedDay = null;
       s.templeShields = 0;
       s.templeRaidPenaltyEnds = 0;
+      s.sectCurses = {};
       s.nextTempleRaidAt = nowMs() + Math.floor(rand(DATA.TEMPLE.minInterval, DATA.TEMPLE.maxInterval)) * 1000;
       s.omenIncomeEnds = 0;
       s.omenTapEnds = 0;
@@ -1653,6 +4159,10 @@
       return earned;
     }
     resetAll() {
+      this.state.chronicle = [];
+      this.state.claimedAchievements = [];
+      this.state.claimedAchievementCategoryRewards = [];
+      this.state.achievementCounters = {};
       const startedAt = this.state.startedAt;
       this.state = this.defaultState();
       if (startedAt) this.state.startedAt = nowMs();

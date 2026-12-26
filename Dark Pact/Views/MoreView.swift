@@ -9,6 +9,8 @@ struct MoreView: View {
     @State private var showTreasury = false
     @State private var showInquisition = false
     @State private var showBlackMarket = false
+    @State private var showAchievements = false
+    @State private var showFool = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -16,6 +18,7 @@ struct MoreView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     statsButton
+                    foolButton
                     cryptButton
                     treasuryButton
                     inquisitionButton
@@ -51,6 +54,14 @@ struct MoreView: View {
         }
         .sheet(isPresented: $showBlackMarket) {
             BlackMarketView()
+                .presentationBackground(Color.inkBackground)
+        }
+        .sheet(isPresented: $showAchievements) {
+            AchievementsView()
+                .presentationBackground(Color.inkBackground)
+        }
+        .sheet(isPresented: $showFool) {
+            FoolView()
                 .presentationBackground(Color.inkBackground)
         }
         .confirmationDialog("Сжечь всё?", isPresented: $confirmReset, titleVisibility: .visible) {
@@ -98,8 +109,36 @@ struct MoreView: View {
         .buttonStyle(PixelPressStyle())
     }
 
+    private var foolButton: some View {
+        Button {
+            showFool = true
+        } label: {
+            HStack(spacing: 12) {
+                PixelIconBox(symbol: "suit.spade.fill", tint: .inkAmberHi, size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("ДУРАК")
+                        .font(.pixel(13, weight: .heavy))
+                        .foregroundColor(.inkBone)
+                    Text("Карточная игра · побед: \(game.foolProfile.wins) · поражений: \(game.foolProfile.losses) · серия: \(game.foolProfile.streak)")
+                        .font(.pixel(10))
+                        .foregroundColor(.inkDim)
+                        .lineLimit(2)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.pixel(12))
+                    .foregroundColor(.inkDim)
+            }
+            .padding(10)
+            .pixelPanel(border: .inkAmber.opacity(0.65))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PixelPressStyle())
+    }
+
     private var cryptButton: some View {
         Button {
+            game.acknowledgeBadge(.moreCrypt)
             showCrypt = true
         } label: {
             HStack(spacing: 12) {
@@ -123,6 +162,7 @@ struct MoreView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.moreCrypt))
     }
 
     private var treasuryButton: some View {
@@ -154,6 +194,7 @@ struct MoreView: View {
 
     private var inquisitionButton: some View {
         Button {
+            game.acknowledgeBadge(.moreInquisition)
             showInquisition = true
         } label: {
             HStack(spacing: 12) {
@@ -179,10 +220,12 @@ struct MoreView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.moreInquisition))
     }
 
     private var blackMarketButton: some View {
         Button {
+            game.acknowledgeBadge(.moreMarket)
             showBlackMarket = true
         } label: {
             HStack(spacing: 12) {
@@ -206,6 +249,7 @@ struct MoreView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
+        .notifBadge(game.badgeCount(.moreMarket))
     }
 
     private var ledgerSection: some View {
@@ -230,7 +274,7 @@ struct MoreView: View {
     private var themesSection: some View {
         VStack(spacing: 10) {
             SectionHeader(title: "ТЕМЫ ОФОРМЛЕНИЯ",
-                          subtitle: "Открыто \(game.unlockedThemeCount) из \(GameTheme.allCases.count). Новые темы открываются на этапах игры.")
+                          subtitle: "Открыто \(game.unlockedThemeCount) из \(GameTheme.allCases.count). У каждой темы свои рамки, узоры фона, разделители, кнопки и вкладки. Новые темы открываются на этапах игры.")
             ForEach(GameTheme.allCases) { theme in
                 ThemeCard(theme: theme)
             }
@@ -323,14 +367,18 @@ struct MoreView: View {
         let earned = game.sealsForRebirth()
         let threshold = game.nextSealThreshold()
         let remaining = game.influenceToNextSeal()
+        let unlockRemaining = game.prestigeUnlockRemaining
         return VStack(spacing: 10) {
             SectionHeader(title: "ПЕЧАТИ ПАКТА",
-                          subtitle: "Печать даётся за каждое удвоение влияния за забег: 1М, 2М, 4М, 8М… Каждая ветвь даёт не больше +200%.")
+                          subtitle: "Печать даётся за каждое удвоение влияния за забег: 5М, 10М, 20М, 40М… Перерождение открывается через 4 дня забега. Каждая ветвь даёт не больше +200%.")
             VStack(spacing: 9) {
                 StatRow(label: "Печатей на руках", value: "\(game.seals)")
                 StatRow(label: "Перерождений", value: "\(game.rebirths)")
                 Divider().background(Color.inkPurple.opacity(0.5))
                 StatRow(label: "Влияние за забег", value: Fmt.n(game.runInfluence), valueColor: .inkAmberHi)
+                StatRow(label: "Открытие перерождения",
+                        value: game.isPrestigeUnlocked ? "открыто" : Fmt.duration(unlockRemaining),
+                        valueColor: game.isPrestigeUnlocked ? .inkAmberHi : .inkBone)
                 StatRow(label: "Порог следующей печати", value: Fmt.n(threshold))
                 StatRow(label: "До следующей печати", value: Fmt.n(remaining))
                 Divider().background(Color.inkPurple.opacity(0.5))
@@ -346,7 +394,7 @@ struct MoreView: View {
             Button {
                 confirmRebirth = true
             } label: {
-                Text(earned > 0 ? "ПЕРЕРОДИТЬСЯ  +\(earned) \(sealWord(earned).uppercased())" : "ПЕРЕРОДИТЬСЯ")
+                Text(earned > 0 ? "ПЕРЕРОДИТЬСЯ  +\(earned) \(sealWord(earned).uppercased())" : (game.isPrestigeUnlocked ? "ПЕРЕРОДИТЬСЯ" : "ПЕРЕРОДИТЬСЯ · ЧЕРЕЗ \(Fmt.duration(unlockRemaining).uppercased())"))
             }
             .buttonStyle(PixelButtonStyle(base: .inkRed))
             .disabled(earned == 0)
@@ -391,12 +439,55 @@ struct MoreView: View {
     }
 
     private var achievementsSection: some View {
-        VStack(spacing: 10) {
+        let total = AchievementCatalog.all.count
+        let claimed = game.claimedAchievements.count
+        let fraction = total > 0 ? Double(claimed) / Double(total) : 0
+        return VStack(spacing: 10) {
             SectionHeader(title: "ДОСТИЖЕНИЯ",
-                          subtitle: "Взято \(game.claimedAchievements.count) из \(AchievementDef.all.count)")
-            ForEach(AchievementDef.all) { def in
-                AchievementRow(def: def)
+                          subtitle: "Взято \(claimed) из \(total) · категорий пройдено \(game.claimedAchievementCategoryRewards.count) из \(AchievementCategory.allCases.count)")
+            Button {
+                game.acknowledgeBadge(.moreAchievements)
+                showAchievements = true
+            } label: {
+                VStack(spacing: 8) {
+                    HStack(spacing: 10) {
+                        PixelIconBox(symbol: "trophy.fill", tint: .inkAmberHi, size: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("ДЕРЕВО ДОСТИЖЕНИЙ")
+                                .font(.pixel(12, weight: .heavy))
+                                .foregroundColor(.inkBone)
+                            Text("Категории, поиск, фильтры и награды · \(claimed) / \(total)")
+                                .font(.pixel(9, weight: .heavy))
+                                .foregroundColor(.inkDim)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.75)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.pixel(11))
+                            .foregroundColor(.inkDim)
+                    }
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Color.inkPurple.opacity(0.35))
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Color.inkAmberHi)
+                                .frame(width: max(0, geo.size.width * CGFloat(min(1, max(0, fraction)))))
+                        }
+                    }
+                    .frame(height: 8)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.inkPanel)
+                .cornerRadius(UIStyle.smallRadius)
+                .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.65), lineWidth: 2))
+                .contentShape(Rectangle())
             }
+            .buttonStyle(PixelPressStyle())
+            .notifBadge(game.badgeCount(.moreAchievements))
+            .accessibilityLabel("Открыть достижения")
         }
     }
 
@@ -445,6 +536,41 @@ struct MoreView: View {
                         .frame(width: 34, alignment: .trailing)
                 }
                 Divider().background(Color.inkPurple.opacity(0.5))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Тот, кто за пределами")
+                        .font(.pixel(12))
+                        .foregroundColor(.inkBone)
+                    Text("Частота вмешательств")
+                        .font(.pixel(9))
+                        .foregroundColor(.inkDim)
+                    HStack(spacing: 6) {
+                        ForEach(BeyondFrequency.allCases) { option in
+                            let selected = game.beyondFrequency == option
+                            Button {
+                                game.setBeyondFrequency(option)
+                            } label: {
+                                Text(option.title.uppercased())
+                                    .font(.pixel(9, weight: .heavy))
+                                    .foregroundColor(selected ? .inkAmberHi : .inkDim)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.65)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 7)
+                                    .frame(maxWidth: .infinity)
+                                    .background(selected ? Color.inkRed.opacity(0.35) : Color.inkPanelHi.opacity(0.6))
+                                    .cornerRadius(UIStyle.smallRadius)
+                                    .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
+                                        .stroke(selected ? Color.inkAmberHi : Color.inkPurple.opacity(0.4), lineWidth: selected ? 2 : 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    Text(game.beyondFrequency.detail)
+                        .font(.pixel(8))
+                        .foregroundColor(.inkDim.opacity(0.85))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Divider().background(Color.inkPurple.opacity(0.5))
                 StatRow(label: "Оффлайн-доход", value: "60% · до 4 ч")
                 StatRow(label: "Автосохранение", value: "каждые 5 с")
             }
@@ -482,16 +608,16 @@ struct ThemeCard: View {
     private var active: Bool { game.theme == theme }
 
     var body: some View {
+        let shape = ThemePanelShape(style: theme.cornerStyle)
+        let tint = unlocked ? theme.palette.amberHi : theme.palette.dim
         Button {
             game.selectTheme(theme)
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(theme.palette.panel)
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(unlocked ? theme.palette.amber.opacity(0.8) : Color.inkPurple.opacity(0.4), lineWidth: 1.5)
+                        shape.fill(theme.palette.panel)
+                        shape.stroke(unlocked ? theme.palette.amber.opacity(0.8) : Color.inkPurple.opacity(0.4), lineWidth: 1.5)
                         ThemeMotifMark(tint: unlocked ? theme.palette.amberHi : Color.inkDim,
                                        opacity: unlocked ? 0.95 : 0.45,
                                        theme: theme)
@@ -518,25 +644,53 @@ struct ThemeCard: View {
                     swatch(theme.palette.amber)
                     swatch(theme.palette.bone)
                 }
+                structurePreview(shape: shape, tint: tint)
                 Text(unlocked ? theme.tagline : theme.unlockText)
                     .font(.pixel(9))
                     .foregroundColor(unlocked ? theme.palette.dim : theme.palette.redBright.opacity(0.9))
                     .multilineTextAlignment(.leading)
+                Text(theme.structureSummary)
+                    .font(.pixel(8, weight: .heavy))
+                    .foregroundColor(unlocked ? tint.opacity(0.85) : theme.palette.dim.opacity(0.6))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.palette.panel.opacity(unlocked ? 1 : 0.55))
-            .cornerRadius(UIStyle.smallRadius)
+            .background(shape.fill(theme.palette.panel.opacity(unlocked ? 1 : 0.55)))
             .overlay(
-                RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                    .stroke(active ? theme.palette.amberHi.opacity(0.9)
-                            : unlocked ? theme.palette.purple.opacity(0.8)
-                            : theme.palette.purple.opacity(0.35), lineWidth: 2)
+                shape.stroke(active ? theme.palette.amberHi.opacity(0.9)
+                              : unlocked ? theme.palette.purple.opacity(0.8)
+                              : theme.palette.purple.opacity(0.35), lineWidth: 2)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
         .disabled(!unlocked || active)
+    }
+
+    private func structurePreview(shape: ThemePanelShape, tint: Color) -> some View {
+        HStack(spacing: 7) {
+            ZStack {
+                shape.fill(theme.palette.panelHi)
+                shape.stroke(tint.opacity(0.8), lineWidth: 1.4)
+                ThemeMotifMark(tint: tint.opacity(0.9), opacity: 0.8, theme: theme)
+                    .frame(width: 14, height: 14)
+            }
+            .frame(width: 48, height: 28)
+            ZStack {
+                shape.fill(unlocked ? theme.palette.red : theme.palette.panelHi.opacity(0.8))
+                shape.stroke(theme.palette.amber.opacity(0.75), lineWidth: 1.2)
+                Text("КНОПКА")
+                    .font(.pixel(7, weight: .heavy))
+                    .foregroundColor(theme.palette.bone.opacity(unlocked ? 0.95 : 0.6))
+            }
+            .frame(width: 58, height: 26)
+            ThemeDividerLine(style: theme.dividerStyle, tint: theme.palette.amber.opacity(unlocked ? 0.8 : 0.45))
+                .frame(height: 10)
+                .frame(maxWidth: .infinity)
+        }
+        .opacity(unlocked ? 1 : 0.55)
     }
 
     private func swatch(_ color: Color) -> some View {
@@ -619,88 +773,6 @@ struct PrestigeRow: View {
         withAnimation(.easeOut(duration: 0.25)) { flash = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             withAnimation(.easeOut(duration: 0.35)) { flash = false }
-        }
-    }
-}
-
-struct AchievementRow: View {
-    @EnvironmentObject private var game: GameState
-    let def: AchievementDef
-
-    @State private var flash = false
-
-    private var claimed: Bool { game.achievementClaimed(def.id) }
-    private var met: Bool { def.isMet(game) }
-    private var revealed: Bool { claimed || met }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            PixelIconBox(symbol: revealed ? def.symbol : "questionmark",
-                         tint: claimed ? .inkAmberHi : met ? .inkAmber : .inkDim,
-                         size: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(revealed ? def.name : "?????")
-                        .font(.pixel(12, weight: .heavy))
-                        .foregroundColor(revealed ? .inkBone : .inkDim)
-                    statusBadge
-                }
-                Text(def.desc)
-                    .font(.pixel(10))
-                    .foregroundColor(.inkDim)
-                Text(met || claimed ? "Награда: влияние по текущему доходу" : "Прогресс: \(def.progressText(game))")
-                    .font(.pixel(9))
-                    .foregroundColor(claimed ? .inkAmberHi : .inkDim)
-            }
-            Spacer()
-            if claimed {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.pixel(15))
-                    .foregroundColor(.inkAmberHi)
-            } else if met {
-                Image(systemName: "hand.tap.fill")
-                    .font(.pixel(15))
-                    .foregroundColor(.inkRedBright)
-            } else {
-                Image(systemName: "lock.fill")
-                    .font(.pixel(13))
-                    .foregroundColor(.inkRedBright.opacity(0.6))
-            }
-        }
-        .padding(10)
-        .background(Color.inkPanel)
-        .cornerRadius(UIStyle.smallRadius)
-        .overlay(
-            RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                .stroke(claimed ? Color.inkAmber.opacity(0.8) : met ? Color.inkRed.opacity(0.9) : Color.inkPurple.opacity(0.45), lineWidth: 2)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                .fill(Color.inkAmberHi.opacity(flash ? 0.28 : 0))
-                .allowsHitTesting(false)
-        )
-        .contentShape(Rectangle())
-        .animation(.easeInOut(duration: 0.3), value: flash)
-        .onTapGesture {
-            guard met, !claimed else { return }
-            if game.claimAchievement(def.id) {
-                withAnimation(.easeOut(duration: 0.25)) { flash = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    withAnimation(.easeOut(duration: 0.35)) { flash = false }
-                }
-            }
-        }
-        .accessibilityLabel(revealed ? "Достижение \(def.name)" : "Запечатанное достижение")
-    }
-
-    @ViewBuilder
-    private var statusBadge: some View {
-        if claimed {
-            PixelBadge(text: "ВЗЯТО", color: .inkAmberHi)
-        } else if met {
-            PixelBadge(text: "ГОТОВО", color: .inkRedBright)
-        } else {
-            PixelBadge(text: "ЗАПЕЧАТАНО", color: .inkDim)
         }
     }
 }
