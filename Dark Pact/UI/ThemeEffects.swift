@@ -8,39 +8,42 @@ struct ThemeParticleLayer: View {
     @EnvironmentObject private var game: GameState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var effectiveReduceMotion: Bool { reduceMotion || game.reduceMotionEnabled }
+
     var body: some View {
-        if reduceMotion {
-            if game.beyondDistortionActive, game.beyondDistortionKind == .eye {
-                TimelineView(.periodic(from: .now, by: 0.4)) { _ in
-                    GeometryReader { geo in
-                        Image(systemName: "eye.fill")
-                            .font(.system(size: 84))
-                            .foregroundColor(.inkAmberHi.opacity(0.22))
-                            .position(x: geo.size.width * 0.78, y: geo.size.height * 0.36)
+        let intensity = min(1, max(0, game.particleIntensity))
+        let showEye = game.beyondDistortionActive && game.beyondDistortionKind == .eye
+        ZStack {
+            if intensity > 0.001 {
+                if effectiveReduceMotion {
+                    Canvas { context, size in
+                        ThemeParticles.draw(theme: ThemeManager.currentTheme,
+                                            context: &context, size: size, time: 0)
+                        if showEye { drawBeyondEye(&context, size: size, time: 0) }
                     }
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
+                    .opacity(intensity)
+                } else {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                        Canvas(rendersAsynchronously: true) { context, size in
+                            let t = timeline.date.timeIntervalSinceReferenceDate
+                                .truncatingRemainder(dividingBy: 3600)
+                            ThemeParticles.draw(theme: ThemeManager.currentTheme,
+                                                context: &context, size: size, time: t)
+                            if showEye { drawBeyondEye(&context, size: size, time: t) }
+                        }
+                        .opacity(intensity)
+                    }
                 }
-            } else {
-                EmptyView()
-            }
-        } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            } else if showEye {
                 Canvas { context, size in
-                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    let t = effectiveReduceMotion ? 0 : Date().timeIntervalSinceReferenceDate
                         .truncatingRemainder(dividingBy: 3600)
-                    ThemeParticles.draw(theme: ThemeManager.currentTheme,
-                                        context: &context,
-                                        size: size,
-                                        time: t)
-                    if game.beyondDistortionActive, game.beyondDistortionKind == .eye {
-                        drawBeyondEye(&context, size: size, time: t)
-                    }
+                    drawBeyondEye(&context, size: size, time: t)
                 }
             }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
         }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
     /// Лишний глаз, проступающий среди частиц на время вмешательства.
@@ -379,19 +382,23 @@ enum ThemeParticles {
 
 struct ThemeAppearModifier: ViewModifier {
     var active: Bool = true
+    @EnvironmentObject private var game: GameState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
 
+    private var effectiveReduceMotion: Bool { reduceMotion || game.reduceMotionEnabled }
+
     func body(content: Content) -> some View {
         content
-            .opacity(active ? (reduceMotion || appeared ? 1 : 0) : 1)
-            .offset(y: active && !reduceMotion && !appeared ? 8 : 0)
+            .opacity(active ? (effectiveReduceMotion || appeared ? 1 : 0) : 1)
+            .offset(y: active && !effectiveReduceMotion && !appeared ? 8 : 0)
             .onAppear {
                 guard active else { return }
-                if reduceMotion {
+                let duration = 0.45 * (1 - min(1, max(0, game.cardAppearSpeed)))
+                if effectiveReduceMotion || duration <= 0.01 {
                     appeared = true
                 } else if !appeared {
-                    withAnimation(.easeOut(duration: 0.26)) { appeared = true }
+                    withAnimation(.easeOut(duration: duration)) { appeared = true }
                 }
             }
     }

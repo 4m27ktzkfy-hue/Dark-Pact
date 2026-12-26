@@ -52,10 +52,12 @@ struct CountryDetailView: View {
         }
         .sheet(isPresented: $showLegates) {
             LegatesView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(item: $selectedBranch) { selection in
             BranchDetailView(country: country, cityIndex: selection.index)
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .onAppear { game.acknowledgeCapture(country.id) }

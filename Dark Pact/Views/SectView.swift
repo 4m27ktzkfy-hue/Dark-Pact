@@ -78,10 +78,12 @@ struct SectView: View {
             SectProfileEditorView(sectName: game.sectName,
                                   leaderName: game.leaderName,
                                   emblem: game.sectEmblem)
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(item: $positionPicker) { position in
             PositionPickerView(position: position)
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .preferredColorScheme(.dark)
@@ -1117,6 +1119,7 @@ private struct PersonCard: View {
         .buttonStyle(PixelPressStyle())
         .sheet(isPresented: $showDetails) {
             PersonDetailView(personID: person.id)
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
     }

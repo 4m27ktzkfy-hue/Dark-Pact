@@ -346,10 +346,12 @@ struct DisciplesView: View {
         }
         .sheet(isPresented: $showOrders) {
             OrdersView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showFamiliars) {
             FamiliarsView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
     }

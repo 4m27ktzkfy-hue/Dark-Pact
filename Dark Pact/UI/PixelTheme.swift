@@ -45,7 +45,8 @@ private enum PixelFontFace {
 extension Font {
     /// Единый жирный пиксельный шрифт для всех надписей, цифр, кнопок и заголовков.
     static func pixel(_ size: CGFloat, weight: Font.Weight = .heavy) -> Font {
-        let adjusted = PixelFontFace.adjustedSize(size)
+        let scaled = size * UIStyle.compactFontMultiplier
+        let adjusted = PixelFontFace.adjustedSize(scaled)
         if let name = PixelFontFace.name {
             return .custom(name, fixedSize: adjusted)
         }
@@ -59,6 +60,19 @@ struct PixelPanelModifier: ViewModifier {
     var border: Color = .inkPurple
     var fill: Color = .inkPanel
     var appear: Bool = true
+    @EnvironmentObject private var game: GameState
+
+    @ViewBuilder
+    private var glowOverlay: some View {
+        if game.borderGlowEnabled {
+            ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle)
+                .stroke(border.opacity(0.7), lineWidth: 2.5)
+                .shadow(color: border.opacity(0.8), radius: 6)
+                .opacity(game.reduceMotionEnabled ? 0.55 : 0.9)
+                .allowsHitTesting(false)
+        }
+    }
+
     @ViewBuilder
     func body(content: Content) -> some View {
         let theme = ThemeManager.currentTheme
@@ -74,6 +88,7 @@ struct PixelPanelModifier: ViewModifier {
                     .shadow(color: Color.black.opacity(0.38), radius: 16, x: 0, y: 8)
                 }
                 .overlay(ThemePanelBorder(border: border, style: theme.cornerStyle, modern: true))
+                .overlay(glowOverlay)
                 .themeAppear(active: appear)
         } else {
             content
@@ -82,6 +97,7 @@ struct PixelPanelModifier: ViewModifier {
                         .shadow(color: Color.black.opacity(0.35), radius: 0, x: 0, y: 2)
                 )
                 .overlay(ThemePanelBorder(border: border, style: theme.cornerStyle, modern: false))
+                .overlay(glowOverlay)
                 .themeAppear(active: appear)
         }
     }
@@ -90,6 +106,7 @@ struct PixelPanelModifier: ViewModifier {
 // MARK: - Атмосферный фон в пиксельном стиле
 
 struct PixelAmbientBackground: View {
+    var animated: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drift = false
 
@@ -110,7 +127,7 @@ struct PixelAmbientBackground: View {
             .frame(width: w, height: h)
             .onAppear {
                 guard !drift else { return }
-                if reduceMotion {
+                if !animated || reduceMotion {
                     drift = true
                 } else {
                     withAnimation(.easeInOut(duration: 12).repeatForever(autoreverses: true)) {
@@ -133,9 +150,11 @@ extension View {
 // MARK: - CRT-вайб: строки развёртки + лёгкая виньетка
 
 struct CRTOverlay: ViewModifier {
+    @EnvironmentObject private var game: GameState
+
     @ViewBuilder
     func body(content: Content) -> some View {
-        if UIStyle.isModern {
+        if !game.crtEffectEnabled {
             content
         } else {
             content.overlay(
@@ -146,7 +165,7 @@ struct CRTOverlay: ViewModifier {
                             while y < size.height {
                                 ctx.fill(
                                     Path(CGRect(x: 0, y: y, width: size.width, height: 1)),
-                                    with: .color(.black.opacity(0.06))
+                                    with: .color(.black.opacity(0.08))
                                 )
                                 y += 4
                             }
@@ -173,6 +192,21 @@ extension View {
 
 // MARK: - Кнопки
 
+private struct PixelButtonGlowOverlay: View {
+    @EnvironmentObject private var game: GameState
+    let color: Color
+
+    var body: some View {
+        if game.buttonGlowEnabled {
+            let shape = ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle)
+            shape.stroke(color.opacity(0.75), lineWidth: 2.5)
+                .shadow(color: color.opacity(0.85), radius: 7)
+                .opacity(game.reduceMotionEnabled ? 0.55 : 0.95)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 struct PixelButtonStyle: ButtonStyle {
     var base: Color = .inkRed
     var text: Color = .inkBone
@@ -193,6 +227,7 @@ struct PixelButtonStyle: ButtonStyle {
                                 radius: 10, x: 0, y: 5)
                 )
                 .overlay(ThemeButtonBorder(style: theme.cornerStyle, modern: true))
+                .overlay(PixelButtonGlowOverlay(color: base))
                 .scaleEffect(configuration.isPressed ? 0.96 : 1)
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
         } else {
@@ -206,6 +241,7 @@ struct PixelButtonStyle: ButtonStyle {
                         .shadow(color: Color.black.opacity(0.45), radius: 0, x: 0, y: 3)
                 )
                 .overlay(ThemeButtonBorder(style: theme.cornerStyle, modern: false))
+                .overlay(PixelButtonGlowOverlay(color: base))
                 .offset(y: configuration.isPressed ? 2 : 0)
                 .scaleEffect(configuration.isPressed ? 0.985 : 1)
                 .animation(.easeOut(duration: 0.06), value: configuration.isPressed)

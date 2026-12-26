@@ -536,6 +536,16 @@ private struct SaveData: Codable {
     var foolProfile: FoolProfile?
     var foolMatch: FoolMatch?
     var foolDaily: FoolDailyChallenge?
+    // Настройки анимаций и фона
+    var appearanceBackgroundAnimations: Double?
+    var appearanceParticles: Double?
+    var appearanceCardSpeed: Double?
+    var appearanceButtonGlow: Bool?
+    var appearanceBorderGlow: Bool?
+    var appearanceCRT: Bool?
+    var appearanceReduceMotion: Bool?
+    var interfaceScale: Double?
+    var compactInterface: Bool?
 }
 
 // MARK: - Количество покупок улучшений за один тап
@@ -583,6 +593,15 @@ final class GameState: ObservableObject {
     @Published var ambientOn = true
     @Published var effectsOn = true
     @Published var ambientVolume = 0.35
+    @Published var backgroundAnimationIntensity: Double = 0
+    @Published var particleIntensity: Double = 0
+    @Published var cardAppearSpeed: Double = 0.5
+    @Published var buttonGlowEnabled: Bool = false
+    @Published var borderGlowEnabled: Bool = false
+    @Published var crtEffectEnabled: Bool = false
+    @Published var reduceMotionEnabled: Bool = false
+    @Published var interfaceScale: Double = 1.0
+    @Published var compactInterface: Bool = false
     @Published private(set) var ritualEnds: [RitualID: Date] = [:]
     @Published private(set) var cooldownEnds: [RitualID: Date] = [:]
     @Published private(set) var ownedCountries: Set<String> = []
@@ -976,6 +995,15 @@ final class GameState: ObservableObject {
             ambientOn = data.ambientOn ?? true
             effectsOn = data.effectsOn ?? true
             ambientVolume = data.ambientVolume ?? 0.35
+            backgroundAnimationIntensity = min(1, max(0, data.appearanceBackgroundAnimations ?? 0))
+            particleIntensity = min(1, max(0, data.appearanceParticles ?? 0))
+            cardAppearSpeed = min(1, max(0, data.appearanceCardSpeed ?? 0.5))
+            buttonGlowEnabled = data.appearanceButtonGlow ?? false
+            borderGlowEnabled = data.appearanceBorderGlow ?? false
+            crtEffectEnabled = data.appearanceCRT ?? false
+            reduceMotionEnabled = data.appearanceReduceMotion ?? false
+            interfaceScale = min(1.30, max(0.85, data.interfaceScale ?? 1.0))
+            compactInterface = data.compactInterface ?? false
             rivalFeed = data.rivalFeed ?? []
             attackBoostEnds = data.attackBoostEnds
             rivalArchetype = data.rivalArchetype.flatMap(RivalArchetype.init(rawValue:)) ?? .prophets
@@ -1323,6 +1351,8 @@ final class GameState: ObservableObject {
         ThemeManager.style = designStyle
         ThemeManager.currentTheme = theme
         ThemeManager.current = designStyle == .modern ? theme.palette.glass : theme.palette
+        syncAppearanceSettings()
+        syncInterfaceSettings()
         applyOffline()
         refreshThemes(announce: false)
         refreshBadges()
@@ -5987,6 +6017,47 @@ final class GameState: ObservableObject {
         needsSave = true
     }
 
+    // MARK: Настройки анимаций и фона
+
+    private func syncAppearanceSettings() {
+        ThemeManager.backgroundAnimationIntensity = min(1, max(0, backgroundAnimationIntensity))
+        ThemeManager.particleIntensity = min(1, max(0, particleIntensity))
+        ThemeManager.cardAppearSpeed = min(1, max(0, cardAppearSpeed))
+        ThemeManager.buttonGlowEnabled = buttonGlowEnabled
+        ThemeManager.borderGlowEnabled = borderGlowEnabled
+        ThemeManager.crtEffectEnabled = crtEffectEnabled
+        ThemeManager.reduceMotionEnabled = reduceMotionEnabled
+    }
+
+    /// Применяет настройки анимаций сразу и помечает сохранение.
+    func applyAppearanceSettings(saveNow: Bool = false) {
+        backgroundAnimationIntensity = min(1, max(0, backgroundAnimationIntensity))
+        particleIntensity = min(1, max(0, particleIntensity))
+        cardAppearSpeed = min(1, max(0, cardAppearSpeed))
+        syncAppearanceSettings()
+        needsSave = true
+        if saveNow { save() }
+    }
+
+    // MARK: Масштаб интерфейса
+
+    private func syncInterfaceSettings() {
+        ThemeManager.interfaceScale = min(1.30, max(0.85, interfaceScale))
+        ThemeManager.compactInterface = compactInterface
+    }
+
+    func applyInterfaceSettings(saveNow: Bool = false) {
+        interfaceScale = min(1.30, max(0.85, interfaceScale))
+        syncInterfaceSettings()
+        needsSave = true
+        if saveNow { save() }
+    }
+
+    func resetInterfaceScale() {
+        interfaceScale = 1.0
+        applyInterfaceSettings(saveNow: true)
+    }
+
     // MARK: Темы
 
     func themeUnlocked(_ t: GameTheme) -> Bool {
@@ -7402,7 +7473,16 @@ final class GameState: ObservableObject {
             badgeSeen: badgeSeen.isEmpty ? nil : badgeSeen,
             foolProfile: foolProfile,
             foolMatch: foolMatch,
-            foolDaily: foolDaily
+            foolDaily: foolDaily,
+            appearanceBackgroundAnimations: backgroundAnimationIntensity,
+            appearanceParticles: particleIntensity,
+            appearanceCardSpeed: cardAppearSpeed,
+            appearanceButtonGlow: buttonGlowEnabled,
+            appearanceBorderGlow: borderGlowEnabled,
+            appearanceCRT: crtEffectEnabled,
+            appearanceReduceMotion: reduceMotionEnabled,
+            interfaceScale: interfaceScale,
+            compactInterface: compactInterface
         )
         if let encoded = try? JSONEncoder().encode(data) {
             try? encoded.write(to: Self.saveURL, options: .atomic)

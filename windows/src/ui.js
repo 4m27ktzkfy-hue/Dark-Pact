@@ -318,6 +318,36 @@
     return DATA.THEME_BY_ID[game.state.theme] || DATA.THEMES[0];
   }
 
+  function prefersReducedMotion() {
+    try {
+      return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function applyInterfaceScale() {
+    const s = game.interfaceSettings();
+    const root = document.documentElement;
+    root.style.setProperty('--ui-scale', String(s.scale));
+    root.classList.toggle('ui-compact', s.compact);
+  }
+
+  function applyAppearance() {
+    const a = game.appearanceSettings();
+    const root = document.documentElement;
+    const reduced = a.reduceMotion || prefersReducedMotion();
+    root.style.setProperty('--appearance-bg', String(a.backgroundAnimations));
+    root.style.setProperty('--appearance-particles', String(a.particles));
+    root.style.setProperty('--appearance-card-speed', (0.45 * (1 - a.cardSpeed)).toFixed(3) + 's');
+    root.classList.toggle('appearance-bg', a.backgroundAnimations > 0.001);
+    root.classList.toggle('appearance-particles', a.particles > 0.001);
+    root.classList.toggle('appearance-button-glow', a.buttonGlow);
+    root.classList.toggle('appearance-border-glow', a.borderGlow);
+    root.classList.toggle('appearance-crt', a.crtEffect);
+    root.classList.toggle('appearance-reduce-motion', reduced);
+  }
+
   function applyTheme() {
     const def = themeDef();
     const p = def.palette;
@@ -2277,9 +2307,23 @@
     );
   }
 
+  function appearanceSliderHtml(key, label, value) {
+    const pct = Math.round(clamp(value, 0, 1) * 100);
+    return (
+      '<div class="appearance-row">' +
+        '<div class="row between"><span class="tiny muted">' + esc(label) + '</span>' +
+        '<span class="tiny amber-text" id="appearance-val-' + key + '">' + pct + '%</span></div>' +
+        '<input type="range" class="range" min="0" max="100" step="1" value="' + pct + '" data-appearance="' + key + '" aria-label="' + esc(label) + '">' +
+      '</div>'
+    );
+  }
+
   function modalSettings() {
     const s = game.state;
+    const app = game.appearanceSettings();
+    const iface = game.interfaceSettings();
     const toggleBtn = (key, label, value) => '<button class="seg-btn ' + (value ? 'active' : '') + '" data-act="toggle-setting" data-key="' + key + '">' + label + ': ' + (value ? 'ВКЛ' : 'ВЫКЛ') + '</button>';
+    const appToggle = (key, label, value) => '<button class="seg-btn ' + (value ? 'active' : '') + '" data-act="toggle-appearance" data-key="' + key + '">' + label + ': ' + (value ? 'ВКЛ' : 'ВЫКЛ') + '</button>';
     const themes = DATA.THEMES.map((t) => {
       const unlocked = game.themeUnlocked(t.id);
       const active = s.theme === t.id;
@@ -2306,6 +2350,30 @@
       '<div class="settings-grid">' +
         displayPanelHtml() +
         '<div class="pc-col">' +
+          '<div class="panel interface-panel">' +
+            '<div class="small bone" style="margin-bottom:8px">ИНТЕРФЕЙС</div>' +
+            '<div class="appearance-row">' +
+              '<div class="row between"><span class="tiny muted">Масштаб интерфейса</span>' +
+              '<span class="tiny amber-text" id="interface-scale-val">' + Math.round(iface.scale * 100) + '%</span></div>' +
+              '<input type="range" class="range" min="85" max="130" step="5" value="' + Math.round(iface.scale * 100) + '" data-interface="scale" aria-label="Масштаб интерфейса">' +
+            '</div>' +
+            '<div class="seg-row">' +
+              '<button class="seg-btn ' + (iface.compact ? 'active' : '') + '" data-act="toggle-compact">Компактный режим: ' + (iface.compact ? 'ВКЛ' : 'ВЫКЛ') + '</button>' +
+              '<button class="seg-btn" data-act="reset-ui-scale">СБРОСИТЬ К 100%</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="panel appearance-panel">' +
+            '<div class="small bone" style="margin-bottom:8px">АНИМАЦИИ И ФОН</div>' +
+            appearanceSliderHtml('backgroundAnimations', 'Фоновые анимации', app.backgroundAnimations) +
+            appearanceSliderHtml('particles', 'Частицы', app.particles) +
+            appearanceSliderHtml('cardSpeed', 'Скорость появления карточек', app.cardSpeed) +
+            '<div class="seg-row" style="margin-top:8px">' +
+              appToggle('buttonGlow', 'Свечение кнопок', app.buttonGlow) +
+              appToggle('borderGlow', 'Свечение рамок', app.borderGlow) +
+              appToggle('crtEffect', 'Эффект развёртки', app.crtEffect) +
+              appToggle('reduceMotion', 'Уменьшить движение', app.reduceMotion) +
+            '</div>' +
+          '</div>' +
           '<div class="panel">' +
             '<div class="small bone" style="margin-bottom:8px">ЗВУК И ОТКЛИК</div>' +
             '<div class="seg-row">' + toggleBtn('hapticsOn', 'Отклик', s.hapticsOn) + toggleBtn('ambientOn', 'Эмбиент', s.ambientOn) + toggleBtn('effectsOn', 'Звуки', s.effectsOn) + '</div>' +
@@ -3106,17 +3174,9 @@
     const W = canvas.width || 1280;
     const H = canvas.height || 720;
     ctx.clearRect(0, 0, W, H);
-    let reduce = false;
-    try {
-      reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    } catch (e) { /* ignore */ }
-    if (reduce) {
-      if (game.beyondDistortionActive && game.state.beyondDistortionKind === 'eye') {
-        drawBeyondEyeOnParticles(ctx, W, H, timeSec);
-      }
-      return;
-    }
-    const t = timeSec;
+    const app = game.appearanceSettings();
+    const reduce = app.reduceMotion || prefersReducedMotion();
+    const t = reduce ? 0 : timeSec;
     const rnd = (i, salt) => {
       const v = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
       return v - Math.floor(v);
@@ -3207,7 +3267,7 @@
       ctx.globalAlpha = 1;
     }
     if (game.beyondDistortionActive && game.state.beyondDistortionKind === 'eye') {
-      drawBeyondEyeOnParticles(ctx, W, H, timeSec);
+      drawBeyondEyeOnParticles(ctx, W, H, t);
     }
   }
 
@@ -3965,6 +4025,28 @@
         }
         break;
       }
+      case 'toggle-appearance': {
+        const key = el.dataset.key;
+        const cur = game.appearanceSettings();
+        if (['buttonGlow', 'borderGlow', 'crtEffect', 'reduceMotion'].includes(key)) {
+          game.setAppearance(key, !cur[key]);
+          applyAppearance();
+          render();
+        }
+        break;
+      }
+      case 'toggle-compact': {
+        const cur = game.interfaceSettings();
+        game.setCompactUI(!cur.compact);
+        applyInterfaceScale();
+        render();
+        break;
+      }
+      case 'reset-ui-scale':
+        game.resetInterfaceScale();
+        applyInterfaceScale();
+        render();
+        break;
       case 'reset-step':
         if (!ui.resetConfirm) {
           ui.resetConfirm = true;
@@ -4011,6 +4093,24 @@
     if (target.id === 'achievements-search') {
       ui.achievementsSearch = target.value || '';
       render();
+      return;
+    }
+    const appearanceKey = target.dataset ? target.dataset.appearance : null;
+    if (appearanceKey && ['backgroundAnimations', 'particles', 'cardSpeed'].includes(appearanceKey)) {
+      const value = clamp(Number(target.value) / 100, 0, 1);
+      game.setAppearance(appearanceKey, value);
+      applyAppearance();
+      const label = document.getElementById('appearance-val-' + appearanceKey);
+      if (label) label.textContent = Math.round(value * 100) + '%';
+      return;
+    }
+    const interfaceKey = target.dataset ? target.dataset.interface : null;
+    if (interfaceKey === 'scale') {
+      const value = clamp(Number(target.value) / 100, 0.85, 1.30);
+      game.setInterfaceScale(value);
+      applyInterfaceScale();
+      const label = document.getElementById('interface-scale-val');
+      if (label) label.textContent = Math.round(value * 100) + '%';
     }
   }
 
@@ -4025,6 +4125,11 @@
         if (ui.tab === 'temple' && !modalOpen) {
           altarFrameTime = stamp / 1000;
           drawAltarCanvas(altarFrameTime);
+        }
+        const app = game.appearanceSettings();
+        if (app.particles > 0.001) {
+          sizeParticleCanvas();
+          drawParticlesCanvas(stamp / 1000);
         }
       }
       window.requestAnimationFrame(loop);
@@ -4052,7 +4157,7 @@
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
     document.addEventListener('input', onInput);
-    window.addEventListener('resize', () => { applyViewportFrame(); });
+    window.addEventListener('resize', () => { applyViewportFrame(); sizeParticleCanvas(); });
     window.addEventListener('beforeunload', () => game.save());
     let lastTick = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     setInterval(() => {
@@ -4079,6 +4184,9 @@
       render();
     }, 700);
     applyTheme();
+    applyAppearance();
+    applyInterfaceScale();
+    sizeParticleCanvas();
     loadDisplayState();
     render();
     startAltarAnimation();

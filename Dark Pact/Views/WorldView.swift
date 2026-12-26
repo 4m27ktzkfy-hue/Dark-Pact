@@ -301,30 +301,37 @@ struct WorldView: View {
         }
         .sheet(item: $selectedCountry) { country in
             CountryDetailView(country: country)
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showMediaStars) {
             MediaStarsView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showCathedrals) {
             CathedralsView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showPilgrimage) {
             PilgrimageView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showPactPowers) {
             PactPowersView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showMissions) {
             MissionsView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showFinale) {
             FinaleView()
+                .uiScaleSheet()
         }
     }
 

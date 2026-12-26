@@ -284,4 +284,15 @@ enum ThemeManager {
     static var current: ThemePalette = GameTheme.crimsonPact.palette
     static var currentTheme: GameTheme = .crimsonPact
     static var style: AppDesignStyle = .pixel
+    /// Настройки анимаций и фона (синхронизируются с GameState).
+    static var backgroundAnimationIntensity: Double = 0
+    static var particleIntensity: Double = 0
+    static var cardAppearSpeed: Double = 0.5
+    static var buttonGlowEnabled: Bool = false
+    static var borderGlowEnabled: Bool = false
+    static var crtEffectEnabled: Bool = false
+    static var reduceMotionEnabled: Bool = false
+    /// Масштаб интерфейса (0,85...1,30) и компактный режим.
+    static var interfaceScale: Double = 1.0
+    static var compactInterface: Bool = false
 }

@@ -272,6 +272,17 @@
         hapticsOn: true,
         ambientOn: true,
         effectsOn: true,
+        appearance: {
+          backgroundAnimations: 0,
+          particles: 0,
+          cardSpeed: 0.5,
+          buttonGlow: false,
+          borderGlow: false,
+          crtEffect: false,
+          reduceMotion: false,
+        },
+        uiScale: 1,
+        compactUI: false,
         startedAt: now,
         lastSaved: now,
         playSeconds: 0,
@@ -366,6 +377,27 @@
         s.foolDaily = null;
       }
       if (!Array.isArray(s.unlockedThemes)) s.unlockedThemes = ['crimsonPact'];
+      s.uiScale = clamp(Number.isFinite(Number(s.uiScale)) ? Number(s.uiScale) : 1, 0.85, 1.30);
+      s.compactUI = !!s.compactUI;
+      // Настройки анимаций и фона
+      if (!s.appearance || typeof s.appearance !== 'object' || Array.isArray(s.appearance)) {
+        s.appearance = {
+          backgroundAnimations: 0,
+          particles: 0,
+          cardSpeed: 0.5,
+          buttonGlow: false,
+          borderGlow: false,
+          crtEffect: false,
+          reduceMotion: false,
+        };
+      } else {
+        s.appearance.backgroundAnimations = clamp(Number(s.appearance.backgroundAnimations) || 0, 0, 1);
+        s.appearance.particles = clamp(Number(s.appearance.particles) || 0, 0, 1);
+        s.appearance.cardSpeed = clamp(Number.isFinite(Number(s.appearance.cardSpeed)) ? Number(s.appearance.cardSpeed) : 0.5, 0, 1);
+        for (const key of ['buttonGlow', 'borderGlow', 'crtEffect', 'reduceMotion']) {
+          s.appearance[key] = !!s.appearance[key];
+        }
+      }
       if (!Array.isArray(s.sectPeople)) s.sectPeople = [];
       if (!Array.isArray(s.completedBuildings)) s.completedBuildings = [];
       if (!s.buildingStartDates || typeof s.buildingStartDates !== 'object') s.buildingStartDates = {};
@@ -4303,6 +4335,54 @@
       if (!this.themeUnlocked(id)) return false;
       this.state.theme = id;
       if (!this.state.unlockedThemes.includes(id)) this.state.unlockedThemes.push(id);
+      return true;
+    }
+    interfaceSettings() {
+      return {
+        scale: clamp(Number.isFinite(Number(this.state.uiScale)) ? Number(this.state.uiScale) : 1, 0.85, 1.30),
+        compact: !!this.state.compactUI,
+      };
+    }
+    setInterfaceScale(value) {
+      this.state.uiScale = clamp(Number(value) || 1, 0.85, 1.30);
+      this.save();
+      return true;
+    }
+    setCompactUI(value) {
+      this.state.compactUI = !!value;
+      this.save();
+      return true;
+    }
+    resetInterfaceScale() {
+      this.state.uiScale = 1;
+      this.save();
+      return true;
+    }
+    appearanceSettings() {
+      const a = this.state.appearance || {};
+      const unit = (v, fallback) => clamp(Number.isFinite(Number(v)) ? Number(v) : fallback, 0, 1);
+      return {
+        backgroundAnimations: unit(a.backgroundAnimations, 0),
+        particles: unit(a.particles, 0),
+        cardSpeed: unit(a.cardSpeed, 0.5),
+        buttonGlow: !!a.buttonGlow,
+        borderGlow: !!a.borderGlow,
+        crtEffect: !!a.crtEffect,
+        reduceMotion: !!a.reduceMotion,
+      };
+    }
+    setAppearance(key, value) {
+      if (!this.state.appearance || typeof this.state.appearance !== 'object') {
+        this.state.appearance = this.appearanceSettings();
+      }
+      if (['backgroundAnimations', 'particles', 'cardSpeed'].includes(key)) {
+        this.state.appearance[key] = clamp(Number(value) || 0, 0, 1);
+      } else if (['buttonGlow', 'borderGlow', 'crtEffect', 'reduceMotion'].includes(key)) {
+        this.state.appearance[key] = !!value;
+      } else {
+        return false;
+      }
+      this.save();
       return true;
     }
     setDesignStyle(style) { this.state.designStyle = style; }

@@ -46,7 +46,7 @@ struct PixelTabBar: View {
             ForEach(MainTab.allCases) { tab in
                 Button {
                     guard selection != tab else { return }
-                    if reduceMotion {
+                    if reduceMotion || game.reduceMotionEnabled {
                         selection = tab
                     } else {
                         withAnimation(.easeInOut(duration: 0.22)) { selection = tab }
@@ -101,67 +101,89 @@ struct ContentView: View {
     private let tick = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
     var body: some View {
+        let effectiveReduceMotion = reduceMotion || game.reduceMotionEnabled
         ZStack {
             Color.inkBackground.ignoresSafeArea()
-            VStack(spacing: 0) {
+            if game.backgroundAnimationIntensity > 0.001 {
+                Group {
+                    if UIStyle.isModern {
+                        ModernAmbientBackground(animated: !effectiveReduceMotion)
+                    } else {
+                        PixelAmbientBackground(animated: !effectiveReduceMotion)
+                    }
+                }
+                .opacity(game.backgroundAnimationIntensity)
+                .allowsHitTesting(false)
+                .ignoresSafeArea()
+                .id("ambient-\(effectiveReduceMotion)")
+            }
+            if game.particleIntensity > 0.001
+                || (game.beyondDistortionActive && game.beyondDistortionKind == .eye) {
+                ThemeParticleLayer()
+            }
+            InterfaceScaleRoot {
                 ZStack {
-                    Group {
-                        switch selectedTab {
-                        case .temple:
-                            TempleView()
-                        case .disciples:
-                            DisciplesView()
-                        case .sect:
-                            SectView()
-                        case .buildings:
-                            BuildingsView()
-                        case .rituals:
-                            RitualsView()
-                        case .world:
-                            WorldView()
-                        case .raids:
-                            RaidsView()
-                        case .more:
-                            MoreView()
+                    VStack(spacing: 0) {
+                        ZStack {
+                            Group {
+                                switch selectedTab {
+                                case .temple:
+                                    TempleView()
+                                case .disciples:
+                                    DisciplesView()
+                                case .sect:
+                                    SectView()
+                                case .buildings:
+                                    BuildingsView()
+                                case .rituals:
+                                    RitualsView()
+                                case .world:
+                                    WorldView()
+                                case .raids:
+                                    RaidsView()
+                                case .more:
+                                    MoreView()
+                                }
+                            }
+                            .id(selectedTab)
+                            .transition(effectiveReduceMotion ? .identity : .opacity)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .animation(effectiveReduceMotion
+                                   ? nil
+                                   : (UIStyle.isModern
+                                      ? .spring(response: 0.36, dampingFraction: 0.86)
+                                      : .easeInOut(duration: 0.24)),
+                                   value: selectedTab)
+                        if UIStyle.isModern {
+                            ModernTabBar(selection: $selectedTab)
+                        } else {
+                            PixelTabBar(selection: $selectedTab)
                         }
                     }
-                    .id(selectedTab)
-                    .transition(reduceMotion ? .identity : .opacity)
+                    .id("\(game.theme.rawValue)-\(game.designStyle.rawValue)")
+                    if let gains = game.offlineGains {
+                        OfflineGainsView(gains: gains) {
+                            game.offlineGains = nil
+                        }
+                    }
+                    if let event = game.pendingEvent {
+                        EventModalView(event: event) { index in
+                            game.resolveEvent(index)
+                        }
+                    }
+                    if let incident = game.faithIncident {
+                        FaithIncidentModal(incident: incident) {
+                            game.faithIncident = nil
+                        }
+                    }
+                    if game.beyondDistortionActive, let kind = game.beyondDistortionKind, kind != .eye {
+                        BeyondDistortionOverlay(kind: kind)
+                    }
+                    if let visit = game.beyondVisit {
+                        BeyondVisitOverlay(visit: visit)
+                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(reduceMotion
-                           ? nil
-                           : (UIStyle.isModern
-                              ? .spring(response: 0.36, dampingFraction: 0.86)
-                              : .easeInOut(duration: 0.24)),
-                           value: selectedTab)
-                if UIStyle.isModern {
-                    ModernTabBar(selection: $selectedTab)
-                } else {
-                    PixelTabBar(selection: $selectedTab)
-                }
-            }
-            .id("\(game.theme.rawValue)-\(game.designStyle.rawValue)")
-            if let gains = game.offlineGains {
-                OfflineGainsView(gains: gains) {
-                    game.offlineGains = nil
-                }
-            }
-            if let event = game.pendingEvent {
-                EventModalView(event: event) { index in
-                    game.resolveEvent(index)
-                }
-            }
-            if let incident = game.faithIncident {
-                FaithIncidentModal(incident: incident) {
-                    game.faithIncident = nil
-                }
-            }
-            if game.beyondDistortionActive, let kind = game.beyondDistortionKind, kind != .eye {
-                BeyondDistortionOverlay(kind: kind)
-            }
-            if let visit = game.beyondVisit {
-                BeyondVisitOverlay(visit: visit)
             }
         }
         .onReceive(tick) { _ in
@@ -194,5 +216,6 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .tint(.inkAmber)
+        .crtOverlay()
     }
 }

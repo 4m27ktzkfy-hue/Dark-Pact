@@ -51,22 +51,27 @@ struct TempleView: View {
         }
         .sheet(isPresented: $showCalendar) {
             CalendarView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showBroadcast) {
             BroadcastView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showOmen) {
             OmenView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showReliquary) {
             ReliquaryView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showSacrifice) {
             SacrificeView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .onReceive(cleanTimer) { _ in

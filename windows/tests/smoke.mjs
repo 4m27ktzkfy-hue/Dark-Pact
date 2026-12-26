@@ -1070,6 +1070,45 @@ function memoryStorage(initial = {}) {
   assert.equal(game.state.rebirths, 0);
 }
 
+// 8b. Настройки анимаций и фона сохраняются
+{
+  const storage = memoryStorage();
+  const game = new Game(storage);
+  assert.equal(game.appearanceSettings().particles, 0);
+  assert.ok(game.setAppearance('backgroundAnimations', 0.4));
+  assert.ok(game.setAppearance('particles', 0.7));
+  assert.ok(game.setAppearance('cardSpeed', 0.85));
+  assert.ok(game.setAppearance('buttonGlow', true));
+  assert.ok(game.setAppearance('borderGlow', true));
+  assert.ok(game.setAppearance('crtEffect', true));
+  assert.ok(game.setAppearance('reduceMotion', true));
+  const loaded = new Game(storage);
+  const a = loaded.appearanceSettings();
+  assert.equal(a.backgroundAnimations, 0.4);
+  assert.equal(a.particles, 0.7);
+  assert.equal(a.cardSpeed, 0.85);
+  assert.equal(a.buttonGlow, true);
+  assert.equal(a.borderGlow, true);
+  assert.equal(a.crtEffect, true);
+  assert.equal(a.reduceMotion, true);
+}
+
+// 8c. Масштаб интерфейса и компактный режим сохраняются
+{
+  const storage = memoryStorage();
+  const game = new Game(storage);
+  assert.equal(game.interfaceSettings().scale, 1);
+  assert.equal(game.interfaceSettings().compact, false);
+  assert.ok(game.setInterfaceScale(1.25));
+  assert.ok(game.setCompactUI(true));
+  const loaded = new Game(storage);
+  assert.equal(loaded.interfaceSettings().scale, 1.25);
+  assert.equal(loaded.interfaceSettings().compact, true);
+  assert.ok(loaded.resetInterfaceScale());
+  assert.equal(loaded.interfaceSettings().scale, 1);
+  assert.equal(loaded.interfaceSettings().compact, true);
+}
+
 console.log('Engine smoke tests: OK');
 
 // 9. UI smoke test через jsdom
@@ -1095,7 +1134,7 @@ console.log('Engine smoke tests: OK');
   }
   assert.ok(doc.querySelector('#topbar').innerHTML.includes('✦'), 'верхняя панель отрисована');
   assert.equal(doc.querySelectorAll('.tab-btn').length, 8, 'восемь вкладок, включая «Строения»');
-  assert.ok(!doc.querySelector('#particles-canvas'), 'глобальный слой частиц убран');
+  assert.ok(doc.querySelector('#particles-canvas'), 'слой частиц доступен для настройки');
   assert.equal(doc.documentElement.getAttribute('data-theme'), w.__darkPactGame.state.theme, 'тема применяет структуру');
   assert.ok(doc.documentElement.getAttribute('data-corner'), 'у темы есть геометрическая структура');
   // Переключаем вкладки и проверяем, что рендер не падает
@@ -1456,6 +1495,36 @@ console.log('Engine smoke tests: OK');
   assert.ok(doc.querySelector('.modal #fool-daily-timer'), 'таймер обновления остаётся');
   assert.ok(doc.querySelector('.modal .fool-daily').textContent.includes('победа'));
   assert.equal(foolGame.state.foolDaily.dateKey, foolGame.foolDateKey());
+  doc.querySelector('.modal [data-act="close-modal"]').click();
+  // Настройки анимаций и фона в интерфейсе
+  doc.querySelector('[data-act="tab"][data-tab="more"]').click();
+  doc.querySelector('.tab-view [data-act="open"][data-modal="settings"]').click();
+  assert.equal(doc.querySelectorAll('.modal input[type="range"][data-appearance]').length, 3, 'три ползунка анимаций и фона');
+  assert.equal(doc.querySelectorAll('.modal [data-act="toggle-appearance"]').length, 4, 'четыре переключателя эффектов');
+  const particlesRange = doc.querySelector('.modal input[data-appearance="particles"]');
+  particlesRange.value = '70';
+  particlesRange.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.equal(foolGame.appearanceSettings().particles, 0.7, 'ползунок частиц применяется сразу');
+  assert.ok(doc.documentElement.classList.contains('appearance-particles'), 'класс частиц включён');
+  doc.querySelector('.modal [data-act="toggle-appearance"][data-key="buttonGlow"]').click();
+  assert.equal(foolGame.appearanceSettings().buttonGlow, true);
+  assert.ok(doc.documentElement.classList.contains('appearance-button-glow'), 'свечение кнопок включается из настроек');
+  doc.querySelector('.modal [data-act="toggle-appearance"][data-key="reduceMotion"]').click();
+  assert.equal(foolGame.appearanceSettings().reduceMotion, true);
+  assert.ok(doc.documentElement.classList.contains('appearance-reduce-motion'), 'режим уменьшения движения включается');
+  // Масштаб интерфейса и компактный режим
+  const scaleRange = doc.querySelector('.modal input[data-interface="scale"]');
+  assert.ok(scaleRange, 'ползунок масштаба интерфейса');
+  scaleRange.value = '125';
+  scaleRange.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.equal(foolGame.interfaceSettings().scale, 1.25, 'масштаб применяется сразу');
+  assert.equal(doc.documentElement.style.getPropertyValue('--ui-scale'), '1.25');
+  doc.querySelector('.modal [data-act="toggle-compact"]').click();
+  assert.equal(foolGame.interfaceSettings().compact, true);
+  assert.ok(doc.documentElement.classList.contains('ui-compact'), 'компактный режим включается');
+  doc.querySelector('.modal [data-act="reset-ui-scale"]').click();
+  assert.equal(foolGame.interfaceSettings().scale, 1, 'сброс к 100%');
+  assert.equal(doc.documentElement.style.getPropertyValue('--ui-scale'), '1');
   doc.querySelector('.modal [data-act="close-modal"]').click();
   assert.deepEqual(errors, [], 'нет ошибок в window');
   dom.window.close();

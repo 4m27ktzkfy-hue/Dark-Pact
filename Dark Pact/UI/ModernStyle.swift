@@ -27,11 +27,26 @@ enum UIStyle {
     static var cardRadius: CGFloat { isModern ? 18 : 8 }
     static var smallRadius: CGFloat { isModern ? 12 : 8 }
     static var buttonRadius: CGFloat { isModern ? 16 : 8 }
+    /// Доля сжатия отступов в компактном режиме.
+    static let compactDensity: CGFloat = 0.90
+    static var compactFontMultiplier: CGFloat {
+        ThemeManager.compactInterface ? 1 / compactDensity : 1
+    }
+    /// Итоговый масштаб отрисовки интерфейса: ползунок × компактный режим.
+    static func layoutScale(interfaceScale: Double, compact: Bool) -> CGFloat {
+        let slider = CGFloat(min(1.30, max(0.85, interfaceScale)))
+        return slider * (compact ? compactDensity : 1)
+    }
+    static var layoutScale: CGFloat {
+        layoutScale(interfaceScale: ThemeManager.interfaceScale,
+                    compact: ThemeManager.compactInterface)
+    }
 }
 
 // MARK: - Живой фон для модерн-версии
 
 struct ModernAmbientBackground: View {
+    var animated: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drift = false
 
@@ -53,7 +68,7 @@ struct ModernAmbientBackground: View {
             .frame(width: w, height: h)
             .onAppear {
                 guard !drift else { return }
-                if reduceMotion {
+                if !animated || reduceMotion {
                     drift = true
                 } else {
                     withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) {
@@ -92,7 +107,7 @@ struct ModernTabBar: View {
             ForEach(MainTab.allCases) { tab in
                 Button {
                     guard selection != tab else { return }
-                    if reduceMotion {
+                    if reduceMotion || game.reduceMotionEnabled {
                         selection = tab
                     } else {
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {

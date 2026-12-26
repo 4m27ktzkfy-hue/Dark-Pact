@@ -118,18 +118,22 @@ struct RaidsView: View {
         }
         .sheet(isPresented: $showDossier) {
             DossierView(targetID: dossierTargetID)
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showAbyss) {
             AbyssTreeView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showTrials) {
             AbyssTrialsView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showVatican) {
             VaticanSiegeView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .overlay(flashOverlay)

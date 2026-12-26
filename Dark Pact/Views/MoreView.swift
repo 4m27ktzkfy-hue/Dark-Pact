@@ -38,30 +38,37 @@ struct MoreView: View {
         }
         .sheet(isPresented: $showStats) {
             StatsView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showCrypt) {
             CryptView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showTreasury) {
             DarkTreasuryView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showInquisition) {
             InquisitionView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showBlackMarket) {
             BlackMarketView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showAchievements) {
             AchievementsView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .sheet(isPresented: $showFool) {
             FoolView()
+                .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
         .confirmationDialog("Сжечь всё?", isPresented: $confirmReset, titleVisibility: .visible) {
@@ -495,6 +502,100 @@ struct MoreView: View {
             VStack(spacing: 10) {
                 DesignStyleSwitcher()
                 Divider().background(Color.inkPurple.opacity(0.5))
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("ИНТЕРФЕЙС")
+                        .font(.pixel(10, weight: .heavy))
+                        .foregroundColor(.inkDim)
+                    HStack {
+                        Text("Масштаб интерфейса")
+                            .font(.pixel(11))
+                            .foregroundColor(.inkDim)
+                        Spacer(minLength: 4)
+                        Text("\(Int((game.interfaceScale * 100).rounded()))%")
+                            .font(.pixel(9, weight: .heavy))
+                            .foregroundColor(.inkAmberHi)
+                            .frame(width: 38, alignment: .trailing)
+                    }
+                    Slider(value: $game.interfaceScale, in: 0.85...1.30, step: 0.05, onEditingChanged: { editing in
+                        if !editing { game.save() }
+                    })
+                    .tint(.inkAmber)
+                    .onChange(of: game.interfaceScale) { _, _ in
+                        game.applyInterfaceSettings()
+                    }
+                    Toggle(isOn: $game.compactInterface) {
+                        Text("Компактный режим")
+                            .font(.pixel(12))
+                            .foregroundColor(.inkBone)
+                    }
+                    .tint(.inkRed)
+                    .onChange(of: game.compactInterface) { _, _ in
+                        game.applyInterfaceSettings(saveNow: true)
+                    }
+                    Button {
+                        game.resetInterfaceScale()
+                    } label: {
+                        Text("СБРОСИТЬ К 100%")
+                            .font(.pixel(10, weight: .heavy))
+                            .foregroundColor(.inkBone)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(Color.inkPanelHi)
+                            .cornerRadius(UIStyle.smallRadius)
+                            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
+                                .stroke(Color.inkPurple.opacity(0.6), lineWidth: 1))
+                    }
+                    .buttonStyle(PixelPressStyle())
+                }
+                Divider().background(Color.inkPurple.opacity(0.5))
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("АНИМАЦИИ И ФОН")
+                        .font(.pixel(10, weight: .heavy))
+                        .foregroundColor(.inkDim)
+                    appearanceSlider(title: "Фоновые анимации",
+                                     value: $game.backgroundAnimationIntensity)
+                    appearanceSlider(title: "Частицы",
+                                     value: $game.particleIntensity)
+                    appearanceSlider(title: "Скорость появления карточек",
+                                     value: $game.cardAppearSpeed)
+                    Toggle(isOn: $game.buttonGlowEnabled) {
+                        Text("Свечение кнопок")
+                            .font(.pixel(12))
+                            .foregroundColor(.inkBone)
+                    }
+                    .tint(.inkRed)
+                    .onChange(of: game.buttonGlowEnabled) { _, _ in
+                        game.applyAppearanceSettings(saveNow: true)
+                    }
+                    Toggle(isOn: $game.borderGlowEnabled) {
+                        Text("Свечение рамок")
+                            .font(.pixel(12))
+                            .foregroundColor(.inkBone)
+                    }
+                    .tint(.inkRed)
+                    .onChange(of: game.borderGlowEnabled) { _, _ in
+                        game.applyAppearanceSettings(saveNow: true)
+                    }
+                    Toggle(isOn: $game.crtEffectEnabled) {
+                        Text("Эффект развёртки")
+                            .font(.pixel(12))
+                            .foregroundColor(.inkBone)
+                    }
+                    .tint(.inkRed)
+                    .onChange(of: game.crtEffectEnabled) { _, _ in
+                        game.applyAppearanceSettings(saveNow: true)
+                    }
+                    Toggle(isOn: $game.reduceMotionEnabled) {
+                        Text("Уменьшить движение")
+                            .font(.pixel(12))
+                            .foregroundColor(.inkBone)
+                    }
+                    .tint(.inkRed)
+                    .onChange(of: game.reduceMotionEnabled) { _, _ in
+                        game.applyAppearanceSettings(saveNow: true)
+                    }
+                }
+                Divider().background(Color.inkPurple.opacity(0.5))
                 Toggle(isOn: $game.hapticsOn) {
                     Text("Тактильный отклик")
                         .font(.pixel(12))
@@ -574,6 +675,28 @@ struct MoreView: View {
             }
             .padding(12)
             .pixelPanel()
+        }
+    }
+
+    private func appearanceSlider(title: String, value: Binding<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(title)
+                    .font(.pixel(11))
+                    .foregroundColor(.inkDim)
+                Spacer(minLength: 4)
+                Text("\(Int((value.wrappedValue * 100).rounded()))%")
+                    .font(.pixel(9, weight: .heavy))
+                    .foregroundColor(.inkAmberHi)
+                    .frame(width: 38, alignment: .trailing)
+            }
+            Slider(value: value, in: 0...1, onEditingChanged: { editing in
+                if !editing { game.save() }
+            })
+            .tint(.inkAmber)
+            .onChange(of: value.wrappedValue) { _, _ in
+                game.applyAppearanceSettings()
+            }
         }
     }
 
