@@ -35,8 +35,10 @@ jobs:
             clean build 2>&1 | tee build.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            echo "---- compiler errors ----"
-            grep -nE "error:|fatal error|The following build commands failed" build.log | tail -n 80 || true
+            echo "---- build failure diagnostics ----"
+            grep -nE "error:|fatal error|PLEASE submit|Stack dump|While evaluating|assertion|signal|killed|failed with|The following build commands failed" build.log | awk '{ if (length($0) > 300) print substr($0, 1, 300) " [truncated]"; else print }' | tail -n 60 || true
+            echo "---- last log lines ----"
+            awk '{ if (length($0) > 300) print substr($0, 1, 300) " [truncated]"; else print }' build.log | tail -n 80
             exit "$status"
           fi
 
