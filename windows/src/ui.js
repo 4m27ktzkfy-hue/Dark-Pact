@@ -913,6 +913,45 @@
   function viewSect() {
     const s = game.state;
     const people = s.sectPeople || [];
+    const p = themeDef().palette;
+    const assignments = s.sectAssignments || [];
+    const busyIds = new Set(assignments.map((a) => a.personId));
+    const freePeople = people.filter((person) => !busyIds.has(person.id));
+    const nowMs = Date.now();
+    const assignmentRows = assignments.length
+      ? assignments.map((a) => {
+          const def = DATA.SECT_ASSIGNMENT_BY_ID[a.kind] || { title: 'Поручение', icon: '📜' };
+          const left = Math.max(0, (a.endsAt - nowMs) / 1000);
+          return (
+            '<div class="row" style="gap:6px;margin-top:5px">' +
+              '<span>' + def.icon + '</span>' +
+              '<div class="grow"><div class="tiny bone">' + esc(a.personName) + ' · ' + esc(def.title) + '</div>' +
+              '<div class="tiny amber-text">Вернётся через ' + Fmt.clock(left) + '</div></div>' +
+            '</div>'
+          );
+        }).join('')
+      : '<div class="tiny muted" style="margin-top:4px">Пока никто не занят поручениями.</div>';
+    const canAssignMore = assignments.length < DATA.SECT_ASSIGNMENT_MAX_ACTIVE && freePeople.length > 0;
+    const freeRows = canAssignMore
+      ? freePeople.map((person) => (
+          '<div class="row" style="gap:6px;margin-top:5px">' +
+            '<span>👤</span>' +
+            '<div class="grow"><div class="tiny bone">' + esc(person.name) + '</div>' +
+            '<div class="tiny muted">' + esc(game.personStageName(person.stage || 0)) + ' · навык ' + (person.skillLevel || 0) + '/5 · преданность ' + Math.round(game.personFaith(person)) + '%</div></div>' +
+            '<button class="btn small-btn" data-act="open" data-modal="assign" data-id="' + esc(person.id) + '">ОТПРАВИТЬ</button>' +
+          '</div>'
+        )).join('')
+      : '';
+    const assignPanel =
+      '<div class="panel" style="margin-bottom:8px">' +
+        '<div class="row"><span style="font-size:18px">📜</span>' +
+          '<div class="grow"><div class="small amber-text">ПОРУЧЕНИЯ ' + assignments.length + '/' + DATA.SECT_ASSIGNMENT_MAX_ACTIVE + '</div>' +
+          '<div class="tiny muted">Длятся 1–8 часов. Пока человек в поручении, его дар не действует; награда зависит от ступени и навыка и приходит уведомлением с кнопкой «ЗАБРАТЬ».</div></div>' +
+        '</div>' +
+        assignmentRows +
+        (canAssignMore ? '<div class="tiny amber-text" style="margin-top:8px">Свободные люди:</div>' + freeRows : '') +
+        (assignments.length >= DATA.SECT_ASSIGNMENT_MAX_ACTIVE ? '<div class="tiny muted" style="margin-top:6px">Все три поручения заняты.</div>' : '') +
+      '</div>';
     const cards = people.length
       ? people.map((person) => {
           const skin = game.sectSkin(person);
@@ -922,25 +961,26 @@
           const skillCost = game.personSkillCost(person);
           const canStage = (person.stage || 0) < 9 && s.influence >= stageCost;
           const canSkill = (person.skillLevel || 0) < 5 && s.influence >= skillCost;
+          const away = busyIds.has(person.id);
           return (
             '<div class="card">' +
               '<div class="row">' +
                 '<canvas class="sect-portrait" data-person-kind="' + kind + '" data-hue="' + (skin.hue || 0) + '" data-overlay="' + (skin.overlay || 0) + '" width="52" height="62" aria-hidden="true"></canvas>' +
                 '<div class="grow">' +
                   '<div class="small bone">' + esc(person.name) + '</div>' +
-                  '<div class="tiny amber-text">' + esc(stageName) + ' · навык ' + (person.skillLevel || 0) + '/5 · скин: ' + esc(skin.name) + '</div>' +
+                  '<div class="tiny amber-text">' + esc(stageName) + ' · навык ' + (person.skillLevel || 0) + '/5 · скин: ' + esc(skin.name) + ' · преданность ' + Math.round(game.personFaith(person)) + '%</div>' +
+                  (away ? '<div class="tiny muted">В поручении — дар не действует</div>' : '') +
                   '<div class="row" style="gap:4px;margin-top:4px">' +
                     '<button class="btn small-btn" data-act="person-stage" data-id="' + esc(person.id) + '"' + (canStage ? '' : ' disabled') + '>СТУПЕНЬ<span class="sub">' + Fmt.n(stageCost) + ' вл.</span></button>' +
                     '<button class="btn small-btn" data-act="person-skill" data-id="' + esc(person.id) + '"' + (canSkill ? '' : ' disabled') + '>НАВЫК<span class="sub">' + Fmt.n(skillCost) + ' вл.</span></button>' +
                   '</div>' +
                 '</div>' +
-                '<span class="badge">ВЕРЕН</span>' +
+                '<span class="badge">' + (away ? 'В ПОРУЧЕНИИ' : 'ВЕРЕН') + '</span>' +
               '</div>' +
             '</div>'
           );
         }).join('')
       : '<div class="panel small muted full-span">В секте пока нет людей. Они приходят по мере роста паствы.</div>';
-    const p = themeDef().palette;
     const leader = game.leaderDef(s.selectedLeaderId);
     const leaderSkin = game.leaderSkin(s.selectedLeaderId, s.selectedLeaderSkinId);
     return (
@@ -960,7 +1000,57 @@
           '<div class="panel" style="padding:8px">' + stat('USDT', Fmt.rate(s.usdt || 0), 'amber-text') + '</div>' +
         '</div>' +
       '</div>' +
+      assignPanel +
       '<div class="cards-grid compact">' + cards + '</div>'
+    );
+  }
+
+  function modalAssign(personId) {
+    const person = (game.state.sectPeople || []).find((p) => p.id === personId);
+    if (!person) return needModal();
+    const existing = game.assignmentFor(personId);
+    if (existing) {
+      const def = DATA.SECT_ASSIGNMENT_BY_ID[existing.kind] || { title: 'Поручение', icon: '📜' };
+      const left = Math.max(0, (existing.endsAt - Date.now()) / 1000);
+      return (
+        modalHead('ПОРУЧЕНИЕ · ' + esc(person.name.toUpperCase())) +
+        '<div class="panel amber">' +
+          '<div class="row"><span style="font-size:18px">' + def.icon + '</span><div class="grow"><div class="small bone">' + esc(def.title) + '</div><div class="tiny amber-text">Вернётся через ' + Fmt.clock(left) + '</div></div></div>' +
+          '<div class="tiny muted">Пока человек в поручении, его дар не действует.</div>' +
+        '</div>' +
+        modalClose()
+      );
+    }
+    if (game.state.sectAssignments.length >= DATA.SECT_ASSIGNMENT_MAX_ACTIVE) {
+      return (
+        modalHead('ПОРУЧЕНИЕ · ' + esc(person.name.toUpperCase())) +
+        '<div class="panel"><div class="small muted">Все три поручения уже заняты — дождись возвращения людей.</div></div>' +
+        modalClose()
+      );
+    }
+    const rows = DATA.SECT_ASSIGNMENTS.map((def) => (
+      '<div class="panel" style="margin-top:8px">' +
+        '<div class="row"><span style="font-size:18px">' + def.icon + '</span><div class="grow">' +
+          '<div class="small bone">' + esc(def.title) + '</div>' +
+          '<div class="tiny muted">' + esc(def.desc) + '</div>' +
+          '<div class="tiny amber-text">' + esc(def.rewardText) + '</div>' +
+        '</div></div>' +
+        '<div class="row" style="gap:4px;margin-top:6px">' +
+          DATA.SECT_ASSIGNMENT_DURATIONS.map((h) => (
+            '<button class="btn small-btn" data-act="assign-start" data-person="' + esc(personId) + '" data-kind="' + def.id + '" data-hours="' + h + '">' + h + ' ч</button>'
+          )).join('') +
+        '</div>' +
+      '</div>'
+    )).join('');
+    return (
+      modalHead('ПОРУЧЕНИЕ · ' + esc(person.name.toUpperCase())) +
+      '<div class="panel amber">' +
+        '<div class="row"><span>👤</span><div class="grow"><div class="small bone">' + esc(person.name) + '</div>' +
+        '<div class="tiny muted">' + esc(game.personStageName(person.stage || 0)) + ' · навык ' + (person.skillLevel || 0) + '/5 · преданность ' + Math.round(game.personFaith(person)) + '%</div></div></div>' +
+        '<div class="tiny muted" style="margin-top:5px">Чем выше ступень и навык, тем больше награда. Пока человек в поручении, его дар не действует; награда придёт уведомлением с кнопкой «ЗАБРАТЬ».</div>' +
+      '</div>' +
+      rows +
+      modalClose()
     );
   }
 
@@ -2804,6 +2894,7 @@
       case 'pilgrimage': return modalPilgrimage();
       case 'country': return modalCountry(m.id);
       case 'branch': return modalBranch(m.country, Number(m.city));
+      case 'assign': return modalAssign(m.id);
       case 'target': return modalTarget(m.id);
       case 'abyssTree': return modalAbyssTree();
       case 'abyssTrials': return modalAbyssTrials();
@@ -3579,7 +3670,7 @@
     const offer = offers[0];
     if (!offer) { root.innerHTML = ''; return; }
     const count = offers.length;
-    const icons = { influence: '🔥', usdt: '💵', followers: '👥', relic: '📦', tapBoost: '🔥', incomeBoost: '📈' };
+    const icons = { influence: '🔥', usdt: '💵', followers: '👥', relic: '📦', tapBoost: '🔥', incomeBoost: '📈', sectFaith: '❤️' };
     root.innerHTML =
       '<div class="reward-banner">' +
         '<div class="row">' +
@@ -3718,6 +3809,14 @@
         break;
       case 'person-skin':
         if (game.setPersonSkin(el.dataset.id, el.dataset.skin)) { soundTap(); render(); }
+        break;
+      case 'assign-start':
+        if (game.startAssignment(el.dataset.kind, el.dataset.person, Number(el.dataset.hours))) {
+          soundTap();
+          toast('Человек отправлен на поручение');
+          ui.modal = null;
+          render();
+        }
         break;
       case 'select-leader':
         if (game.setLeader(el.dataset.id, null)) { soundBell(); toast('Покровитель выбран'); render(); }

@@ -160,6 +160,7 @@
       if (this.loadedFromSave) this.applyOfflineOnLoad();
       this.refreshThemes(false);
       this.refreshRelics(true);
+      this.refreshAssignments(nowMs());
       this.refreshBadges();
       this.refreshRewardOffers(nowMs(), true);
     }
@@ -268,6 +269,7 @@
         nextEventAt: now + 180000,
         pendingEvent: null,
         sectPeople: [],
+        sectAssignments: [],
         nextPersonAt: now + 30000,
         nextSectLeaveAt: now + Math.floor(rand(300, 600)) * 1000,
         rewardOffers: [],
@@ -414,7 +416,23 @@
         if (!p || typeof p !== 'object') continue;
         p.stage = clamp(Math.floor(Number(p.stage) || 0), 0, 9);
         p.skillLevel = clamp(Math.floor(Number(p.skillLevel) || 0), 0, 5);
+        p.faith = clamp(Number.isFinite(Number(p.faith)) ? Math.round(Number(p.faith)) : 80, 0, 100);
         if (typeof p.skinId !== 'string') p.skinId = '';
+      }
+      if (!Array.isArray(s.sectAssignments)) s.sectAssignments = [];
+      {
+        const personIds = new Set(s.sectPeople.map((p) => p.id));
+        const seenAssigned = new Set();
+        s.sectAssignments = s.sectAssignments.filter((a) => {
+          if (!a || typeof a !== 'object') return false;
+          if (!personIds.has(a.personId) || !DATA.SECT_ASSIGNMENT_BY_ID[a.kind]) return false;
+          if (!Number.isFinite(Number(a.endsAt)) || !Number.isFinite(Number(a.startedAt))) return false;
+          if (seenAssigned.has(a.personId) || seenAssigned.size >= DATA.SECT_ASSIGNMENT_MAX_ACTIVE) return false;
+          seenAssigned.add(a.personId);
+          a.startedAt = Number(a.startedAt);
+          a.endsAt = Number(a.endsAt);
+          return true;
+        });
       }
       s.nextSectLeaveAt = Number(s.nextSectLeaveAt) || (nowMs() + Math.floor(rand(300, 600)) * 1000);
       s.usdt = Math.max(0, Number(s.usdt) || 0);
@@ -2107,15 +2125,21 @@
       const last = ['Пепельный', 'Тихий', 'Свечной', 'Чёрный', 'Слепой', 'Ржавый', 'Полуночный', 'Бледный', 'Хромой', 'Молчаливый'];
       const name = first[Math.floor(Math.random() * first.length)] + ' ' + last[Math.floor(Math.random() * last.length)];
       const id = Math.random().toString(36).slice(2) + String(now);
-      return { id, name, joinedAt: now, stage: 0, skillLevel: 0, skinId: '' };
+      return { id, name, joinedAt: now, stage: 0, skillLevel: 0, skinId: '', faith: Math.floor(rand(60, 81)) };
     }
     personStageName(stage) { return (DATA.PERSON_STAGES || ['Послушник'])[clamp(Math.floor(stage || 0), 0, 9)]; }
     personStageCost(person) { return Math.ceil(80 * Math.pow(1.32, clamp(Math.floor(person.stage || 0), 0, 9))); }
     personSkillCost(person) { return Math.ceil(60 * Math.pow(1.28, clamp(Math.floor(person.skillLevel || 0), 0, 5))); }
+    personFaith(person) {
+      return clamp(Number.isFinite(Number(person.faith)) ? Number(person.faith) : 80, 0, 100);
+    }
     get peopleBonusMultiplier() {
+      const busy = this.assignedPersonIds();
       let bonus = 0;
       for (const p of (this.state.sectPeople || [])) {
-        bonus += 0.01 * (p.stage || 0) + 0.005 * (p.skillLevel || 0);
+        if (busy.has(p.id)) continue;
+        const faithMult = 0.5 + 0.5 * this.personFaith(p) / 100;
+        bonus += (0.01 * (p.stage || 0) + 0.005 * (p.skillLevel || 0)) * faithMult;
       }
       return 1 + bonus;
     }
@@ -2160,6 +2184,107 @@
           if (leaver) this.addChronicle(leaver.name + ' покидает секту', '🚶');
         }
       }
+    }
+
+    // ---------- Поручения людей секты ----------
+    assignmentFor(personId) {
+      return (this.state.sectAssignments || []).find((a) => a.personId === personId) || null;
+    }
+    assignedPersonIds() {
+      return new Set((this.state.sectAssignments || []).map((a) => a.personId));
+    }
+    freePeopleForAssignment() {
+      const busy = this.assignedPersonIds();
+      return (this.state.sectPeople || []).filter((p) => !busy.has(p.id));
+    }
+    canStartAssignment(personId) {
+      const list = this.state.sectAssignments || [];
+      if (list.length >= DATA.SECT_ASSIGNMENT_MAX_ACTIVE) return false;
+      if (!(this.state.sectPeople || []).some((p) => p.id === personId)) return false;
+      return !list.some((a) => a.personId === personId);
+    }
+    startAssignment(kindId, personId, durationHours, now = nowMs()) {
+      const def = DATA.SECT_ASSIGNMENT_BY_ID[kindId];
+      if (!def || !this.canStartAssignment(personId)) return false;
+      const person = (this.state.sectPeople || []).find((p) => p.id === personId);
+      if (!person) return false;
+      let hours = Math.round(Number(durationHours) || 1);
+      if (!DATA.SECT_ASSIGNMENT_DURATIONS.includes(hours)) {
+        hours = DATA.SECT_ASSIGNMENT_DURATIONS.reduce((best, h) => (Math.abs(h - hours) < Math.abs(best - hours) ? h : best), 1);
+      }
+      if (!Array.isArray(this.state.sectAssignments)) this.state.sectAssignments = [];
+      const assignment = {
+        id: 'asg_' + now + '_' + Math.floor(Math.random() * 1e6),
+        personId,
+        personName: person.name,
+        kind: kindId,
+        startedAt: now,
+        endsAt: now + hours * 3600000,
+      };
+      this.state.sectAssignments.push(assignment);
+      this.addChronicle(person.name + ' отправлен(а) на поручение «' + def.title + '»', def.icon);
+      this.save();
+      return true;
+    }
+    _grantRewardOffer(offer) {
+      if (!Array.isArray(this.state.rewardOffers)) this.state.rewardOffers = [];
+      while (this.state.rewardOffers.length >= 3) this.state.rewardOffers.shift();
+      this.state.rewardOffers.push(offer);
+    }
+    refreshAssignments(now = nowMs()) {
+      const list = this.state.sectAssignments || [];
+      if (!list.length) return;
+      const ids = new Set((this.state.sectPeople || []).map((p) => p.id));
+      let changed = false;
+      const kept = list.filter((a) => {
+        if (ids.has(a.personId)) return true;
+        changed = true;
+        return false;
+      });
+      const due = kept.filter((a) => now >= a.endsAt).sort((a, b) => a.endsAt - b.endsAt);
+      if (!due.length) {
+        if (changed) this.state.sectAssignments = kept;
+        return;
+      }
+      const dueIds = new Set(due.map((a) => a.id));
+      this.state.sectAssignments = kept.filter((a) => !dueIds.has(a.id));
+      for (const a of due) this._completeAssignment(a, now);
+    }
+    _completeAssignment(a, now) {
+      const person = (this.state.sectPeople || []).find((p) => p.id === a.personId);
+      const def = DATA.SECT_ASSIGNMENT_BY_ID[a.kind];
+      if (!person || !def) return;
+      const hours = Math.max(0.25, (a.endsAt - a.startedAt) / 3600000);
+      const stage = person.stage || 0;
+      const skill = person.skillLevel || 0;
+      const mult = (1 + 0.12 * stage) * (1 + 0.06 * skill);
+      const offerId = 'offer_' + now + '_' + Math.floor(Math.random() * 1e6);
+      let offer = null;
+      if (a.kind === 'sermon') {
+        const gain = Math.max(80, this.incomePerSecond * 90 * hours) * mult;
+        offer = { id: offerId, kind: 'influence', amount: Math.ceil(gain), payload: null, createdAt: now };
+      } else if (a.kind === 'tithe') {
+        const gain = Math.max(8, this.incomePerSecond * 75 * hours) * mult;
+        offer = { id: offerId, kind: 'usdt', amount: Math.ceil(gain), payload: null, createdAt: now };
+      } else if (a.kind === 'relicHunt') {
+        const uncollected = DATA.RELICS.filter((r) => r.kind !== 'worldCrown' && !this.hasRelic(r.id));
+        const chance = Math.min(0.9, (0.22 + 0.025 * stage + 0.015 * skill) * (1 + 0.15 * (hours - 1)));
+        if (Math.random() < chance && uncollected.length) {
+          const relic = uncollected[Math.floor(Math.random() * uncollected.length)];
+          offer = { id: offerId, kind: 'relic', amount: 0, payload: relic.id, createdAt: now };
+        } else if (Math.random() < 0.35) {
+          offer = { id: offerId, kind: Math.random() < 0.5 ? 'tapBoost' : 'incomeBoost', amount: 600, payload: null, createdAt: now };
+        } else {
+          const gain = Math.max(60, this.incomePerSecond * 60 * hours) * mult;
+          offer = { id: offerId, kind: 'influence', amount: Math.ceil(gain), payload: null, createdAt: now };
+        }
+      } else if (a.kind === 'mentoring') {
+        const faith = Math.min(40, (5 + 1.2 * stage + 0.8 * skill) * (1 + 0.15 * (hours - 1)));
+        offer = { id: offerId, kind: 'sectFaith', amount: Math.ceil(faith), payload: person.id, createdAt: now };
+      }
+      if (offer) this._grantRewardOffer(offer);
+      this.addChronicle('Поручение выполнено: ' + a.personName + ' — «' + def.title + '»', def.icon);
+      this.save();
     }
 
     // ---------- Строения секты ----------
@@ -3711,6 +3836,7 @@
       this.refreshRelics(false);
       this.refreshThemes(false);
       this.refreshRewardOffers(now || nowMs(), false);
+      this.refreshAssignments(now || nowMs());
       this.refreshBadges(now);
       this._saveAccum += dt;
       if (this._saveAccum >= 5) {
@@ -3850,6 +3976,7 @@
         case 'relic': return 'Найдена реликвия';
         case 'tapBoost': return 'Пламя проповеди';
         case 'incomeBoost': return 'Волна изобилия';
+        case 'sectFaith': return 'Общее попечение';
         default: return 'Награда';
       }
     }
@@ -3864,6 +3991,7 @@
         }
         case 'tapBoost': return '×2 к силе проповеди на ' + Fmt.duration(offer.amount);
         case 'incomeBoost': return '×2 ко всему доходу на ' + Fmt.duration(offer.amount);
+        case 'sectFaith': return '+' + Fmt.n(offer.amount) + ' преданности всем остальным людям секты';
         default: return '';
       }
     }
@@ -3881,6 +4009,11 @@
         this.state.rewardTapBoostEnds = Math.max(this.state.rewardTapBoostEnds || 0, now + offer.amount * 1000);
       } else if (offer.kind === 'incomeBoost') {
         this.state.rewardIncomeBoostEnds = Math.max(this.state.rewardIncomeBoostEnds || 0, now + offer.amount * 1000);
+      } else if (offer.kind === 'sectFaith') {
+        for (const p of (this.state.sectPeople || [])) {
+          if (p.id === offer.payload) continue;
+          p.faith = clamp(this.personFaith(p) + offer.amount, 0, 100);
+        }
       }
       this.addChronicle('Награда получена: «' + this.rewardOfferTitle(offer) + '» — ' + this.rewardOfferDetail(offer), '🎁');
       this.save();
@@ -4545,6 +4678,7 @@
       s.heresyCases = [];
       s.heresyPenalties = {};
       s.sectPeople = [];
+      s.sectAssignments = [];
       s.festivalCelebratedDay = null;
       s.templeShields = 0;
       s.templeRaidPenaltyEnds = 0;

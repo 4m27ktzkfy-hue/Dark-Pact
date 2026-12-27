@@ -804,6 +804,18 @@
   DATA.SECT_MAX_PEOPLE = 10;
   DATA.PERSON_STAGES = ['Послушник', 'Служник', 'Чтец', 'Жрец', 'Проповедник', 'Настоятель', 'Епископ', 'Иерарх', 'Избранник Пакта', 'Голос Пакта'];
 
+  // ---------- Поручения людей секты ----------
+  DATA.SECT_ASSIGNMENTS = [
+    { id: 'sermon', title: 'Проповедь в городе', icon: '📣', desc: 'Человек идёт на улицы и обращает новых верующих.', rewardText: 'Награда: влияние' },
+    { id: 'tithe', title: 'Сбор дани', icon: '💰', desc: 'Обходит дома и собирает подношения в казну секты.', rewardText: 'Награда: USDT' },
+    { id: 'relicHunt', title: 'Поиск реликвий', icon: '📦', desc: 'Ищет забытые святыни: может принести реликвию или иную награду.', rewardText: 'Награда: шанс на реликвию или иную награду' },
+    { id: 'mentoring', title: 'Присмотр за послушниками', icon: '❤️', desc: 'Присматривает за остальными и укрепляет их веру.', rewardText: 'Награда: преданность всем остальным людям секты' },
+  ];
+  DATA.SECT_ASSIGNMENT_BY_ID = {};
+  DATA.SECT_ASSIGNMENTS.forEach((a) => { DATA.SECT_ASSIGNMENT_BY_ID[a.id] = a; });
+  DATA.SECT_ASSIGNMENT_DURATIONS = [1, 2, 4, 8];
+  DATA.SECT_ASSIGNMENT_MAX_ACTIVE = 3;
+
   DATA.BUILDING_EFFECT_TEXT = {
     followerIncome: (v) => '+' + Math.round(v * 100) + '% к доходу учеников',
     followerRate: (v) => '+' + Math.round(v * 100) + '% к притоку учеников',

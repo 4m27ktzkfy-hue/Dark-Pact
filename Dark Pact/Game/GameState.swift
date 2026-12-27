@@ -472,6 +472,7 @@ private struct SaveData: Codable {
     var communitySplit: CommunitySplit?
     var positionAssignments: [String: String]?
     var activeTrainings: [PersonTraining]?
+    var sectAssignments: [SectAssignment]?
     var sectMood: Double?
     var sectReputation: Double?
     var sectEventBoost: SectEventBoost?
@@ -825,6 +826,7 @@ final class GameState: ObservableObject {
     @Published private(set) var communitySplit: CommunitySplit?
     @Published private(set) var positionAssignments: [SectPositionID: UUID] = [:]
     @Published private(set) var activeTrainings: [PersonTraining] = []
+    @Published private(set) var sectAssignments: [SectAssignment] = []
     @Published private(set) var sectMood: Double = 60
     @Published private(set) var sectReputation: Double = 50
     @Published private(set) var sectEventBoost: SectEventBoost?
@@ -1198,6 +1200,10 @@ final class GameState: ObservableObject {
             activeTrainings = (data.activeTrainings ?? []).filter { training in
                 personIDs.contains(training.personID) && seenTrainingPersons.insert(training.personID).inserted
             }
+            var seenAssignmentPersons = Set<UUID>()
+            sectAssignments = Array((data.sectAssignments ?? []).filter { assignment in
+                personIDs.contains(assignment.personID) && seenAssignmentPersons.insert(assignment.personID).inserted
+            }.prefix(SectAssignmentRule.maxActive))
             sectMood = min(100, max(0, data.sectMood ?? SectLifeInfo.naturalMood(people: sectPeople,
                                                                                     hasSplit: communitySplit != nil)))
             sectReputation = min(100, max(0, data.sectReputation ?? 50))
@@ -4543,8 +4549,9 @@ final class GameState: ObservableObject {
     }
 
     func peopleBonus(_ kind: PersonBonusKind) -> Double {
-        sectPeople.reduce(0) { partial, person in
-            person.kind == kind ? partial + personBonusValue(person) : partial
+        let busy = assignedPersonIDs
+        return sectPeople.reduce(0) { partial, person in
+            person.kind == kind && !busy.contains(person.id) ? partial + personBonusValue(person) : partial
         }
     }
 
@@ -4784,6 +4791,105 @@ final class GameState: ObservableObject {
         guard !stale.isEmpty else { return }
         for key in stale.keys { positionAssignments.removeValue(forKey: key) }
         needsSave = true
+    }
+
+    // MARK: Поручения людей секты
+
+    func assignment(for personID: UUID) -> SectAssignment? {
+        sectAssignments.first(where: { $0.personID == personID })
+    }
+
+    var assignedPersonIDs: Set<UUID> {
+        Set(sectAssignments.map(\.personID))
+    }
+
+    var activeAssignmentCount: Int { sectAssignments.count }
+
+    func freePeopleForAssignment() -> [SectPerson] {
+        let busy = assignedPersonIDs
+        return sectPeople.filter { !busy.contains($0.id) }
+    }
+
+    func canStartAssignment(personID: UUID) -> Bool {
+        sectAssignments.count < SectAssignmentRule.maxActive
+            && sectPeople.contains(where: { $0.id == personID })
+            && assignment(for: personID) == nil
+    }
+
+    @discardableResult
+    func startAssignment(kind: SectAssignmentKind, personID: UUID, duration: TimeInterval, now: Date = Date()) -> Bool {
+        guard canStartAssignment(personID: personID),
+              let person = sectPeople.first(where: { $0.id == personID }) else { return false }
+        let allowed = SectAssignmentRule.durations
+        let chosen = allowed.min(by: { abs($0 - duration) < abs($1 - duration) }) ?? allowed[0]
+        let assignment = SectAssignment(personID: person.id, personName: person.name, kind: kind,
+                                        startedAt: now, endsAt: now.addingTimeInterval(chosen))
+        sectAssignments.append(assignment)
+        needsSave = true
+        addChronicle("\(person.name) отправлен(а) на поручение «\(kind.title)»", icon: kind.symbol)
+        if hapticsOn { Haptics.tapBeat() }
+        return true
+    }
+
+    private func enqueueRewardOffer(_ offer: RewardOffer) {
+        if rewardOffers.count >= RewardOfferRule.maxOffers {
+            rewardOffers.removeFirst(rewardOffers.count - RewardOfferRule.maxOffers + 1)
+        }
+        rewardOffers.append(offer)
+        needsSave = true
+    }
+
+    /// Завершает поручения, срок которых уже вышел (в том числе пока игра была закрыта),
+    /// и кладёт награды в очередь уведомлений с кнопкой «Забрать».
+    func refreshAssignments(now: Date = Date()) {
+        guard !sectAssignments.isEmpty else { return }
+        let ids = Set(sectPeople.map(\.id))
+        if sectAssignments.contains(where: { !ids.contains($0.personID) }) {
+            sectAssignments.removeAll { !ids.contains($0.personID) }
+            needsSave = true
+        }
+        let due = sectAssignments.filter { now >= $0.endsAt }.sorted { $0.endsAt < $1.endsAt }
+        guard !due.isEmpty else { return }
+        sectAssignments.removeAll { now >= $0.endsAt }
+        for assignment in due {
+            completeAssignment(assignment, now: now)
+        }
+        needsSave = true
+    }
+
+    private func completeAssignment(_ assignment: SectAssignment, now: Date) {
+        guard let person = sectPeople.first(where: { $0.id == assignment.personID }) else { return }
+        let hours = SectAssignmentRule.hours(assignment.endsAt.timeIntervalSince(assignment.startedAt))
+        let stage = person.cardStage
+        let skills = personTotalSkillLevels(person)
+        let mult = SectAssignmentRule.rewardMultiplier(stage: stage, totalSkillLevels: skills)
+        let offer: RewardOffer
+        switch assignment.kind {
+        case .sermon:
+            let gain = max(80, incomePerSecond * 90 * hours) * mult
+            offer = RewardOffer(kind: .influence, amount: ceil(gain), createdAt: now)
+        case .tithe:
+            let gain = max(8, incomePerSecond * 75 * hours) * mult
+            offer = RewardOffer(kind: .usdt, amount: ceil(gain), createdAt: now)
+        case .relicHunt:
+            let chance = min(0.9, (0.22 + 0.025 * Double(stage) + 0.015 * Double(skills))
+                * (1 + 0.15 * (hours - 1)))
+            if Double.random(in: 0..<1) < chance, let relic = uncollectedRelicIDs.randomElement() {
+                offer = RewardOffer(kind: .relic, amount: 0, payload: relic.rawValue, createdAt: now)
+            } else if Double.random(in: 0..<1) < 0.35 {
+                let boostKind: RewardOfferKind = Bool.random() ? .tapBoost : .incomeBoost
+                offer = RewardOffer(kind: boostKind, amount: RewardOfferRule.boostDuration, createdAt: now)
+            } else {
+                let gain = max(60, incomePerSecond * 60 * hours) * mult
+                offer = RewardOffer(kind: .influence, amount: ceil(gain), createdAt: now)
+            }
+        case .mentoring:
+            let faith = min(40, (5 + 1.2 * Double(stage) + 0.8 * Double(skills)) * (1 + 0.15 * (hours - 1)))
+            offer = RewardOffer(kind: .sectFaith, amount: ceil(faith), payload: person.id.uuidString, createdAt: now)
+        }
+        enqueueRewardOffer(offer)
+        addChronicle("Поручение выполнено: \(assignment.personName) — «\(assignment.title)»", icon: assignment.symbol)
+        if hapticsOn { Haptics.success() }
     }
 
     // MARK: Обучение людей
@@ -6007,6 +6113,7 @@ final class GameState: ObservableObject {
         communitySplit = nil
         positionAssignments = [:]
         activeTrainings = []
+        sectAssignments = []
         sectMood = 50
         sectReputation = 50
         sectEventBoost = nil
@@ -7032,6 +7139,8 @@ final class GameState: ObservableObject {
             return RewardOffer(kind: .relic, amount: 0, payload: relic.rawValue, createdAt: now)
         case .tapBoost, .incomeBoost:
             return RewardOffer(kind: kind, amount: RewardOfferRule.boostDuration, createdAt: now)
+        case .sectFaith:
+            return nil
         }
     }
 
@@ -7075,6 +7184,11 @@ final class GameState: ObservableObject {
         case .incomeBoost:
             let end = now.addingTimeInterval(offer.amount)
             rewardIncomeBoostEnds = max(rewardIncomeBoostEnds ?? .distantPast, end)
+        case .sectFaith:
+            let excluded = offer.payload.flatMap { UUID(uuidString: $0) }
+            for index in sectPeople.indices where sectPeople[index].id != excluded {
+                sectPeople[index].faith = min(100, sectPeople[index].faith + offer.amount)
+            }
         }
         needsSave = true
         addChronicle("Награда получена: «\(offer.title)» — \(offer.detail)", icon: offer.symbol)
@@ -7189,6 +7303,7 @@ final class GameState: ObservableObject {
         refreshRelationships()
         refreshPositionAssignments()
         refreshTrainings()
+        refreshAssignments()
         refreshSectLife(dt: dt)
         refreshBlackMarketDay()
         refreshOmens()
@@ -7363,6 +7478,7 @@ final class GameState: ObservableObject {
         communitySplit = nil
         positionAssignments = [:]
         activeTrainings = []
+        sectAssignments = []
         sectMood = 50
         sectReputation = 50
         sectEventBoost = nil
@@ -7508,6 +7624,7 @@ final class GameState: ObservableObject {
         let now = Date()
         refreshBuildings(now: now)
         refreshBranchStructures(now: now)
+        refreshAssignments(now: now)
         let raw = now.timeIntervalSince(lastSaved)
         guard raw > 60 else {
             lastSaved = now
@@ -7642,6 +7759,7 @@ final class GameState: ObservableObject {
             communitySplit: communitySplit,
             positionAssignments: positionAssignments.reduce(into: [:]) { $0[$1.key.rawValue] = $1.value.uuidString },
             activeTrainings: activeTrainings.isEmpty ? nil : activeTrainings,
+            sectAssignments: sectAssignments.isEmpty ? nil : sectAssignments,
             sectMood: sectMood,
             sectReputation: sectReputation,
             sectEventBoost: sectEventBoost,

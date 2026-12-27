@@ -11,6 +11,7 @@ enum RewardOfferKind: String, Codable, CaseIterable {
     case relic
     case tapBoost
     case incomeBoost
+    case sectFaith
 
     var title: String {
         switch self {
@@ -20,6 +21,7 @@ enum RewardOfferKind: String, Codable, CaseIterable {
         case .relic: return "Найдена реликвия"
         case .tapBoost: return "Пламя проповеди"
         case .incomeBoost: return "Волна изобилия"
+        case .sectFaith: return "Общее попечение"
         }
     }
 
@@ -31,6 +33,7 @@ enum RewardOfferKind: String, Codable, CaseIterable {
         case .relic: return "Древняя реликвия ждёт своего часа."
         case .tapBoost: return "Сила проповеди ×2 на 10 минут."
         case .incomeBoost: return "Весь доход ×2 на 10 минут."
+        case .sectFaith: return "Вера людей секты укрепляется."
         }
     }
 
@@ -42,6 +45,7 @@ enum RewardOfferKind: String, Codable, CaseIterable {
         case .relic: return "shippingbox.fill"
         case .tapBoost: return "hand.tap.fill"
         case .incomeBoost: return "chart.line.uptrend.xyaxis"
+        case .sectFaith: return "heart.fill"
         }
     }
 
@@ -53,6 +57,7 @@ enum RewardOfferKind: String, Codable, CaseIterable {
         case .relic: return .inkPurple
         case .tapBoost: return .inkRedBright
         case .incomeBoost: return .inkAmberHi
+        case .sectFaith: return .inkAmberHi
         }
     }
 }
@@ -93,6 +98,8 @@ struct RewardOffer: Codable, Identifiable, Equatable {
             return "×2 к силе проповеди на \(Fmt.duration(amount))"
         case .incomeBoost:
             return "×2 ко всему доходу на \(Fmt.duration(amount))"
+        case .sectFaith:
+            return "+\(Fmt.n(amount)) веры всем остальным людям секты"
         }
     }
 }

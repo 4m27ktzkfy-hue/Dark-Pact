@@ -1172,6 +1172,70 @@ function memoryStorage(initial = {}) {
   assert.ok(DATA.LEADERS.length === 6 && DATA.LEADERS.every((l) => l.skins.length === 3), 'у каждого лидера три скина');
 }
 
+// 6g. Поручения людей секты
+{
+  const game = new Game(memoryStorage());
+  game.state.influence = 1e9;
+  game.state.followers = 1e12;
+  game.state.totalInfluence = 1e12;
+  for (let i = 0; i < 4; i++) { game.state.nextPersonAt = 0; game.refreshSect(); }
+  assert.ok(game.state.sectPeople.length >= 3, 'в секте есть люди для поручений');
+  game.state.sectPeople.forEach((p) => { p.stage = 2; p.skillLevel = 1; p.faith = 80; });
+  const [p1, p2, p3, p4] = game.state.sectPeople;
+  const bonusBefore = game.peopleBonusMultiplier;
+  assert.ok(game.startAssignment('sermon', p1.id, 1, 0), 'можно отправить на проповедь');
+  assert.ok(game.assignmentFor(p1.id), 'поручение сохранено');
+  assert.ok(game.peopleBonusMultiplier < bonusBefore, 'пока человек в поручении, его дар не действует');
+  assert.equal(game.startAssignment('tithe', p1.id, 1, 0), false, 'нельзя отправить одного человека дважды');
+  assert.ok(game.startAssignment('tithe', p2.id, 2, 0));
+  assert.ok(game.startAssignment('relicHunt', p3.id, 8, 0));
+  assert.equal(game.startAssignment('mentoring', p4.id, 1, 0), false, 'не больше трёх поручений одновременно');
+  // Награда зависит от ступени и навыка
+  const g1 = new Game(memoryStorage());
+  const g2 = new Game(memoryStorage());
+  [g1, g2].forEach((g) => {
+    g.state.influence = 1e9;
+    g.state.followers = 1e12;
+    g.state.totalInfluence = 1e12;
+    g.state.nextPersonAt = 0;
+    g.refreshSect();
+  });
+  const low = g1.state.sectPeople[0];
+  const high = g2.state.sectPeople[0];
+  high.stage = 9;
+  high.skillLevel = 5;
+  g1.startAssignment('sermon', low.id, 8, 1000);
+  g2.startAssignment('sermon', high.id, 8, 1000);
+  g1.refreshAssignments(1000 + 8 * 3600000);
+  g2.refreshAssignments(1000 + 8 * 3600000);
+  assert.equal(g1.state.sectAssignments.length, 0, 'поручение завершается по времени (в том числе офлайн)');
+  assert.ok(g1.state.rewardOffers.length >= 1 && g2.state.rewardOffers.length >= 1, 'награда приходит уведомлением');
+  assert.ok(g2.state.rewardOffers[0].amount > g1.state.rewardOffers[0].amount, 'награда выше у ступени и навыка');
+  const offer = g1.state.rewardOffers[0];
+  const before = g1.state.influence;
+  assert.ok(g1.claimRewardOffer(offer.id), 'награда забирается кнопкой');
+  assert.ok(g1.state.influence > before);
+  // Присмотр за послушниками поднимает преданность остальным
+  const gm = new Game(memoryStorage());
+  gm.state.influence = 1e9;
+  gm.state.followers = 1e12;
+  gm.state.totalInfluence = 1e12;
+  for (let i = 0; i < 2; i++) { gm.state.nextPersonAt = 0; gm.refreshSect(); }
+  gm.state.sectPeople.forEach((p) => { p.faith = 20; });
+  const mentor = gm.state.sectPeople[0];
+  gm.startAssignment('mentoring', mentor.id, 4, 1000);
+  gm.refreshAssignments(1000 + 4 * 3600000);
+  const faithOffer = gm.state.rewardOffers.find((o) => o.kind === 'sectFaith');
+  assert.ok(faithOffer, 'награда за присмотр — преданность');
+  assert.equal(gm.claimRewardOffer(faithOffer.id), true);
+  assert.ok(gm.state.sectPeople[1].faith > 20, 'преданность остальных выросла');
+  assert.equal(gm.state.sectPeople[0].faith, 20, 'сам наставник не получает прибавку');
+  // Уход человека из секты убирает его поручение
+  gm.state.sectPeople.splice(0, 1);
+  gm.refreshAssignments(Date.now());
+  assert.equal(gm.state.sectAssignments.some((a) => a.personId === mentor.id), false, 'поручение ушедшего человека снимается');
+}
+
 console.log('Engine smoke tests: OK');
 
 // 9. UI smoke test через jsdom
@@ -1569,6 +1633,28 @@ console.log('Engine smoke tests: OK');
   assert.equal(foolGame.interfaceSettings().scale, 1, 'сброс к 100%');
   assert.equal(doc.documentElement.style.getPropertyValue('--ui-scale'), '1');
   doc.querySelector('.modal [data-act="close-modal"]').click();
+  // Поручения людей секты из интерфейса
+  const sectAssignGame = w.__darkPactGame;
+  sectAssignGame.state.sectPeople = [{ id: 'p1', name: 'Иван Тихий', joinedAt: 0, stage: 1, skillLevel: 1, skinId: '', faith: 50 }];
+  sectAssignGame.state.sectAssignments = [];
+  sectAssignGame.state.rewardOffers = [];
+  doc.querySelector('[data-act="tab"][data-tab="sect"]').click();
+  assert.ok(doc.querySelector('.tab-view').textContent.includes('ПОРУЧЕНИЯ'), 'панель поручений в секте');
+  const sectAssignOpenBtn = doc.querySelector('.tab-view [data-act="open"][data-modal="assign"]');
+  assert.ok(sectAssignOpenBtn, 'кнопка отправить на поручение');
+  sectAssignOpenBtn.click();
+  assert.ok(doc.querySelector('.modal [data-act="assign-start"][data-kind="sermon"][data-hours="2"]'), 'выбор вида и длительности поручения');
+  doc.querySelector('.modal [data-act="assign-start"][data-kind="sermon"][data-hours="2"]').click();
+  assert.equal(sectAssignGame.state.sectAssignments.length, 1, 'поручение начинается из интерфейса');
+  assert.equal(sectAssignGame.state.sectAssignments[0].kind, 'sermon');
+  sectAssignGame.state.sectAssignments[0].endsAt = Date.now() - 1;
+  sectAssignGame.refreshAssignments(Date.now());
+  doc.querySelector('[data-act="tab"][data-tab="temple"]').click();
+  doc.querySelector('[data-act="tab"][data-tab="sect"]').click();
+  const sectRewardBanner = doc.querySelector('#reward-banner-root');
+  assert.ok(sectRewardBanner && sectRewardBanner.querySelector('[data-act="claim-reward"]'), 'награда поручения приходит с кнопкой ЗАБРАТЬ');
+  sectRewardBanner.querySelector('[data-act="claim-reward"]').click();
+  assert.equal(sectAssignGame.state.rewardOffers.length, 0, 'награда поручения забирается из уведомления');
   assert.deepEqual(errors, [], 'нет ошибок в window');
   dom.window.close();
 }

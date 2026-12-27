@@ -47,6 +47,7 @@ struct SectView: View {
     @State private var lastConflictResult: String?
     @State private var lastSectEventResult: String?
     @State private var positionPicker: SectPositionID?
+    @State private var assignmentPerson: SectPerson?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,6 +84,11 @@ struct SectView: View {
         }
         .sheet(item: $positionPicker) { position in
             PositionPickerView(position: position)
+                .uiScaleSheet()
+                .presentationBackground(Color.inkBackground)
+        }
+        .sheet(item: $assignmentPerson) { person in
+            AssignmentPickerView(person: person)
                 .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
@@ -352,6 +358,9 @@ struct SectView: View {
     private var peopleSection: some View {
         VStack(spacing: 10) {
             peopleCapNotice
+            SectAssignmentsPanel { person in
+                assignmentPerson = person
+            }
             if game.sectPeople.isEmpty {
                 VStack(spacing: 8) {
                     PixelIconBox(symbol: "person.3.fill", tint: .inkAmber.opacity(0.7), size: 44)
@@ -1021,6 +1030,7 @@ private struct PersonCard: View {
         let atRisk = person.faith < 30
         let stageDef = PersonStageDef.def(person.cardStage)
         let isTraining = game.activeTraining(for: person) != nil
+        let isAway = game.assignment(for: person.id) != nil
         Button {
             showDetails = true
         } label: {
@@ -1070,7 +1080,19 @@ private struct PersonCard: View {
                     .background(Color.inkAmber.opacity(0.18))
                     .cornerRadius(3)
                 }
-                Text("+\(Fmt.n(bonus, decimals: 1))% \(person.kind.bonusLabel)")
+                if isAway {
+                    HStack(spacing: 3) {
+                        PixelGlyph(symbol: "scroll.fill", tint: .inkAmberHi, size: 8)
+                        Text("В ПОРУЧЕНИИ")
+                            .font(.pixel(7, weight: .heavy))
+                    }
+                    .foregroundColor(.inkAmberHi)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Color.inkAmber.opacity(0.18))
+                    .cornerRadius(3)
+                }
+                Text(isAway ? "Дар не действует" : "+\(Fmt.n(bonus, decimals: 1))% \(person.kind.bonusLabel)")
                     .font(.pixel(8, weight: .heavy))
                     .foregroundColor(.inkAmberHi.opacity(0.9))
                     .multilineTextAlignment(.center)
@@ -1819,6 +1841,7 @@ private struct PersonDetailView: View {
     @EnvironmentObject private var game: GameState
     @Environment(\.dismiss) private var dismiss
     let personID: UUID
+    @State private var showAssignment = false
 
     private var person: SectPerson? {
         game.sectPeople.first(where: { $0.id == personID })
@@ -1832,6 +1855,7 @@ private struct PersonDetailView: View {
                     VStack(spacing: 12) {
                         header(person)
                         infoPanel(person)
+                        assignmentSection(person)
                         PersonDevelopmentPanel(person: person)
                         if let affair = game.activeAffair(for: person) {
                             activeAffairPanel(affair, person: person)
@@ -1872,6 +1896,48 @@ private struct PersonDetailView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showAssignment) {
+            if let person {
+                AssignmentPickerView(person: person)
+                    .uiScaleSheet()
+                    .presentationBackground(Color.inkBackground)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func assignmentSection(_ person: SectPerson) -> some View {
+        if let assignment = game.assignment(for: person.id) {
+            ActiveAssignmentCard(assignment: assignment)
+        } else if game.canStartAssignment(personID: person.id) {
+            Button {
+                showAssignment = true
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "scroll.fill")
+                        .font(.pixel(11))
+                    Text("ОТПРАВИТЬ НА ПОРУЧЕНИЕ")
+                        .font(.pixel(12, weight: .heavy))
+                        .tracking(0.8)
+                }
+                .foregroundColor(.inkBone)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Color.inkRed)
+                .cornerRadius(UIStyle.smallRadius)
+                .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
+                    .stroke(Color.inkAmber.opacity(0.85), lineWidth: 2))
+            }
+            .buttonStyle(PixelPressStyle())
+        } else if game.activeAssignmentCount >= SectAssignmentRule.maxActive {
+            Text("Все три поручения уже заняты — дождись возвращения людей.")
+                .font(.pixel(10, weight: .heavy))
+                .foregroundColor(.inkDim)
+                .multilineTextAlignment(.center)
+                .padding(11)
+                .frame(maxWidth: .infinity)
+                .pixelPanel(border: .inkPurple.opacity(0.5))
+        }
     }
 
     private func header(_ person: SectPerson) -> some View {
