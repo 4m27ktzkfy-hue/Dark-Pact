@@ -32,7 +32,6 @@
     { id: 'buildings', title: 'Строения', icon: 'hammer' },
     { id: 'rituals', title: 'Обряды', icon: 'moon' },
     { id: 'world', title: 'Мир', icon: 'globe' },
-    { id: 'raids', title: 'Рейды', icon: 'shield' },
     { id: 'more', title: 'Ещё', icon: 'altar' },
   ];
 
@@ -411,16 +410,14 @@
           '<div class="cur-label"><span>ВЛИЯНИЕ</span><span></span></div>' +
         '</div>' +
         '<div class="currency-tile usdt">' +
-          '<div class="cur-main" style="color:var(--usdt)">' + icon('coin', 15, p.bone) + Fmt.rate(game.incomePerSecond) + ' /с</div>' +
-          '<div class="cur-label"><span>ДОХОД</span><span class="cur-sub">в секунду</span></div>' +
+          '<div class="cur-main" style="color:var(--usdt)">' + icon('coin', 15, p.bone) + Fmt.rate(s.usdt || 0) + '</div>' +
+          '<div class="cur-label"><span>USDT</span><span class="cur-sub">' + Fmt.rate(game.incomePerSecond) + ' /с</span></div>' +
         '</div>' +
       '</div>' +
       '<div class="topbar-res">' +
-        '<span class="res-item">' + icon('dagger', 10, p.amber) + ' Сила рейда: <b>' + Fmt.n(game.raidPower) + '</b></span>' +
-        '<span class="res-item">' + icon('shield', 10, p.amber) + ' Трофеи: <b>' + s.raidTrophies + '</b></span>' +
-        '<span class="res-item">' + icon('drop', 10, p.amber) + ' Эссенция: <b>' + s.abyssEssence + '</b></span>' +
         '<span class="res-item">' + icon('pentagram', 10, p.amber) + ' Печати: <b>' + s.seals + '</b></span>' +
-        '<span class="res-item">' + icon('cultist', 10, p.amber) + ' Ордена: <b>' + game.totalOrderMembers + '</b></span>' +
+        '<span class="res-item">' + icon('cultist', 10, p.amber) + ' Люди: <b>' + s.sectPeople.length + '/' + game.sectPeopleLimit() + '</b></span>' +
+        '<span class="res-item">' + icon('scroll', 10, p.amber) + ' Покровитель: <b>' + esc(game.leaderDef(s.selectedLeaderId).name) + '</b></span>' +
       '</div>';
   }
 
@@ -446,9 +443,9 @@
     }
     if (game.omenIncomeActive) buffs.push('🌅 Кровавый рассвет ×2 · ' + Fmt.clock((game.state.omenIncomeEnds - now) / 1000));
     if (game.omenTapActive) buffs.push('🗺 Тень на карте ×2 · ' + Fmt.clock((game.state.omenTapEnds - now) / 1000));
-    if (game.blackMarketIncomeMultiplier > 1) buffs.push('🕯 Кровавая свеча ×2 · ' + Fmt.clock((game.state.blackMarketIncomeEnds - now) / 1000));
-    if (game.blackMarketRaidMultiplier > 1) buffs.push('🛡 Печать террора ×1,5 · ' + Fmt.clock((game.state.blackMarketRaidEnds - now) / 1000));
-    if (game.templeRaidPenaltyActive) buffs.push('🔒 Облава: доход учеников и СМИ ×0,5 · ' + Fmt.clock(game.templeRaidPenaltyRemaining(now)));
+    if (game.blackMarketIncomeMultiplier > 1) buffs.push('📈 Печать изобилия ×2 · ' + Fmt.clock((game.state.blackMarketIncomeEnds - now) / 1000));
+    if (game.rewardTapActive) buffs.push('🔥 Пламя проповеди ×2 · ' + Fmt.clock((game.state.rewardTapBoostEnds - now) / 1000));
+    if (game.rewardIncomeActive) buffs.push('📈 Волна изобилия ×2 · ' + Fmt.clock((game.state.rewardIncomeBoostEnds - now) / 1000));
     if (game.beyondIncomeMultiplier !== 1) {
       const pct = Math.round((game.beyondIncomeMultiplier - 1) * 100);
       buffs.push('👁 Взгляд извне ' + (pct >= 0 ? '+' : '−') + Math.abs(pct) + '% · ' + Fmt.clock(game.beyondIncomeRemaining(now)));
@@ -498,7 +495,7 @@
     const penalty = game.templeRaidPenaltyRemaining();
     const canShieldT = game.canPlaceTempleShieldWithTrophies();
     const canShieldI = game.canPlaceTempleShieldWithInfluence();
-    const curses = game.sectCurseList;
+    const curses = [];
     const sacrificeActive = DATA.SACRIFICE_BOOSTS.find((b) => game.sacrificeBoostActive(b.id));
     const sacrificeSub = s.sacrificeOfferedToday
       ? (sacrificeActive
@@ -531,30 +528,6 @@
               ? '<div class="tiny amber-text" style="margin-top:6px">Пассивный приток влияния: +' + Fmt.rate(game.passiveInfluencePerSecond) + ' /с</div>'
               : '<div class="tiny muted" style="margin-top:6px">Пассивный приток влияния появится после покупки улучшений категории «Пассив».</div>') +
           '</div>' +
-          '<div class="panel ' + (penalty > 0 ? 'red' : 'amber') + '">' +
-            '<div class="row">' +
-              '<span style="font-size:16px">' + (penalty > 0 ? '🔒' : '🔐') + '</span>' +
-              '<div class="grow">' +
-                '<div class="small bone">ЗАЩИТА ХРАМА</div>' +
-                (penalty > 0
-                  ? '<div class="tiny red-text">Облава идёт: доход учеников и СМИ ×0,5 · ' + Fmt.clock(penalty) + '</div>'
-                  : '<div class="tiny amber-text">До облавы: ' + Fmt.clock(remain) + '</div>') +
-              '</div>' +
-              '<div class="no-wrap">' + [0, 1, 2].map((i) => '<span style="opacity:' + (i < s.templeShields ? 1 : 0.35) + '">🛡</span>').join('') + '</div>' +
-            '</div>' +
-            (s.templeShields >= DATA.TEMPLE.maxShields
-              ? '<div class="tiny amber-text" style="margin-top:6px">Обереги выставлены: ' + s.templeShields + ' из ' + DATA.TEMPLE.maxShields + '. Каждый отбивает одну облаву.</div>'
-              : '<div class="row" style="margin-top:8px">' +
-                  '<button class="btn panel-btn small-btn flex-btn" data-act="shield-trophy"' + (canShieldT ? '' : ' disabled') + '>ЩИТ ЗА ' + DATA.TEMPLE.trophyCost + ' ТРОФ.</button>' +
-                  '<button class="btn small-btn flex-btn" data-act="shield-influence"' + (canShieldI ? '' : ' disabled') + '>ЩИТ ЗА ' + Fmt.n(game.templeShieldInfluenceCost()) + ' ВЛИЯНИЯ</button>' +
-                '</div>') +
-          '</div>' +
-          (curses.length
-            ? '<div class="panel red">' +
-                '<div class="row between"><div class="small bone">ПРОКЛЯТИЯ ПОБЕЖДЁННЫХ СЕКТ</div><span class="badge">' + curses.length + '</span></div>' +
-                curses.map((c) => curseCardHtml(c, true)).join('') +
-              '</div>'
-            : '') +
           '<button class="btn panel-btn small-btn" data-act="open" data-modal="sacrifice">' + notifBadge('temple.sacrifice', true) + '🔥 ЖЕРТВЕННИК<span class="sub">' + esc(sacrificeSub) + '</span></button>' +
           '<div class="row">' +
             '<button class="btn panel-btn small-btn flex-btn" data-act="open" data-modal="calendar">' + notifBadge('temple.calendar', true) + '📅 КАЛЕНДАРЬ<span class="sub">' + festival.name + '</span></button>' +
@@ -611,7 +584,7 @@
       case 'eventRewardAdd': return 'Награды всплесков +' + Fmt.rate(v * 100) + '% за ур.';
       case 'eventRateMul': return 'Всплески чаще: интервал ×' + Fmt.rate(v) + ' за ур.';
       case 'ritualPowerMult': return 'Сила обрядов ×' + Fmt.rate(v) + ' за ур.';
-      case 'raidPowerAdd': return 'Сила рейдов +' + Fmt.rate(v * 100) + '% за ур.';
+      case 'raidPowerAdd': return 'Сила проповеди +' + Fmt.rate(v * 100) + '% за ур.';
       case 'sphereEfficiencyAdd': return 'Операции в странах +' + Fmt.rate(v * 100) + '% за ур.';
       case 'mediaReachAdd': return 'Медиа-охват +' + Fmt.n(v) + ' за ур.';
       case 'starPowerAdd': return 'Сила звёзд +' + Fmt.rate(v * 100) + '% за ур.';
@@ -627,7 +600,7 @@
     const list = DATA.UPGRADES.filter((u) => u.cat === cat.id && (game.isUpgradeUnlocked(u) || s.totalInfluence >= u.unlockAt));
     const acolyteCost = game.acolyteCost();
     return (
-      sectionTitle('УЧЕНИКИ', 'Паства, улучшения и слуги Пакта. Всё, что покупается за влияние, работает на доход и рейды.') +
+      sectionTitle('УЧЕНИКИ', 'Паства, улучшения и слуги Пакта. Всё, что покупается за влияние, работает на доход и силу проповеди.') +
       '<div class="pc-split wide-right">' +
         '<div class="pc-col">' +
           '<div class="panel amber">' +
@@ -700,7 +673,6 @@
           '</div>' +
         '</div>' +
         '<div class="tiny amber-text">' + esc(effectText) + '</div>' +
-        '<div class="tiny muted">Лимит людей в секте: ' + def.peopleLimitAfter + '</div>' +
         status +
       '</div>'
     );
@@ -712,14 +684,14 @@
     const next = game.nextBuildingDef();
     const activeCount = Object.keys(s.buildingStartDates || {}).length;
     return (
-      sectionTitle('СТРОЕНИЯ СЕКТЫ', 'Цепочка из ' + DATA.BUILDINGS.length + ' сооружений: каждое открывается после предыдущего, идёт часами и поднимает лимит людей до 3000.') +
+      sectionTitle('СТРОЕНИЯ СЕКТЫ', 'Цепочка из ' + DATA.BUILDINGS.length + ' сооружений: каждое открывается после предыдущего, идёт часами и усиливает секту.') +
       '<div class="panel amber">' +
         stat('Людей в секте', s.sectPeople.length + ' из ' + game.sectPeopleLimit(), 'amber-text') +
         stat('Построено', builtCount + ' из ' + DATA.BUILDINGS.length) +
         stat('Идёт строек', String(activeCount)) +
         (next
-          ? stat('Следующее сооружение', next.name + ' · лимит до ' + next.peopleLimitAfter)
-          : stat('Все сооружения', 'Построены: лимит секты 3000')) +
+          ? stat('Следующее сооружение', next.name + ' · ' + (DATA.BUILDING_EFFECT_TEXT[next.effect] || ((v) => '+' + v))(next.bonus))
+          : stat('Все сооружения', 'Построены: секта окрепла')) +
       '</div>' +
       '<div class="cards-grid">' + DATA.BUILDINGS.map(buildingCardHtml).join('') + '</div>'
     );
@@ -810,7 +782,7 @@
             stat('Сфер под контролем', game.controlledSphereCount + ' из ' + (DATA.COUNTRIES.length * DATA.SPHERES.length)) +
             stat('Доход стран', '+' + Fmt.rate(game.countryIncomePerSecond) + ' /с', 'amber-text') +
             stat('Общий доход секты', '+' + Fmt.rate(game.incomePerSecond) + ' /с', 'amber-text') +
-            stat('Главный соперник', 'сила ' + Fmt.n(game.raidState('mainRival').power)) +
+            stat('USDT', Fmt.rate(s.usdt || 0), 'amber-text') +
           '</div>' +
         '</div>' +
         '<div class="pc-col">' +
@@ -913,7 +885,7 @@
     const s = game.state;
     const earned = game.sealsForRebirth();
     return (
-      sectionTitle('ЕЩЁ', 'Статистика, крипта, казна, инквизиция и настройки секты.') +
+      sectionTitle('ЕЩЁ', 'Персонажи, статистика, инквизиция, летопись и настройки секты.') +
       '<div class="panel ' + (earned > 0 ? 'amber' : '') + '">' +
         stat('Печатей Пакта', String(s.seals), 'amber-text') +
         stat('Перерождений', String(s.rebirths)) +
@@ -923,15 +895,13 @@
       '</div>' +
       '<div class="cards-grid">' +
       moreNav('stats', '📊', 'СТАТИСТИКА', 'Все показатели секты за всё время') +
+      moreNav('characters', '🎭', 'ПЕРСОНАЖИ', 'Скины лидеров, людей секты и соперников Дурака') +
       moreNav('fool', '🃏', 'ДУРАК', 'Карточная игра · побед: ' + game.state.foolProfile.wins + ' · серия: ' + game.state.foolProfile.streak) +
       moreNav('sect', '⛧', 'СЕКТА', 'Профиль секты и люди, вступившие в неё') +
       moreNav('achievements', '🏆', 'ДОСТИЖЕНИЯ', 'Взято: ' + s.claimedAchievements.length + ' из ' + DATA.ACHIEVEMENTS.length) +
       moreNav('chronicle', '📜', 'ЛЕТОПИСЬ', 'Последние события мира и секты') +
-      moreNav('crypt', '🔨', 'КРИПТА', 'Ковка артефактов за трофеи и влияние') +
-      moreNav('treasury', '💰', 'ТЁМНАЯ КАЗНА', 'Обмен влияния, трофеев и эссенции бездны') +
-      moreNav('market', '⚖', 'ЧЁРНЫЙ РЫНОК', 'Ежедневные лоты за трофеи и эссенцию') +
+      moreNav('market', '⚖', 'ЧЁРНЫЙ РЫНОК', 'Ежедневные лоты за USDT и влияние') +
       moreNav('inquisition', '🔎', 'ДЕЛА ИНКВИЗИЦИИ', 'Ересь в обращённых странах · дел: ' + s.heresyCases.length) +
-      moreNav('familiars', '🐈', 'ФАМИЛЬЯРЫ БЕЗДНЫ', 'Шесть фамильяров и их постоянные бонусы') +
       moreNav('settings', '⚙', 'НАСТРОЙКИ', 'Темы, звук, разрешение и полноэкранный режим') +
       '</div>'
     );
@@ -945,17 +915,24 @@
     const people = s.sectPeople || [];
     const cards = people.length
       ? people.map((person) => {
-          const hash = String(person.name || '').split('').reduce((a, c) => a + c.charCodeAt(0), 7);
-          const variant = hash % 4;
-          const roleName = variant === 3 ? 'Жрец' : variant === 2 ? 'Епископ' : 'Послушник';
+          const skin = game.sectSkin(person);
           const kind = window.DPCharacters ? window.DPCharacters.sectKind(person.name || person.id) : 'cultist';
+          const stageName = game.personStageName(person.stage || 0);
+          const stageCost = game.personStageCost(person);
+          const skillCost = game.personSkillCost(person);
+          const canStage = (person.stage || 0) < 9 && s.influence >= stageCost;
+          const canSkill = (person.skillLevel || 0) < 5 && s.influence >= skillCost;
           return (
             '<div class="card">' +
               '<div class="row">' +
-                '<canvas class="sect-portrait" data-person-kind="' + kind + '" width="52" height="62" aria-hidden="true"></canvas>' +
+                '<canvas class="sect-portrait" data-person-kind="' + kind + '" data-hue="' + (skin.hue || 0) + '" data-overlay="' + (skin.overlay || 0) + '" width="52" height="62" aria-hidden="true"></canvas>' +
                 '<div class="grow">' +
                   '<div class="small bone">' + esc(person.name) + '</div>' +
-                  '<div class="tiny amber-text">' + roleName + ' · в секте с ' + Fmt.date(person.joinedAt || s.startedAt) + '</div>' +
+                  '<div class="tiny amber-text">' + esc(stageName) + ' · навык ' + (person.skillLevel || 0) + '/5 · скин: ' + esc(skin.name) + '</div>' +
+                  '<div class="row" style="gap:4px;margin-top:4px">' +
+                    '<button class="btn small-btn" data-act="person-stage" data-id="' + esc(person.id) + '"' + (canStage ? '' : ' disabled') + '>СТУПЕНЬ<span class="sub">' + Fmt.n(stageCost) + ' вл.</span></button>' +
+                    '<button class="btn small-btn" data-act="person-skill" data-id="' + esc(person.id) + '"' + (canSkill ? '' : ' disabled') + '>НАВЫК<span class="sub">' + Fmt.n(skillCost) + ' вл.</span></button>' +
+                  '</div>' +
                 '</div>' +
                 '<span class="badge">ВЕРЕН</span>' +
               '</div>' +
@@ -964,20 +941,23 @@
         }).join('')
       : '<div class="panel small muted full-span">В секте пока нет людей. Они приходят по мере роста паствы.</div>';
     const p = themeDef().palette;
+    const leader = game.leaderDef(s.selectedLeaderId);
+    const leaderSkin = game.leaderSkin(s.selectedLeaderId, s.selectedLeaderSkinId);
     return (
-      sectionTitle('СЕКТА', 'Штаб общины: вера, люди и порядок. Люди приходят по мере роста паствы.') +
+      sectionTitle('СЕКТА', 'Штаб общины: вера, люди и порядок. В секте не больше десяти избранных, и уходят они редко.') +
       '<div class="panel amber">' +
         '<div class="row">' +
-          '<span class="hydrated-icon">' + icon(PX && PX.motifName ? PX.motifName(s.theme) : 'flame', 26, p.amberHi) + '</span>' +
+          '<canvas class="sect-portrait" data-person-kind="' + (leader.kind || 'cultist') + '" data-hue="' + (leaderSkin.hue || 0) + '" data-overlay="' + (leaderSkin.overlay || 0) + '" width="52" height="62" aria-hidden="true"></canvas>' +
           '<div class="grow">' +
             '<div class="small bone">СЕКТА «ТЁМНЫЙ ПАКТ»' + notifBadge('sect.people') + '</div>' +
+            '<div class="tiny muted">Покровитель: ' + esc(leader.name) + ' · ' + esc(leaderSkin.name) + '</div>' +
             '<div class="tiny muted">Основана ' + Fmt.duration(s.playSeconds) + ' назад · вера и порядок под Пактом</div>' +
           '</div>' +
         '</div>' +
         '<div class="grid3" style="margin-top:10px">' +
           '<div class="panel" style="padding:8px">' + stat('ЛЮДИ', people.length + ' из ' + game.sectPeopleLimit(), 'amber-text') + '</div>' +
           '<div class="panel" style="padding:8px">' + stat('ОБРАЩЕНО СТРАН', s.ownedCountries.length + ' из ' + DATA.COUNTRIES.length) + '</div>' +
-          '<div class="panel" style="padding:8px">' + stat('ТРОФЕИ', String(s.raidTrophies)) + '</div>' +
+          '<div class="panel" style="padding:8px">' + stat('USDT', Fmt.rate(s.usdt || 0), 'amber-text') + '</div>' +
         '</div>' +
       '</div>' +
       '<div class="cards-grid compact">' + cards + '</div>'
@@ -1041,7 +1021,7 @@
     return (
       modalHead('ЗНАМЕНИЕ ДНЯ') +
       '<div class="panel amber">' +
-        stat('Эссенции', String(s.abyssEssence), 'amber-text') +
+        stat('USDT', Fmt.rate(s.usdt || 0), 'amber-text') +
         stat('Новые знамения через', Fmt.clock(game.secondsUntilNextDay())) +
       '</div>' +
       cards +
@@ -1123,7 +1103,7 @@
   function modalReliquary() {
     const s = game.state;
     const found = Object.keys(s.shrineInventory || {}).length;
-    const bonusRows = [['income', 'Доход'], ['raid', 'Сила рейдов'], ['inquisition', 'Шанс инквизиции'], ['events', 'Награды событий']]
+    const bonusRows = [['income', 'Доход'], ['raid', 'Сила проповеди'], ['inquisition', 'Шанс инквизиции'], ['events', 'Награды событий']]
       .map(([kind, title]) => {
         const value = game.reliquaryBonus(kind);
         if (value <= 0) return '';
@@ -1155,12 +1135,12 @@
       }
       if (owned && upgradeCost !== null) {
         const can = game.canUpgradeShrine(def.id);
-        actions += '<button class="btn ' + (can ? '' : 'panel-btn') + ' small-btn" style="padding:4px;font-size:8px" data-act="upgrade-shrine" data-id="' + def.id + '"' + (can ? '' : ' disabled') + '>УСИЛИТЬ<span class="sub">' + upgradeCost + ' эсс.</span></button>';
+        actions += '<button class="btn ' + (can ? '' : 'panel-btn') + ' small-btn" style="padding:4px;font-size:8px" data-act="upgrade-shrine" data-id="' + def.id + '"' + (can ? '' : ' disabled') + '>УСИЛИТЬ<span class="sub">' + Fmt.n(upgradeCost) + ' вл.</span></button>';
       } else if (owned) {
         actions += '<div class="tiny amber-text">МАКС. УРОВЕНЬ</div>';
       }
       if (game.canDismantleShrine(def.id)) {
-        actions += '<button class="btn panel-btn small-btn" style="padding:4px;font-size:8px" data-act="dismantle-shrine" data-id="' + def.id + '">РАЗОБРАТЬ<span class="sub">+' + def.dismantle + ' эсс.</span></button>';
+        actions += '<button class="btn panel-btn small-btn" style="padding:4px;font-size:8px" data-act="dismantle-shrine" data-id="' + def.id + '">РАЗОБРАТЬ<span class="sub">+' + Fmt.n((def.dismantle || 2) * (DATA.SHRINE_DISMANTLE_INFLUENCE_PER_POINT || 12000)) + ' вл.</span></button>';
       }
       return (
         '<div class="shrine-card ' + (inserted ? 'inserted' : owned ? 'owned' : 'missing') + '">' +
@@ -1178,12 +1158,12 @@
     return (
       modalHead('РЕЛИКВАРИЙ') +
       '<div class="panel amber">' +
-        '<div class="row"><span style="font-size:20px">📦</span><div class="grow"><div class="small amber-text">Эссенции: ' + s.abyssEssence + '</div><div class="tiny muted">Святынь найдено: ' + found + ' из ' + DATA.SHRINES.length + ' · слотов занято: ' + game.state.reliquarySlots.filter((x) => x).length + ' из 4</div></div></div>' +
+        '<div class="row"><span style="font-size:20px">📦</span><div class="grow"><div class="small amber-text">Влияние: ' + Fmt.n(s.influence) + '</div><div class="tiny muted">Святынь найдено: ' + found + ' из ' + DATA.SHRINES.length + ' · слотов занято: ' + game.state.reliquarySlots.filter((x) => x).length + ' из 4</div></div></div>' +
         bonusRows +
       '</div>' +
       '<div class="small muted">СЛОТЫ РЕЛИКВАРИЯ</div>' +
       '<div class="grid2">' + slots + '</div>' +
-      '<div class="tiny muted">Нажми на занятый слот, чтобы вынуть святыню. Святыни выпадают из испытаний бездны, дел инквизиции и знамений.</div>' +
+      '<div class="tiny muted">Нажми на занятый слот, чтобы вынуть святыню. Святыни выпадают из дел инквизиции, знамений, чёрного рынка и наград.</div>' +
       '<div class="small muted">СВЯТЫНИ</div>' +
       '<div class="grid3">' + cards + '</div>' +
       modalClose()
@@ -1440,14 +1420,14 @@
   function cathedralEffectText(def) {
     const pct = Fmt.rate(def.bonusPerStage * 100);
     if (def.effect === 'income') return '+' + pct + '% ко всему доходу за стадию';
-    if (def.effect === 'raidPower') return '+' + pct + '% к силе рейдов за стадию';
+    if (def.effect === 'raidPower') return '+' + pct + '% к силе проповеди за стадию';
     return '+' + pct + '% к эффективности операций в странах за стадию';
   }
 
   function cathedralEffectLine(def, stage) {
     const value = Fmt.rate(def.bonusPerStage * stage * 100);
     if (def.effect === 'income') return '+' + value + '% ко всему доходу';
-    if (def.effect === 'raidPower') return '+' + value + '% к силе рейдов';
+    if (def.effect === 'raidPower') return '+' + value + '% к силе проповеди';
     return '+' + value + '% к эффективности операций';
   }
 
@@ -1496,7 +1476,7 @@
         '<div class="row"><span style="font-size:24px">⛪</span><div class="grow"><div class="small amber-text">Возведено соборов: ' + game.cathedralBuiltCount + ' из ' + DATA.CATHEDRALS.length + '</div><div class="tiny muted">Соборы открываются после полного обращения страны во всех сферах. Каждая стадия даёт постоянный глобальный множитель.</div></div></div>' +
         '<div class="divider"></div>' +
         stat('Бонус к доходу', '+' + Fmt.rate((game.cathedralIncomeMultiplier - 1) * 100) + '%') +
-        stat('Бонус к силе рейдов', '+' + Fmt.rate((game.cathedralRaidMultiplier - 1) * 100) + '%') +
+        stat('Бонус к силе проповеди', '+' + Fmt.rate((game.cathedralRaidMultiplier - 1) * 100) + '%') +
         stat('Бонус к эффективности сфер', '+' + Fmt.rate(game.cathedralSphereEfficiencyAdd * 100) + '%') +
       '</div>' +
       '<div class="cards-grid">' + cards + '</div>' +
@@ -1538,7 +1518,7 @@
         '<div class="card ' + (progress ? 'amber' : '') + '">' +
           '<div class="row"><span style="font-size:16px">🚶</span><div class="small bone grow">' + esc(fromName) + ' → ' + esc(toName) + '</div></div>' +
           '<div class="tiny muted">В пути: ' + Fmt.clock(route.duration) + '</div>' +
-          '<div class="tiny amber-text">Награда: +' + Fmt.n(route.influenceReward) + ' влияния · эссенция бездны +' + route.essenceReward + '</div>' +
+          '<div class="tiny amber-text">Награда: +' + Fmt.n(route.influenceReward) + ' влияния · +' + Fmt.rate(route.usdtReward || 0) + ' USDT</div>' +
           status +
         '</div>'
       );
@@ -1546,7 +1526,7 @@
     return (
       modalHead('ПАЛОМНИЧЕСТВО') +
       '<div class="panel amber" style="text-align:center">' +
-        '<div class="small muted">Возведённые соборы притягивают паломников. Одновременно в пути до ' + maxActive + ' групп; маршруты требуют влияния, идут минуты и приносят эссенцию бездны и приток влияния.</div>' +
+        '<div class="small muted">Возведённые соборы притягивают паломников. Одновременно в пути до ' + maxActive + ' групп; маршруты требуют влияния, идут минуты и приносят USDT и приток влияния.</div>' +
         '<canvas id="pilgrimage-canvas" class="pilgrimage-canvas" width="640" height="' + schemeHeight + '"></canvas>' +
         '<div class="tiny muted">Схема паломнических путей между возведёнными соборами</div>' +
       '</div>' +
@@ -1915,9 +1895,10 @@
         stat('Сфер под контролем', game.controlledSphereCount + ' из ' + (DATA.COUNTRIES.length * DATA.SPHERES.length)) +
         stat('Медиа-охват', Fmt.n(game.mediaReach)) +
         stat('Звёзд завербовано', String(game.starsTotalLevels)) +
-        stat('Сила рейдов', Fmt.n(game.raidPower)) +
-        stat('Побед / поражений в рейдах', s.totalRaidsWon + ' / ' + s.totalRaidsLost) +
-        stat('Разгромлено сект', String(s.totalRaidsDefeated)) +
+        stat('Сила проповеди', Fmt.n(game.tapValue)) +
+        stat('Людей в секте', s.sectPeople.length + ' из ' + game.sectPeopleLimit()) +
+        stat('Покровитель секты', esc(game.leaderDef(s.selectedLeaderId).name)) +
+        stat('USDT', Fmt.rate(s.usdt || 0), 'amber-text') +
         stat('Трофеи', String(s.raidTrophies)) +
         stat('Реликвий собрано', s.collectedRelics.length + ' из ' + DATA.RELICS.length) +
         stat('Перерождений', String(s.rebirths)) +
@@ -1935,22 +1916,64 @@
     const titles = game.achievementTitles();
     const badges = game.achievementBadges();
     const people = s.sectPeople.length
-      ? s.sectPeople.map((p) => '<div class="card"><div class="row"><span>👤</span><span class="small bone">' + esc(p.name) + '</span></div></div>').join('')
+      ? s.sectPeople.map((p) => {
+          const skin = game.sectSkin(p);
+          return '<div class="card"><div class="row"><span>👤</span><div class="grow"><div class="small bone">' + esc(p.name) + '</div><div class="tiny amber-text">' + esc(game.personStageName(p.stage || 0)) + ' · навык ' + (p.skillLevel || 0) + '/5 · ' + esc(skin.name) + '</div></div></div></div>';
+        }).join('')
       : '<div class="panel small muted">В секте пока нет людей. Они приходят по мере роста паствы.</div>';
     return (
       modalHead('СЕКТА «ТЁМНЫЙ ПАКТ»') +
       '<div class="panel amber">' +
         stat('Основана', Fmt.duration(s.playSeconds) + ' назад') +
         stat('Людей в секте', s.sectPeople.length + ' из ' + game.sectPeopleLimit()) +
+        stat('Покровитель', esc(game.leaderDef(s.selectedLeaderId).name) + ' · ' + esc(game.leaderSkin(s.selectedLeaderId, s.selectedLeaderSkinId).name)) +
         stat('Обращённых стран', s.ownedCountries.length + ' из ' + DATA.COUNTRIES.length) +
-        stat('Военных трофеев', String(s.raidTrophies)) +
         (titles.length ? stat('Титулы', titles.join(' · '), 'amber-text') : '') +
         (badges.length
           ? '<div class="tiny muted" style="margin-top:4px">Значки достижений: ' + badges.map((b) => b.rewardBadge + ' ' + esc(b.rewardBadgeName)).join(' · ') + '</div>'
           : '') +
       '</div>' +
-      '<div class="tiny muted">Если храм не защищён оберегом, во время облавы из секты может уйти один человек.</div>' +
+      '<div class="tiny muted">В секте не больше десяти избранных. Люди покидают её редко.</div>' +
       people +
+      modalClose()
+    );
+  }
+
+  function modalCharacters() {
+    const s = game.state;
+    const leader = game.leaderDef(s.selectedLeaderId);
+    const lSkin = game.leaderSkin(s.selectedLeaderId, s.selectedLeaderSkinId);
+    const leaderButtons = DATA.LEADERS.map((l) => (
+      '<button class="btn small-btn ' + (l.id === leader.id ? '' : 'panel-btn') + '" data-act="select-leader" data-id="' + l.id + '">' + l.icon + ' ' + esc(l.name) + '</button>'
+    )).join('');
+    const leaderSkins = leader.skins.map((sk) => (
+      '<button class="btn small-btn ' + (sk.id === lSkin.id ? '' : 'panel-btn') + '" data-act="leader-skin" data-id="' + leader.id + '" data-skin="' + sk.id + '">' + esc(sk.name) + '</button>'
+    )).join('');
+    const durakRows = DATA.FOOL_CHARACTERS.map((ch) => {
+      const current = game.durakSkin(ch.id);
+      const buttons = game.durakSkins(ch.id).map((sk) => (
+        '<button class="btn small-btn ' + (sk.id === current.id ? '' : 'panel-btn') + '" data-act="durak-skin" data-id="' + ch.id + '" data-skin="' + sk.id + '">' + esc(sk.name) + '</button>'
+      )).join('');
+      return '<div class="card"><div class="small bone">' + esc(ch.name) + ' · ' + esc(ch.title) + '</div><div class="tiny muted">' + esc(current.desc) + '</div><div class="row" style="gap:4px;margin-top:5px;flex-wrap:wrap">' + buttons + '</div></div>';
+    }).join('');
+    const sectRows = (s.sectPeople || []).length
+      ? s.sectPeople.map((person) => {
+          const current = game.sectSkin(person);
+          const buttons = game.sectSkins(person).map((sk) => (
+            '<button class="btn small-btn ' + (sk.id === current.id ? '' : 'panel-btn') + '" data-act="person-skin" data-id="' + esc(person.id) + '" data-skin="' + sk.id + '">' + esc(sk.name) + '</button>'
+          )).join('');
+          return '<div class="card"><div class="small bone">' + esc(person.name) + ' · ' + esc(game.personStageName(person.stage || 0)) + '</div><div class="tiny muted">' + esc(current.desc) + '</div><div class="row" style="gap:4px;margin-top:5px;flex-wrap:wrap">' + buttons + '</div></div>';
+        }).join('')
+      : '<div class="panel small muted">Люди появятся в секте по мере роста паствы.</div>';
+    return (
+      modalHead('ПЕРСОНАЖИ') +
+      '<div class="panel amber">' +
+        '<div class="row"><span style="font-size:22px">' + leader.icon + '</span><div class="grow"><div class="small bone">' + esc(leader.name) + '</div><div class="tiny amber-text">' + esc(leader.title) + ' · ' + esc(lSkin.name) + '</div><div class="tiny muted">' + esc(leader.bio) + '</div></div></div>' +
+      '</div>' +
+      '<div class="small muted">ЛИДЕРЫ СЕКТ</div><div class="row" style="gap:4px;flex-wrap:wrap">' + leaderButtons + '</div>' +
+      '<div class="small muted" style="margin-top:6px">СКИНЫ ЛИДЕРА</div><div class="row" style="gap:4px;flex-wrap:wrap">' + leaderSkins + '</div>' +
+      '<div class="small muted" style="margin-top:8px">СОПЕРНИКИ ДУРАКА</div>' + durakRows +
+      '<div class="small muted" style="margin-top:8px">ЛЮДИ СЕКТЫ</div>' + sectRows +
       modalClose()
     );
   }
@@ -2010,15 +2033,15 @@
           '<div class="row"><span style="font-size:20px">' + l.icon + '</span><div class="grow"><div class="small bone">' + esc(l.name) + '</div><div class="tiny muted">' + esc(l.desc) + '</div></div></div>' +
           (bought
             ? '<div class="badge">КУПЛЕНО</div>'
-            : '<button class="btn small-btn" data-act="market-buy" data-id="' + l.id + '"' + (can ? '' : ' disabled') + '>КУПИТЬ<span class="sub">' + l.price + (l.pay === 'essence' ? ' эссенции' : ' трофеев') + '</span></button>') +
+            : '<button class="btn small-btn" data-act="market-buy" data-id="' + l.id + '"' + (can ? '' : ' disabled') + '>КУПИТЬ<span class="sub">' + Fmt.n(l.price) + (l.pay === 'usdt' ? ' USDT' : ' влияния') + '</span></button>') +
         '</div>'
       );
     }).join('');
     return (
       modalHead('ЧЁРНЫЙ РЫНОК') +
       '<div class="panel amber">' +
-        stat('Трофеи', String(s.raidTrophies)) +
-        stat('Эссенции', String(s.abyssEssence)) +
+        stat('USDT', Fmt.rate(s.usdt || 0), 'amber-text') +
+        stat('Влияние', Fmt.n(s.influence)) +
         stat('Новые лоты через', Fmt.clock(game.marketDaysUntilReset())) +
       '</div>' +
       lots +
@@ -2223,7 +2246,7 @@
     if (def.id === 'souls') return 'Доход учеников ×' + Fmt.rate(Math.pow(1.5, lvl));
     if (def.id === 'capital') return lvl === 0 ? 'Старт: без влияния' : 'Старт: ' + Fmt.n(Math.pow(10, 2 * lvl + 1)) + ' влияния';
     if (def.id === 'media') return 'Доход СМИ ×' + Fmt.rate(Math.pow(1.5, lvl));
-    if (def.id === 'war') return 'Сила рейдов ×' + Fmt.rate(Math.pow(1.5, lvl));
+    if (def.id === 'war') return 'Сила проповедей ×' + Fmt.rate(Math.pow(1.5, lvl));
     return '';
   }
 
@@ -2253,7 +2276,7 @@
         stat('Влияние за забег', Fmt.n(s.runInfluence)) +
         stat('Перерождение принесёт', earned > 0 ? '+' + earned + ' печатей' : 'нужно 1М влияния за забег') +
       '</div>' +
-      '<div class="tiny muted">Перерождение сбрасывает улучшения, страны, сферы, миссии и доход, но оставляет печати, реликвии, реликварий, бездну, фамильяров, крипту и достижения.</div>' +
+      '<div class="tiny muted">Перерождение сбрасывает улучшения, страны, сферы, миссии и доход, но оставляет печати, реликвии, реликварий, скины и достижения.</div>' +
       (earned > 0
         ? (ui.rebirthConfirm
             ? '<button class="btn" data-act="rebirth-step">ТОЧНО ПЕРЕРОДИТЬСЯ?<span class="sub">сбросить забег и получить ' + earned + ' печатей</span></button>'
@@ -2784,6 +2807,7 @@
       case 'abyssTrials': return modalAbyssTrials();
       case 'stats': return modalStats();
       case 'sect': return modalSect();
+      case 'characters': return modalCharacters();
       case 'crypt': return modalCrypt();
       case 'treasury': return modalTreasury();
       case 'market': return modalMarket();
@@ -3304,7 +3328,8 @@
         if (ctx && window.DPCharacters) {
           ctx.fillStyle = '#120b17';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
-          window.DPCharacters.draw(ctx, canvas.getAttribute('data-person-kind'), canvas.width, canvas.height);
+          window.DPCharacters.draw(ctx, canvas.getAttribute('data-person-kind'), canvas.width, canvas.height,
+            Number(canvas.getAttribute('data-hue')) || 0, Number(canvas.getAttribute('data-overlay')) || 0);
         }
       });
     }
@@ -3486,7 +3511,9 @@
     ctx.fillStyle = '#120b17';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (window.DPCharacters) {
-      window.DPCharacters.draw(ctx, window.DPCharacters.foolKind(id), canvas.width, canvas.height);
+      const skin = game.durakSkin(id);
+      window.DPCharacters.draw(ctx, window.DPCharacters.foolKind(id), canvas.width, canvas.height,
+        skin.hue || 0, skin.overlay || 0);
       return;
     }
     const p = themeDef().palette;
@@ -3540,6 +3567,32 @@
     }
   }
 
+  function renderRewardBanner() {
+    const app = document.getElementById('app');
+    if (!app) return;
+    let root = document.getElementById('reward-banner-root');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'reward-banner-root';
+      root.className = 'reward-banner-root';
+      app.appendChild(root);
+    }
+    const offers = (game.state && game.state.rewardOffers) || [];
+    const offer = offers[0];
+    if (!offer) { root.innerHTML = ''; return; }
+    const count = offers.length;
+    const icons = { influence: '🔥', usdt: '💵', followers: '👥', relic: '📦', tapBoost: '🔥', incomeBoost: '📈' };
+    root.innerHTML =
+      '<div class="reward-banner">' +
+        '<div class="row">' +
+          '<span style="font-size:20px">' + (icons[offer.kind] || '🎁') + '</span>' +
+          '<div class="grow"><div class="small amber-text">' + esc(game.rewardOfferTitle(offer).toUpperCase()) + (count > 1 ? ' +' + (count - 1) : '') + '</div>' +
+          '<div class="tiny bone">' + esc(game.rewardOfferDetail(offer)) + '</div></div>' +
+        '</div>' +
+        '<button class="btn small-btn" data-act="claim-reward" data-id="' + esc(offer.id) + '">ЗАБРАТЬ</button>' +
+      '</div>';
+  }
+
   function render() {
     applyTheme();
     const tabChanged = ui._renderedTab !== ui.tab;
@@ -3561,6 +3614,7 @@
     hydrateIcons(scroll);
     drawCanvases();
     renderModal();
+    renderRewardBanner();
   }
 
   // ---------- Звук (простой WebAudio) ----------
@@ -3654,6 +3708,27 @@
       }
       case 'hire-acolyte':
         if (game.hireAcolyte()) { soundTap(); render(); }
+        break;
+      case 'claim-reward':
+        if (game.claimRewardOffer(el.dataset.id)) { soundBell(); toast('Награда получена'); render(); }
+        break;
+      case 'person-stage':
+        if (game.trainPersonStage(el.dataset.id)) { soundTap(); toast('Ступень повышена'); render(); }
+        break;
+      case 'person-skill':
+        if (game.trainPersonSkill(el.dataset.id)) { soundTap(); toast('Навык освоен'); render(); }
+        break;
+      case 'person-skin':
+        if (game.setPersonSkin(el.dataset.id, el.dataset.skin)) { soundTap(); render(); }
+        break;
+      case 'select-leader':
+        if (game.setLeader(el.dataset.id, null)) { soundBell(); toast('Покровитель выбран'); render(); }
+        break;
+      case 'leader-skin':
+        if (game.setLeader(el.dataset.id, el.dataset.skin)) { soundTap(); render(); }
+        break;
+      case 'durak-skin':
+        if (game.setDurakSkin(el.dataset.id, el.dataset.skin)) { soundTap(); render(); }
         break;
       case 'buy-order': {
         const id = el.dataset.id;

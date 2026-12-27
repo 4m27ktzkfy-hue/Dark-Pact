@@ -43,19 +43,19 @@ struct OrderDef: Identifiable {
 
     static let all: [OrderDef] = [
         OrderDef(id: .inquisitors, name: "Инквизиторы",
-                 desc: "Идут впереди рейдов и выжигают чужую веру.",
-                 symbol: "shield.fill", tint: .inkRedBright,
-                 bonusPerLevel: 0.10, bonusText: "к силе рейдов",
-                 baseCost: 3_000, growth: 1.90, maxLevel: 5, membersPerLevel: 25),
+                 desc: "Их пламенные речи зажигают паству быстрее любого алтаря.",
+                 symbol: "flame.fill", tint: .inkRedBright,
+                 bonusPerLevel: 0.10, bonusText: "к силе проповеди",
+                 baseCost: 1_500, growth: 1.40, maxLevel: 5, membersPerLevel: 25),
         OrderDef(id: .missionaries, name: "Миссионеры",
                  desc: "Обращают кварталы быстрее, чем ты успеваешь считать.",
                  symbol: "person.3.fill", tint: .inkAmber,
                  bonusPerLevel: 0.15, bonusText: "к ученикам в секунду",
-                 baseCost: 4_500, growth: 1.90, maxLevel: 5, membersPerLevel: 25),
+                 baseCost: 2_200, growth: 1.40, maxLevel: 5, membersPerLevel: 25),
         OrderDef(id: .preachers, name: "Проповедники",
                  desc: "Их голос звучит громче, чем у самого алтаря.",
                  symbol: "flame.fill", tint: .inkAmberHi,
                  bonusPerLevel: 0.08, bonusText: "к силе проповеди",
-                 baseCost: 2_500, growth: 1.90, maxLevel: 5, membersPerLevel: 25),
+                 baseCost: 1_000, growth: 1.40, maxLevel: 5, membersPerLevel: 25),
     ]
 }

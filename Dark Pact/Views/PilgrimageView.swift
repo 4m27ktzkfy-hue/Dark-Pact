@@ -143,7 +143,7 @@ struct PilgrimageView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     SectionHeader(title: "ПАЛОМНИЧЕСТВО",
-                                  subtitle: "Возведённые соборы притягивают паломников. Одновременно в пути до трёх групп; маршруты требуют влияния, идут несколько минут и приносят эссенцию бездны и приток влияния.")
+                                  subtitle: "Возведённые соборы притягивают паломников. Одновременно в пути до трёх групп; маршруты требуют влияния, идут несколько минут и приносят USDT и приток влияния.")
                     schemePanel
                     if routes.isEmpty {
                         Text("Для паломничества нужно два возведённых собора.")
@@ -223,7 +223,7 @@ struct PilgrimRouteCard: View {
             Text("В пути: \(Fmt.clock(route.duration))")
                 .font(.pixel(10))
                 .foregroundColor(.inkDim)
-            Text("Награда: +\(Fmt.n(route.influenceReward)) влияния · эссенция бездны +\(route.essenceReward)")
+            Text("Награда: +\(Fmt.n(route.influenceReward)) влияния · +\(Fmt.rate(route.usdtReward)) USDT")
                 .font(.pixel(10, weight: .heavy))
                 .foregroundColor(.inkAmberHi.opacity(0.9))
 

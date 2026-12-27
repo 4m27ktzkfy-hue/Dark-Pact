@@ -81,17 +81,17 @@ enum GameTheme: String, CaseIterable, Identifiable {
         case .venomSilk:
             return game.capturedCountryCount >= 1 || game.countryCount >= 3
         case .frostObelisk:
-            return game.capturedCountryCount >= 3 || game.raidTrophies >= 5
+            return game.capturedCountryCount >= 3 || game.collectedRelics.count >= 4
         case .goldenHorde:
             return game.finaleUnlocked || game.capturedCountryCount >= 6
         case .bloodMoon:
             return game.countryCount >= 5 || game.totalInfluence >= 5_000_000
         case .emberForge:
-            return game.cathedralBuiltCount >= 1 || game.raidTrophies >= 8
+            return game.cathedralBuiltCount >= 1 || game.collectedRelics.count >= 6
         case .abyssVoid:
-            return game.abyssEssence >= 5 || game.abyssTrialFloor >= 3 || game.abyssTrialCycle >= 1
+            return game.totalInfluence >= 50_000_000 || game.sectRankIndex >= 5
         case .plagueGarden:
-            return game.sectPeople.count >= 15 || game.sectRankIndex >= 4
+            return game.sectPeople.count >= 8 || game.sectRankIndex >= 4
         case .sunkenTemple:
             return game.pilgrimageUnlocked || game.countryCount >= 8
         }
@@ -102,12 +102,12 @@ enum GameTheme: String, CaseIterable, Identifiable {
         case .crimsonPact: return "Доступна с начала"
         case .ashBone: return "Откроется при 100К влияния или первом перерождении"
         case .venomSilk: return "Откроется, когда под Пактом будет первая страна (или 3 страны начнут обращение)"
-        case .frostObelisk: return "Откроется за 3 страны под Пактом или 5 военных трофеев"
+        case .frostObelisk: return "Откроется за 3 страны под Пактом или 4 реликвии"
         case .goldenHorde: return "Откроется за финал «Земля под Пактом» или 6 стран под Пактом"
         case .bloodMoon: return "Откроется при 5 странах под началом или 5М всего влияния"
-        case .emberForge: return "Откроется после постройки первого собора или 8 трофеев"
-        case .abyssVoid: return "Откроется за 5 эссенции бездны, 3 этажа испытаний или пройденный цикл"
-        case .plagueGarden: return "Откроется при 15 людях в секте или ранге «Тёмная секта»"
+        case .emberForge: return "Откроется после постройки первого собора или 6 реликвий"
+        case .abyssVoid: return "Откроется при 50М всего влияния или ранге «Орден Пакта»"
+        case .plagueGarden: return "Откроется при 8 людях в секте или ранге «Тёмная секта»"
         case .sunkenTemple: return "Откроется с паломничеством или 8 странами под началом"
         }
     }

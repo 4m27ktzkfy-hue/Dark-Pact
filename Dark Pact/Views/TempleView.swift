@@ -34,8 +34,6 @@ struct TempleView: View {
                         .frame(height: 156)
                     tapInfo
                     incomePanel
-                    templeDefensePanel
-                    sectCursesPanel
                     HStack(spacing: 8) {
                         calendarButton
                         broadcastButton
@@ -417,8 +415,10 @@ struct TempleView: View {
         let warBoost = game.rivalWarBoost
         let omenIncome = game.omenIncomeActive
         let omenTap = game.omenTapActive
+        let rewardTap = game.rewardTapBoostActive
+        let rewardIncome = game.rewardIncomeBoostActive
         let beyondIncome = game.beyondIncomeMultiplier != 1
-        if !actives.isEmpty || warBoost > 1 || omenIncome || omenTap || beyondIncome {
+        if !actives.isEmpty || warBoost > 1 || omenIncome || omenTap || rewardTap || rewardIncome || beyondIncome {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(actives) { def in
@@ -475,6 +475,38 @@ struct TempleView: View {
                                     .font(.pixel(9))
                                     .foregroundColor(.inkAmberHi)
                                 Text("Тень на карте ×2 · \(Fmt.clock(game.omenTapRemaining))")
+                                    .font(.pixel(9, weight: .heavy))
+                                    .foregroundColor(.inkAmberHi)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Color.inkPurple.opacity(0.8))
+                            .cornerRadius(2)
+                        }
+                    }
+                    if rewardTap {
+                        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                            HStack(spacing: 4) {
+                                Image(systemName: "flame.fill")
+                                    .font(.pixel(9))
+                                    .foregroundColor(.inkRedBright)
+                                Text("Пламя проповеди ×2 · \(Fmt.clock(game.rewardTapBoostRemaining))")
+                                    .font(.pixel(9, weight: .heavy))
+                                    .foregroundColor(.inkRedBright)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Color.inkPurple.opacity(0.8))
+                            .cornerRadius(2)
+                        }
+                    }
+                    if rewardIncome {
+                        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                            HStack(spacing: 4) {
+                                Image(systemName: "chart.line.uptrend.xyaxis")
+                                    .font(.pixel(9))
+                                    .foregroundColor(.inkAmberHi)
+                                Text("Волна изобилия ×2 · \(Fmt.clock(game.rewardIncomeBoostRemaining))")
                                     .font(.pixel(9, weight: .heavy))
                                     .foregroundColor(.inkAmberHi)
                             }

@@ -111,15 +111,15 @@ struct BuildingsView: View {
                 Spacer(minLength: 0)
             }
             Divider().background(Color.inkPurple.opacity(0.5))
-            StatRow(label: "Предел секты", value: "\(game.sectPeopleLimit) людей", valueColor: .inkAmberHi)
+            StatRow(label: "Людей в секте", value: "\(game.sectPeople.count) из \(game.sectPeopleLimit)", valueColor: .inkAmberHi)
             if let next = game.nextBuildingDef {
-                Text(nextBuildingSummary(next))
+                Text("Следующее сооружение «\(next.name)»: \(next.effectText().lowercased()).")
                     .font(.pixel(9, weight: .heavy))
                     .foregroundColor(.inkAmber)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Все сооружения возведены — секта вмещает \(game.sectPeopleLimit) людей.")
+                Text("Все сооружения возведены — секта окрепла, а её десять избранных получили все благословения.")
                     .font(.pixel(9, weight: .heavy))
                     .foregroundColor(.inkAmber)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -128,14 +128,6 @@ struct BuildingsView: View {
         .padding(10)
         .frame(maxWidth: .infinity)
         .pixelPanel(border: .inkAmber.opacity(0.7))
-    }
-
-    private func nextBuildingSummary(_ next: BuildingDef) -> String {
-        let gain = max(0, next.peopleLimitAfter - game.sectPeopleLimit)
-        if gain > 0 {
-            return "Следующее сооружение «\(next.name)» поднимет предел до \(next.peopleLimitAfter) (+\(gain) мест)."
-        }
-        return "Следующее сооружение «\(next.name)»: лимит до \(next.peopleLimitAfter) людей."
     }
 }
 
@@ -192,12 +184,6 @@ struct BuildingCard: View {
                 .foregroundColor(.inkAmberHi.opacity(built ? 1 : 0.85))
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
-
-            Text("Лимит людей: до \(def.peopleLimitAfter) (+\(def.peopleCapGain))")
-                .font(.pixel(9, weight: .heavy))
-                .foregroundColor(.inkAmberHi.opacity(unlocked ? 0.9 : 0.55))
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
 
             Spacer(minLength: 0)
 

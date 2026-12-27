@@ -219,9 +219,9 @@ struct BranchDetailView: View {
                             valueColor: .inkAmberHi)
                 }
                 if shelter > 0 {
-                    StatRow(label: "Убежище",
-                            value: "−\(Fmt.rate(min(75, Double(shelter) * 8)))% к скорости соперника",
-                            valueColor: .inkRedBright)
+                    StatRow(label: "Странноприимный дом",
+                            value: "+\(Fmt.rate(Double(shelter) * 5))% к притоку учеников",
+                            valueColor: .inkAmberHi)
                 }
                 if parish + printing + radio + school + shelter == 0 {
                     Text("Структуры пока не развиты — начни улучшение любой из них. Сам филиал уже даёт +\(Fmt.rate(GameState.branchIncomeBonus * 100))% к доходу страны.")
@@ -398,7 +398,7 @@ struct BranchStructureBranchRow: View {
         case .followers(let value):
             return "+\(Fmt.rate(value * Double(level) * 100))% к притоку учеников"
         case .rivalDefense(let value):
-            return "−\(Fmt.rate(value * Double(level) * 100))% к скорости соперника"
+            return "+\(Fmt.rate(value * Double(level) * 100))% к притоку учеников"
         }
     }
 

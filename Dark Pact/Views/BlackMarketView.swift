@@ -12,7 +12,7 @@ struct BlackMarketView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     SectionHeader(title: "ЧЁРНЫЙ РЫНОК",
-                                  subtitle: "Торговцы тьмы раз в сутки выкладывают четыре лота: реликвии и обмен ресурсов за трофеи или эссенцию бездны. Каждый лот можно купить один раз.")
+                                  subtitle: "Торговцы тьмы раз в сутки выкладывают четыре лота: влияние, USDT, паству и реликвии. Каждый лот можно купить один раз.")
                     headerPanel
                     activeEffectsSection
                     ForEach(BlackMarketLotDef.all) { lot in
@@ -39,7 +39,7 @@ struct BlackMarketView: View {
             HStack(spacing: 12) {
                 PixelIconBox(symbol: "cart.fill", tint: .inkAmberHi, size: 44)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Трофеи: \(game.raidTrophies) · Эссенции: \(game.abyssEssence)")
+                    Text("USDT: \(Fmt.rate(game.usdt)) · Влияние: \(Fmt.n(game.influence))")
                         .font(.pixel(13, weight: .heavy))
                         .foregroundColor(.inkAmberHi)
                         .lineLimit(1)
@@ -64,21 +64,13 @@ struct BlackMarketView: View {
     @ViewBuilder
     private var activeEffectsSection: some View {
         let incomeOn = game.blackMarketIncomeActive
-        let raidOn = game.blackMarketRaidActive
-        if incomeOn || raidOn {
+        if incomeOn {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 VStack(spacing: 8) {
                     SectionHeader(title: "АКТИВНЫЕ ЭФФЕКТЫ")
-                    if incomeOn {
-                        effectRow(symbol: "flame.fill",
-                                  text: "Кровавая свеча: ×2 ко всему доходу",
-                                  remain: game.blackMarketIncomeRemaining)
-                    }
-                    if raidOn {
-                        effectRow(symbol: "shield.fill",
-                                  text: "Печать террора: ×1,5 к силе рейдов",
-                                  remain: game.blackMarketRaidRemaining)
-                    }
+                    effectRow(symbol: "chart.line.uptrend.xyaxis",
+                              text: "Печать изобилия: ×2 ко всему доходу",
+                              remain: game.blackMarketIncomeRemaining)
                 }
             }
         }
@@ -151,7 +143,7 @@ private struct BlackMarketLotCard: View {
                                           text: canBuy ? .inkBackground : .inkDim))
             .disabled(!canBuy)
             if !bought && !canBuy {
-                Text(lot.priceKind == .trophies ? "Не хватает трофеев." : "Не хватает эссенции бездны.")
+                Text(lot.priceKind == .usdt ? "Не хватает USDT." : "Не хватает влияния.")
                     .font(.pixel(9))
                     .foregroundColor(.inkRed.opacity(0.95))
             }
@@ -183,29 +175,9 @@ private struct BlackMarketLotCard: View {
 
 private func lotPriceText(_ lot: BlackMarketLotDef) -> String {
     switch lot.priceKind {
-    case .trophies:
-        return "\(lot.price) \(trophyWord(lot.price))"
-    case .essence:
-        return "\(lot.price) \(essenceWord(lot.price))"
-    }
-}
-
-private func trophyWord(_ n: Int) -> String {
-    let mod100 = n % 100
-    if mod100 >= 12 && mod100 <= 14 { return "трофеев" }
-    switch n % 10 {
-    case 1: return "трофей"
-    case 2, 3, 4: return "трофея"
-    default: return "трофеев"
-    }
-}
-
-private func essenceWord(_ n: Int) -> String {
-    let mod100 = n % 100
-    if mod100 >= 12 && mod100 <= 14 { return "эссенций" }
-    switch n % 10 {
-    case 1: return "эссенция"
-    case 2, 3, 4: return "эссенции"
-    default: return "эссенций"
+    case .usdt:
+        return "\(Fmt.rate(Double(lot.price))) USDT"
+    case .influence:
+        return "\(Fmt.n(Double(lot.price))) влияния"
     }
 }

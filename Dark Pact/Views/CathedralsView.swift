@@ -119,7 +119,7 @@ struct CathedralsView: View {
             Divider().background(Color.inkPurple.opacity(0.5))
             StatRow(label: "Бонус к доходу",
                     value: "+\(Fmt.rate((game.cathedralIncomeMultiplier - 1) * 100))%")
-            StatRow(label: "Бонус к силе рейдов",
+            StatRow(label: "Бонус к силе проповеди",
                     value: "+\(Fmt.rate((game.cathedralRaidMultiplier - 1) * 100))%")
             StatRow(label: "Бонус к эффективности сфер",
                     value: "+\(Fmt.rate(game.cathedralSphereEfficiencyAdd * 100))%")

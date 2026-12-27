@@ -69,7 +69,7 @@ struct FoolTableSlot: Codable, Equatable, Identifiable {
 }
 
 enum FoolRewardKind: String, Codable {
-    case influence, followers, trophies, essence
+    case influence, followers, usdt
 }
 
 struct FoolReward: Equatable {
@@ -80,8 +80,7 @@ struct FoolReward: Equatable {
         switch kind {
         case .influence: return "+\(Fmt.n(Double(amount))) влияния"
         case .followers: return "+\(Fmt.n(Double(amount))) учеников"
-        case .trophies: return "+\(amount) \(amount == 1 ? "трофей" : amount < 5 ? "трофея" : "трофеев")"
-        case .essence: return "+\(amount) эссенции бездны"
+        case .usdt: return "+\(amount) USDT"
         }
     }
 }
@@ -143,7 +142,7 @@ struct FoolCharacter: Identifiable {
         FoolCharacter(
             id: "prov", name: "Толстяк Пров", title: "Купец из притона",
             bio: "Бойкий торговец, привыкший подкидывать всё, что плохо лежит, и не скупиться на атаку.",
-            rewardKind: .trophies, baseReward: 1,
+            rewardKind: .usdt, baseReward: 4,
             style: FoolAIStyle(title: "Азартный", addCards: 0.85, trumpUse: 0.55, transfer: 0.35),
             portrait: [
                 ".........",
@@ -168,7 +167,7 @@ struct FoolCharacter: Identifiable {
         FoolCharacter(
             id: "jester", name: "Пиковый Шут", title: "Шут без колоды",
             bio: "Хитрый шут обожает неожиданные переводы и любит пускать козыри в ход раньше срока.",
-            rewardKind: .essence, baseReward: 1,
+            rewardKind: .usdt, baseReward: 8,
             style: FoolAIStyle(title: "Хитрый", addCards: 0.55, trumpUse: 0.75, transfer: 0.75),
             portrait: [
                 "..a...a..",
@@ -355,6 +354,7 @@ struct FoolProfile: Codable, Equatable {
     var streak: Int = 0
     var bestStreak: Int = 0
     var winsByOpponent: [String: Int] = [:]
+    var opponentSkins: [String: String]?
 }
 
 // MARK: - Движок игры «Дурак»
@@ -383,10 +383,8 @@ extension GameState {
         case .followers:
             let mult = 1.0 + Double(min(5, max(0, streak))) * 0.2
             return FoolReward(kind: .followers, amount: max(1, Int((Double(character.baseReward) * mult).rounded())))
-        case .trophies:
-            return FoolReward(kind: .trophies, amount: character.baseReward + min(2, max(0, streak) / 2))
-        case .essence:
-            return FoolReward(kind: .essence, amount: character.baseReward + min(1, max(0, streak) / 3))
+        case .usdt:
+            return FoolReward(kind: .usdt, amount: character.baseReward + min(4, max(0, streak)))
         }
     }
 

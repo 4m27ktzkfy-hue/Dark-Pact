@@ -141,12 +141,8 @@ struct SectView: View {
         let moodText = hasPeople ? "\(Int(mood.rounded()))%" : "—"
         return VStack(spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: UIStyle.smallRadius).fill(Color.inkPanelHi)
-                    RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.8), lineWidth: 2)
-                    PixelGlyph(symbol: game.sectEmblem, tint: .inkAmberHi, size: 28)
-                }
-                .frame(width: 54, height: 54)
+                CharacterShowcase(kind: game.selectedLeader.spriteKind, accessory: nil,
+                                  skin: game.selectedLeaderSkin, size: 54)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(game.sectName.uppercased())
                         .font(.pixel(15, weight: .heavy))
@@ -158,6 +154,11 @@ struct SectView: View {
                         .foregroundColor(.inkDim)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
+                    Text("Покровитель: \(game.selectedLeader.name) · \(game.selectedLeaderSkin.name)")
+                        .font(.pixel(9, weight: .heavy))
+                        .foregroundColor(.inkAmber)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
                     HStack(spacing: 5) {
                         Image(systemName: rank.symbol)
                             .font(.pixel(9))
@@ -358,7 +359,7 @@ struct SectView: View {
                         .font(.pixel(12, weight: .heavy))
                         .foregroundColor(.inkBone)
                     Text(game.sectPeople.count >= game.sectPeopleLimit
-                         ? "Секта заполнена — новых людей не будет, пока не вырастет предел."
+                         ? "Секта заполнена — десять избранных уже с тобой."
                          : "Первый человек придёт, когда учеников станет \(Fmt.n(game.nextPersonFollowersNeeded)) или накопится \(Fmt.n(game.nextPersonInfluenceNeeded)) всего влияния.")
                         .font(.pixel(10))
                         .foregroundColor(.inkDim)
@@ -382,14 +383,7 @@ struct SectView: View {
     }
 
     private var nextBuildingLimitText: String {
-        guard let next = game.nextBuildingDef else {
-            return "Все сооружения построены: предел \(game.sectPeopleLimit) людей."
-        }
-        let gain = max(0, next.peopleLimitAfter - game.sectPeopleLimit)
-        if gain > 0 {
-            return "Следующее сооружение «\(next.name)»: +\(gain) мест (до \(next.peopleLimitAfter))."
-        }
-        return "Следующее сооружение «\(next.name)»: до \(next.peopleLimitAfter) мест."
+        "В секте может быть не больше \(game.sectPeopleLimit) избранных — люди уходят редко."
     }
 
     private var peopleCapNotice: some View {
@@ -407,7 +401,7 @@ struct SectView: View {
                 Spacer()
             }
             if isFull {
-                Text("Секта заполнена — новых людей не будет, пока не вырастет предел.")
+                Text("Секта заполнена — десять избранных уже с тобой.")
                     .font(.pixel(9))
                     .foregroundColor(.inkDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1886,6 +1880,35 @@ private struct PersonDetailView: View {
         let atRisk = person.faith < 30
         return VStack(spacing: 8) {
             CultistPortrait(person: person, width: 78)
+            let skins = CharacterCatalog.sectSkins(for: person)
+            let currentSkin = CharacterCatalog.sectSkin(person)
+            VStack(spacing: 4) {
+                Text("СКИН: \(currentSkin.name.uppercased())")
+                    .font(.pixel(8, weight: .heavy))
+                    .foregroundColor(.inkAmberHi)
+                HStack(spacing: 5) {
+                    ForEach(skins) { skin in
+                        let selected = skin.id == currentSkin.id
+                        Button {
+                            game.setPersonSkin(person.id, skinID: skin.id)
+                        } label: {
+                            Text(skin.name)
+                                .font(.pixel(8, weight: .heavy))
+                                .foregroundColor(selected ? .inkBone : .inkDim)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .background(selected ? Color.inkRed : Color.inkPanelHi)
+                                .cornerRadius(UIStyle.smallRadius)
+                                .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
+                                    .stroke(selected ? Color.inkAmberHi : Color.inkPurple.opacity(0.5),
+                                            lineWidth: selected ? 2 : 1))
+                        }
+                        .buttonStyle(PixelPressStyle())
+                    }
+                }
+            }
             Text(person.name)
                 .font(.pixel(17, weight: .heavy))
                 .foregroundColor(.inkBone)

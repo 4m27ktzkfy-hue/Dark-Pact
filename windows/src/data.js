@@ -2,7 +2,7 @@
 (function (root) {
   const DATA = {};
 
-  DATA.VERSION = '2.2.0';
+  DATA.VERSION = '3.0.0';
 
   // ---------- Дурак: чудаки и незнакомцы за столом ----------
   DATA.FOOL_CHARACTERS = [
@@ -35,7 +35,7 @@
       id: 'prov', name: 'Толстяк Пров', title: 'Купец из притона',
       bio: 'Бойкий торговец, привыкший подкидывать всё, что плохо лежит, и не скупиться на атаку.',
       style: { title: 'Азартный', addCards: 0.85, trumpUse: 0.55, transfer: 0.35 },
-      rewardKind: 'trophies', baseReward: 1,
+      rewardKind: 'usdt', baseReward: 4,
       portrait: [
         '.........',
         '..hhhhh..',
@@ -60,7 +60,7 @@
       id: 'jester', name: 'Пиковый Шут', title: 'Шут без колоды',
       bio: 'Хитрый шут обожает неожиданные переводы и любит пускать козыри в ход раньше срока.',
       style: { title: 'Хитрый', addCards: 0.55, trumpUse: 0.75, transfer: 0.75 },
-      rewardKind: 'essence', baseReward: 1,
+      rewardKind: 'usdt', baseReward: 8,
       portrait: [
         '..a...a..',
         '..aa.aa..',
@@ -257,9 +257,11 @@
     ['passiveEternity', 'Вечный приток', 'Пакт не устаёт. Устают только те, кто ещё не верит в него.', 'passive', 'influenceRateAdd', 12000, 18150000000, 1.88, 8, 'passiveWorld', 1, 150000000000],
   ];
 
+  // Мягкий рост цены уровня (1,30–1,45) вместо прежних 1,65–2,30.
   DATA.UPGRADES = DATA.UPGRADES_RAW.map((r) => ({
     id: r[0], name: r[1], flavor: r[2], cat: r[3], eff: r[4], val: r[5],
-    baseCost: r[6], growth: r[7], maxLevel: r[8], requires: r[9], requiresLevel: r[10], unlockAt: r[11],
+    baseCost: r[6], growth: Math.min(1.45, Math.max(1.30, r[7])), maxLevel: r[8],
+    requires: r[9], requiresLevel: r[10], unlockAt: r[11],
   }));
   DATA.UPGRADE_BY_ID = {};
   DATA.UPGRADES.forEach((u) => { DATA.UPGRADE_BY_ID[u.id] = u; });
@@ -271,7 +273,7 @@
     { id: 'bloodMoon', name: 'Кровавая луна', effectDesc: '×2 к силе проповеди на 30 с', icon: '🌙', unlockAt: 10000, cost: 20000, duration: 30, cooldown: 150 },
     { id: 'abyssCall', name: 'Зов бездны', effectDesc: 'Мгновенный приток учеников: 60 с дохода, минимум 3', icon: '🌀', unlockAt: 50000, cost: 100000, duration: 0, cooldown: 300 },
     { id: 'mediaStorm', name: 'Медиа-шторм', effectDesc: 'Всплески вдвое чаще и ×3 к наградам на 90 с', icon: '⚡', unlockAt: 150000, cost: 250000, duration: 90, cooldown: 300 },
-    { id: 'ironCrusade', name: 'Железный поход', effectDesc: '×3 к силе рейдов на 120 с', icon: '🛡', unlockAt: 600000, cost: 1000000, duration: 120, cooldown: 420 },
+    { id: 'ironCrusade', name: 'Пламенная месса', effectDesc: '×3 к силе проповеди на 120 с', icon: '🔥', unlockAt: 600000, cost: 1000000, duration: 120, cooldown: 420 },
     { id: 'goldenTithe', name: 'Золотая десятина', effectDesc: '×2 к доходу стран на 120 с', icon: '💰', unlockAt: 3000000, cost: 5000000, duration: 120, cooldown: 480 },
   ];
 
@@ -284,7 +286,7 @@
     { id: 'crown', name: 'Корона ереси', flavor: 'Десять тысяч голов под одним культом.', icon: '👑', bonus: 0.30, kind: 'followers', threshold: 10000 },
     { id: 'microphone', name: 'Микрофон проповедника', flavor: 'Его слышно в каждом доме страны.', icon: '🎙', bonus: 0.25, kind: 'media', threshold: 1000 },
     { id: 'heart', name: 'Сердце пустоши', flavor: 'Бьётся раз в столетие. Сегодня его очередь.', icon: '🖤', bonus: 0.40, kind: 'influence', threshold: 1e8 },
-    { id: 'banner', name: 'Знамя павшей секты', flavor: 'Сорвано с чужого алтаря в ночь налёта.', icon: '🚩', bonus: 0.35, kind: 'raids', threshold: 10 },
+    { id: 'banner', name: 'Знамя павшей секты', flavor: 'Сорвано с чужого алтаря в ночь великой проповеди.', icon: '🚩', bonus: 0.35, kind: 'taps', threshold: 100000 },
     { id: 'eye', name: 'Око бездны', flavor: 'Смотрит в ответ.', icon: '👁', bonus: 0.50, kind: 'followers', threshold: 100000 },
     { id: 'key', name: 'Ключ от столицы', flavor: 'Открывает двери, которые не открывает проповедь.', icon: '🗝', bonus: 0.30, kind: 'countries', threshold: 5 },
     { id: 'worldCrown', name: 'Корона Мира', flavor: 'Земля под Пактом. Венец над всеми городами.', icon: '🌍', bonus: 1.0, kind: 'worldCrown', threshold: 0 },
@@ -304,7 +306,7 @@
     { id: 'souls', name: 'Власть над душами', flavor: 'Ученики молятся усерднее.', icon: '👥', maxLevel: 10 },
     { id: 'capital', name: 'Стартовый капитал', flavor: 'Начинать новый забег — не с нуля.', icon: '💵', maxLevel: 3 },
     { id: 'media', name: 'Власть над эфиром', flavor: 'Твои слова звучат из каждого приёмника.', icon: '📡', maxLevel: 10 },
-    { id: 'war', name: 'Власть над войной', flavor: 'Ополчение Пакта идёт впереди твоих приказов.', icon: '🛡', maxLevel: 10 },
+    { id: 'war', name: 'Власть над пламенем', flavor: 'Каждая проповедь звучит как приговор.', icon: '🔥', maxLevel: 10 },
   ];
 
   // Достижения генерируются ниже, после описания всех систем.
@@ -349,7 +351,7 @@
     { id: 'faith', name: 'Вера', desc: 'Храмы и культы под знаменем Пакта.', icon: '🔥', bonusText: 'ко всему доходу', costFactor: 0.80 },
     { id: 'media', name: 'СМИ', desc: 'Газеты, каналы и ленты новостей.', icon: '📣', bonusText: 'к доходу СМИ и наградам всплесков', costFactor: 0.90 },
     { id: 'money', name: 'Бизнес', desc: 'Банки, заводы и торговые сети.', icon: '🏦', bonusText: 'к доходу стран', costFactor: 1.05 },
-    { id: 'power', name: 'Власть', desc: 'Парламенты, суды и силовые структуры.', icon: '🏛', bonusText: 'к силе рейдов', costFactor: 1.20 },
+    { id: 'power', name: 'Власть', desc: 'Парламенты, суды и силовые структуры.', icon: '🏛', bonusText: 'к силе проповеди', costFactor: 1.20 },
     { id: 'stars', name: 'Звёзды', desc: 'Кумиры, артисты и телеведущие.', icon: '⭐', bonusText: 'к наградам событий', costFactor: 1.30 },
   ];
   DATA.SPHERE_BY_ID = {};
@@ -541,10 +543,10 @@
   DATA.CRYPT_RECIPES.forEach((r) => { DATA.CRYPT_BY_ID[r.id] = r; });
 
   DATA.MARKET_LOTS = [
-    { id: 'bloodCandle', name: 'Кровавая свеча', desc: '×2 ко всему доходу на 15 минут.', icon: '🕯', pay: 'trophies', price: 4 },
-    { id: 'terrorSeal', name: 'Печать террора', desc: '×1,5 к силе рейдов на 15 минут.', icon: '🛡', pay: 'essence', price: 1 },
-    { id: 'trophyCrate', name: 'Ящик трофеев', desc: '+2 трофея за 1 эссенцию.', icon: '📦', pay: 'essence', price: 1 },
-    { id: 'darkExchange', name: 'Тёмный обмен', desc: '+1 эссенция бездны за 3 трофея.', icon: '🔄', pay: 'trophies', price: 3 },
+    { id: 'bloodCandle', name: 'Кровавая свеча', desc: 'Разовый приток влияния: фиксированная награда и 45 секунд дохода.', icon: '🕯', pay: 'usdt', price: 150 },
+    { id: 'terrorSeal', name: 'Печать изобилия', desc: '×2 ко всему доходу на 15 минут.', icon: '📈', pay: 'usdt', price: 400 },
+    { id: 'trophyCrate', name: 'Ларец реликвий', desc: '+10% к текущей пастве и шанс 35% найти святыню для реликвария.', icon: '📦', pay: 'influence', price: 8000 },
+    { id: 'darkExchange', name: 'Тёмный обмен', desc: 'USDT за влияние: разовый приток за 90 секунд дохода.', icon: '🔄', pay: 'influence', price: 4000 },
   ];
   DATA.MARKET_BY_ID = {};
   DATA.MARKET_LOTS.forEach((l) => { DATA.MARKET_BY_ID[l.id] = l; });
@@ -553,9 +555,9 @@
 
   DATA.OMENS = [
     { id: 'bloodDawn', name: 'Кровавый рассвет', desc: 'Небо наливается кровью, и каждая проповедь приносит вдвое больше. Доход секты ×2 на 10 минут.', short: 'доход ×2 на 10 минут', icon: '🌅' },
-    { id: 'abyssWhisper', name: 'Шёпот бездны', desc: 'Тьма шепчет на языке, которого нет. Из глубины поднимается эссенция бездны: +1 эссенция.', short: 'эссенция бездны +1', icon: '🌊' },
+    { id: 'abyssWhisper', name: 'Шёпот бездны', desc: 'Тьма шепчет на языке, которого нет, и в казну приходит USDT. Разовый приток 60 секунд дохода.', short: 'приток USDT', icon: '🌊' },
     { id: 'mapShadow', name: 'Тень на карте', desc: 'Тень накрывает города, и слова проповеди звучат вдвое громче. Сила проповедей ×2 на 10 минут.', short: 'сила проповедей ×2 на 10 минут', icon: '🗺' },
-    { id: 'abyssHunger', name: 'Голод бездны', desc: 'Бездна требует добычи — и отдаёт военный трофей в казну: +1 трофей.', short: 'трофей +1', icon: '🛡' },
+    { id: 'abyssHunger', name: 'Голод бездны', desc: 'Бездна требует добычи — и приводит в секту новых учеников: +10% к текущей пастве.', short: 'новые ученики', icon: '🛡' },
   ];
   DATA.OMEN_BY_ID = {};
   DATA.OMENS.forEach((o) => { DATA.OMEN_BY_ID[o.id] = o; });
@@ -565,13 +567,15 @@
     boostDuration: 15 * 60,
     permanentBonus: 0.05,
     multiplier: 2.0,
-    trophyCost: 2,
-    essenceCost: 1,
+    usdtCostSeconds: 90,
+    minUsdtCost: 20,
+    followerCostShare: 0.05,
+    minFollowerCost: 5,
     influenceCostSeconds: 120,
     minInfluenceCost: 250,
   };
   DATA.SACRIFICE_BOOSTS = [
-    { id: 'raidPower', name: 'Гнев Пакта', desc: '×2 к силе рейдов на 15 минут', icon: '🛡' },
+    { id: 'incomePower', name: 'Тёмное изобилие', desc: '×2 ко всему доходу на 15 минут', icon: '📈' },
     { id: 'tapPower', name: 'Огненная проповедь', desc: '×2 к силе проповеди на 15 минут', icon: '🔥' },
     { id: 'followerIncome', name: 'Тёмный урожай', desc: '×2 к доходу учеников на 15 минут', icon: '👥' },
   ];
@@ -579,38 +583,39 @@
   DATA.SACRIFICE_BOOSTS.forEach((b) => { DATA.SACRIFICE_BOOST_BY_ID[b.id] = b; });
   DATA.SACRIFICE_PERMANENTS = [
     { id: 'countryIncome', name: 'Земли Пакта', desc: '+5% к доходу стран навсегда', icon: '🗺' },
-    { id: 'raidPower', name: 'Закалка дружин', desc: '+5% к силе рейдов навсегда', icon: '🛡' },
+    { id: 'incomePower', name: 'Изобилие Пакта', desc: '+5% ко всему доходу навсегда', icon: '📈' },
     { id: 'followerIncome', name: 'Шёпот бездны', desc: '+5% к доходу учеников навсегда', icon: '🌙' },
   ];
   DATA.SACRIFICE_PERMANENT_BY_ID = {};
   DATA.SACRIFICE_PERMANENTS.forEach((p) => { DATA.SACRIFICE_PERMANENT_BY_ID[p.id] = p; });
   DATA.SACRIFICES = [
-    { id: 'influence', name: 'Подношение влиянием', desc: 'Отдай часть казны Пакту — алтарь примет дар и ответит.', icon: '✨', costKind: 'influence', boostId: 'raidPower', permanentId: 'countryIncome' },
-    { id: 'trophies', name: 'Подношение трофеями', desc: 'Военные трофеи, сложенные у подножия алтаря.', icon: '💎', costKind: 'trophies', boostId: 'tapPower', permanentId: 'raidPower' },
-    { id: 'essence', name: 'Подношение бездне', desc: 'Капля эссенции бездны на чёрном камне алтаря.', icon: '💧', costKind: 'essence', boostId: 'followerIncome', permanentId: 'followerIncome' },
+    { id: 'influence', name: 'Подношение влиянием', desc: 'Отдай часть казны Пакту — алтарь примет дар и ответит.', icon: '✨', costKind: 'influence', boostId: 'incomePower', permanentId: 'countryIncome' },
+    { id: 'usdt', name: 'Подношение USDT', desc: 'Звонкая монета, сложенная у подножия алтаря.', icon: '💵', costKind: 'usdt', boostId: 'tapPower', permanentId: 'incomePower' },
+    { id: 'followers', name: 'Подношение паствой', desc: 'Часть учеников остаётся у алтаря на ночную молитву.', icon: '👥', costKind: 'followers', boostId: 'followerIncome', permanentId: 'followerIncome' },
   ];
   DATA.SACRIFICE_BY_ID = {};
   DATA.SACRIFICES.forEach((s) => { DATA.SACRIFICE_BY_ID[s.id] = s; });
 
   DATA.SHRINES = [
     { id: 'tear', name: 'Слеза бездны', kind: 'income', kindTitle: 'к доходу', value: 0.06, dismantle: 2, glyph: ['...#...', '..#.#..', '..#.#..', '.#...#.', '.#...#.', '..#.#..', '...#...'] },
-    { id: 'nail', name: 'Кровавый гвоздь', kind: 'raid', kindTitle: 'к силе рейдов', value: 0.08, dismantle: 2, glyph: ['..###..', '...#...', '...#...', '...#...', '...#...', '...#...', '..###..'] },
+    { id: 'nail', name: 'Кровавый гвоздь', kind: 'raid', kindTitle: 'к силе проповеди', value: 0.08, dismantle: 2, glyph: ['..###..', '...#...', '...#...', '...#...', '...#...', '...#...', '..###..'] },
     { id: 'ash', name: 'Пепел мученика', kind: 'events', kindTitle: 'к наградам событий', value: 0.06, dismantle: 2, glyph: ['...#...', '..#.#..', '..###..', '.#####.', '.##.##.', '..###..', '...#...'] },
     { id: 'candle', name: 'Чёрная свеча', kind: 'income', kindTitle: 'к доходу', value: 0.04, dismantle: 2, glyph: ['...#...', '..#.#..', '..###..', '...#...', '...#...', '...#...', '..###..'] },
     { id: 'cross', name: 'Крест отступника', kind: 'income', kindTitle: 'к доходу', value: 0.08, dismantle: 3, glyph: ['...#...', '...#...', '...#...', '#######', '...#...', '...#...', '...#...'] },
-    { id: 'chalice', name: 'Чаша пролитой крови', kind: 'raid', kindTitle: 'к силе рейдов', value: 0.10, dismantle: 3, glyph: ['#######', '.#####.', '..###..', '...#...', '...#...', '...#...', '..###..'] },
+    { id: 'chalice', name: 'Чаша пролитой крови', kind: 'raid', kindTitle: 'к силе проповеди', value: 0.10, dismantle: 3, glyph: ['#######', '.#####.', '..###..', '...#...', '...#...', '...#...', '..###..'] },
     { id: 'eye', name: 'Око святого', kind: 'inquisition', kindTitle: 'к шансу инквизиции', value: 0.05, dismantle: 2, glyph: ['.......', '..###..', '.#####.', '##.#.##', '.#####.', '..###..', '.......'] },
     { id: 'bell', name: 'Язык колокола', kind: 'events', kindTitle: 'к наградам событий', value: 0.08, dismantle: 3, glyph: ['...#...', '..###..', '..###..', '.#####.', '.#####.', '#######', '...#...'] },
     { id: 'crown', name: 'Терновый венец', kind: 'income', kindTitle: 'к доходу', value: 0.10, dismantle: 3, glyph: ['.......', '#.#.#.#', '.#####.', '#.#.#.#', '.#####.', '#.#.#.#', '.......'] },
-    { id: 'key', name: 'Ключ от склепа', kind: 'raid', kindTitle: 'к силе рейдов', value: 0.12, dismantle: 3, glyph: ['..###..', '.#...#.', '.#...#.', '..###..', '...#...', '...#...', '..##...'] },
+    { id: 'key', name: 'Ключ от склепа', kind: 'raid', kindTitle: 'к силе проповеди', value: 0.12, dismantle: 3, glyph: ['..###..', '.#...#.', '.#...#.', '..###..', '...#...', '...#...', '..##...'] },
     { id: 'seal', name: 'Пепельная печать', kind: 'inquisition', kindTitle: 'к шансу инквизиции', value: 0.06, dismantle: 3, glyph: ['.#####.', '#######', '###.###', '##...##', '###.###', '#######', '.#####.'] },
     { id: 'halo', name: 'Ржавый нимб', kind: 'events', kindTitle: 'к наградам событий', value: 0.10, dismantle: 3, glyph: ['..###..', '.#...#.', '#.....#', '#.....#', '#.....#', '.#...#.', '..###..'] },
   ];
   DATA.SHRINE_BY_ID = {};
   DATA.SHRINES.forEach((s) => { DATA.SHRINE_BY_ID[s.id] = s; });
 
-  DATA.UPGRADE_COSTS_SHRINE = [1, 2, 4];
+  DATA.UPGRADE_COSTS_SHRINE = [25000, 75000, 200000];
   DATA.SHRINE_MAX_LEVEL = 3;
+  DATA.SHRINE_DISMANTLE_INFLUENCE_PER_POINT = 12000;
 
   DATA.MISSIONS = { maxActive: 3, costSeconds: 480, minCost: 400, baseDuration: 720, step: 120, maxSteps: 10, baseChance: 0.95, chanceStep: 0.75, minChance: 0.35, maxChance: 0.90, discount: 0.85, dropChance: 0.35, sphereRewardSegments: 1, sphereRewardCount: 2 };
 
@@ -622,7 +627,7 @@
     { id: 1, name: 'День десятины', short: 'ВТ', bonusText: '+50% к доходу учеников', flavor: 'Каждый ученик несёт в казну больше, чем вчера.', icon: '％', kind: 'followerIncome', multiplier: 1.5, isFeast: true },
     { id: 2, name: 'Ночь свечей', short: 'СР', bonusText: '×2 к силе проповеди', flavor: 'Тьма отступает, и слова звучат вдвое громче.', icon: '🕯', kind: 'tapPower', multiplier: 2.0, isFeast: true },
     { id: 3, name: 'Великое бдение', short: 'ЧТ', bonusText: '×2 к ученикам в секунду', flavor: 'Секта не спит — и ряды её растут вдвое быстрее.', icon: '🌙', kind: 'followerRate', multiplier: 2.0, isFeast: true },
-    { id: 4, name: 'Кровавая пятница', short: 'ПТ', bonusText: '×2 к силе рейдов', flavor: 'В этот день чужие алтари горят ярче.', icon: '🛡', kind: 'raidPower', multiplier: 2.0, isFeast: false },
+    { id: 4, name: 'Пламенная пятница', short: 'ПТ', bonusText: '×2 к силе проповеди', flavor: 'В этот день каждое слово звучит вдвое громче.', icon: '🔥', kind: 'raidPower', multiplier: 2.0, isFeast: false },
     { id: 5, name: 'Суббота пророков', short: 'СБ', bonusText: '×2 к наградам всплесков', flavor: 'Слухи и видения разлетаются вдвое быстрее.', icon: '📣', kind: 'eventReward', multiplier: 2.0, isFeast: true },
     { id: 6, name: 'Воскресенье Пакта', short: 'ВС', bonusText: '+50% ко всему доходу', flavor: 'День, когда вся секта празднует силу договора.', icon: '👑', kind: 'allIncome', multiplier: 1.5, isFeast: true },
   ];
@@ -707,11 +712,11 @@
     { id: 'chapel', name: 'Часовня', flavor: 'Скромный алтарь для чужих земель, где ещё не ступала твоя тень.', icon: '⛪',
       effect: 'countryIncome', bonus: 0.08, cost: 250000, phaseHours: [5, 6.25, 6.25, 6.25, 6.25], peopleLimitAfter: 1900,
       glyph: ['.....#.....', '.....#.....', '....###....', '...#####...', '..#######..', '.#########.', '###########', '###.#.#.###', '###########', '###.#.#.###', '###########'] },
-    { id: 'dungeons', name: 'Подземелья', flavor: 'Толстые стены, крепкие двери и очень тихие коридоры.', icon: '🕳',
-      effect: 'raidPower', bonus: 0.10, cost: 600000, phaseHours: [5, 7.5, 7.5, 7.5, 7.5], peopleLimitAfter: 2400,
+    { id: 'dungeons', name: 'Сокровищница', flavor: 'Толстые стены, крепкие двери и очень тихие коридоры.', icon: '🕳',
+      effect: 'raidPower', bonus: 0.10, cost: 350000, phaseHours: [5, 7.5, 7.5, 7.5, 7.5], peopleLimitAfter: 2400,
       glyph: ['...........', '...........', '...........', '###########', '#.........#', '#..#####..#', '#.##...##.#', '#.#.....#.#', '#.#.....#.#', '#.#.....#.#', '###########'] },
     { id: 'citadel', name: 'Цитадель', flavor: 'Последний оплот Пакта, венец всех прошлых строек.', icon: '🏰',
-      effect: 'income', bonus: 0.08, cost: 1500000, phaseHours: [7.5, 7.5, 7.5, 7.5, 7.5, 7.5], peopleLimitAfter: 3000,
+      effect: 'income', bonus: 0.08, cost: 900000, phaseHours: [7.5, 7.5, 7.5, 7.5, 7.5, 7.5], peopleLimitAfter: 3000,
       glyph: ['#.#.#.#.#.#', '###########', '##.......##', '##.#.#.#.##', '###########', '#####.#####', '#####.#####', '#####.#.###', '#####.#.###', '###########', '###########'] },
   ];
   DATA.BUILDING_BY_ID = {};
@@ -721,7 +726,9 @@
     b.phaseDurations = b.phaseHours.map((h) => h * 3600);
     DATA.BUILDING_BY_ID[b.id] = b;
   });
-  DATA.SECT_BASE_PEOPLE_LIMIT = 200;
+  DATA.SECT_BASE_PEOPLE_LIMIT = 10;
+  DATA.SECT_MAX_PEOPLE = 10;
+  DATA.PERSON_STAGES = ['Послушник', 'Служник', 'Чтец', 'Жрец', 'Проповедник', 'Настоятель', 'Епископ', 'Иерарх', 'Избранник Пакта', 'Голос Пакта'];
 
   DATA.BUILDING_EFFECT_TEXT = {
     followerIncome: (v) => '+' + Math.round(v * 100) + '% к доходу учеников',
@@ -730,7 +737,7 @@
     tap: (v) => '+' + Math.round(v * 100) + '% к силе проповеди',
     eventReward: (v) => '+' + Math.round(v * 100) + '% к наградам событий',
     countryIncome: (v) => '+' + Math.round(v * 100) + '% к доходу стран',
-    raidPower: (v) => '+' + Math.round(v * 100) + '% к силе рейдов',
+    raidPower: (v) => '+' + Math.round(v * 100) + '% к силе проповеди',
     income: (v) => '+' + Math.round(v * 100) + '% ко всему доходу',
   };
 
@@ -748,9 +755,9 @@
     { id: 'school', name: 'Школа', flavor: 'Детей учат молиться раньше, чем говорить.', icon: '🎓', maxLevel: 5,
       levelDurations: [2880, 5760, 12000, 24000, 43200], costFactor: 0.75, costGrowth: 1.75,
       effect: { type: 'followers', value: 0.05 }, effectText: (v) => '+' + Math.round(v * 100) + '% к притоку учеников за уровень' },
-    { id: 'shelter', name: 'Убежище', flavor: 'Толстые стены и тайные ходы — сопернику придётся попотеть.', icon: '🛡', maxLevel: 3,
+    { id: 'shelter', name: 'Странноприимный дом', flavor: 'Тёплая крыша и общий стол для каждого путника, идущего к алтарю.', icon: '🏠', maxLevel: 3,
       levelDurations: [7200, 14400, 28800], costFactor: 0.90, costGrowth: 1.90,
-      effect: { type: 'rivalDefense', value: 0.08 }, effectText: (v) => '−' + Math.round(v * 100) + '% к скорости соперника в стране за уровень (макс. −75%)' },
+      effect: { type: 'followers', value: 0.05 }, effectText: (v) => '+' + Math.round(v * 100) + '% к притоку учеников за уровень' },
   ];
   DATA.BRANCH_STRUCTURE_BY_ID = {};
   DATA.BRANCH_STRUCTURES.forEach((s) => { DATA.BRANCH_STRUCTURE_BY_ID[s.id] = s; });
@@ -976,7 +983,7 @@
     baseDuration: 180,
     durationStep: 30,
     maxDuration: 600,
-    essenceReward: 1,
+    usdtRewardSeconds: 2.5,
     rewardFixedSeconds: 30,
     rewardMaxIncomeSeconds: 20,
     costSecondsDivisor: 40,
@@ -985,14 +992,14 @@
 
   // ---------- Ордена служителей ----------
   DATA.ORDERS = [
-    { id: 'inquisitors', name: 'Инквизиторы', desc: 'Идут впереди рейдов и выжигают чужую веру.', icon: '🛡',
-      bonusPerLevel: 0.10, bonusText: 'к силе рейдов', baseCost: 3000, growth: 1.90, maxLevel: 5, membersPerLevel: 25,
+    { id: 'inquisitors', name: 'Инквизиторы', desc: 'Их пламенные речи зажигают паству быстрее любого алтаря.', icon: '🔥',
+      bonusPerLevel: 0.10, bonusText: 'к силе проповеди', baseCost: 1500, growth: 1.40, maxLevel: 5, membersPerLevel: 25,
       glyph: ['#########', '###bbb###', '####b####', '###bbb###', '#########', '.#######.', '..#####..', '...###...', '....#....'] },
     { id: 'missionaries', name: 'Миссионеры', desc: 'Обращают кварталы быстрее, чем ты успеваешь считать.', icon: '👥',
-      bonusPerLevel: 0.15, bonusText: 'к ученикам в секунду', baseCost: 4500, growth: 1.90, maxLevel: 5, membersPerLevel: 25,
+      bonusPerLevel: 0.15, bonusText: 'к ученикам в секунду', baseCost: 2200, growth: 1.40, maxLevel: 5, membersPerLevel: 25,
       glyph: ['.........', '.#######.', '.#.....#.', '.#.###.#.', '.#.#b#.#.', '.#.###.#.', '.#.....#.', '.#######.', '.........'] },
     { id: 'preachers', name: 'Проповедники', desc: 'Их голос звучит громче, чем у самого алтаря.', icon: '🔥',
-      bonusPerLevel: 0.08, bonusText: 'к силе проповеди', baseCost: 2500, growth: 1.90, maxLevel: 5, membersPerLevel: 25,
+      bonusPerLevel: 0.08, bonusText: 'к силе проповеди', baseCost: 1000, growth: 1.40, maxLevel: 5, membersPerLevel: 25,
       glyph: ['....#....', '...##....', '..###.#..', '..#####..', '.#######.', '.###b###.', '.###b###.', '..#####..', '...###...'] },
   ];
   DATA.ORDER_BY_ID = {};
@@ -1338,6 +1345,199 @@
     DATA.ACHIEVEMENT_BY_ID = {};
     DATA.ACHIEVEMENTS.forEach((a) => { DATA.ACHIEVEMENT_BY_ID[a.id] = a; });
   })();
+
+  // ---------- Достижения 3.0: мало, но каждое — событие ----------
+  DATA.ACHIEVEMENT_CATEGORIES = [
+    { id: 'sermon', title: 'Проповедь', icon: '🔥', reward: { influence: 25000, followers: 0, usdt: 15, relic: null }, rewardTitle: 'Глас Пакта', rewardBadge: '🔥', rewardBadgeName: 'Пламя алтаря' },
+    { id: 'flock', title: 'Паства', icon: '👥', reward: { influence: 40000, followers: 200, usdt: 15, relic: null }, rewardTitle: 'Пастырь Тьмы', rewardBadge: '👥', rewardBadgeName: 'Печать паствы' },
+    { id: 'countries', title: 'Страны', icon: '🗺', reward: { influence: 80000, followers: 0, usdt: 40, relic: null }, rewardTitle: 'Покоритель земель', rewardBadge: '🗺', rewardBadgeName: 'Клеймо земель' },
+    { id: 'relics', title: 'Реликвии', icon: '📦', reward: { influence: 60000, followers: 0, usdt: 30, relic: 'heart' }, rewardTitle: 'Хранитель святынь', rewardBadge: '📦', rewardBadgeName: 'Ларец реликвий' },
+    { id: 'sect', title: 'Секта', icon: '⛧', reward: { influence: 60000, followers: 150, usdt: 30, relic: null }, rewardTitle: 'Настоятель', rewardBadge: '⛧', rewardBadgeName: 'Венец общины' },
+    { id: 'economy', title: 'Экономика', icon: '💰', reward: { influence: 120000, followers: 0, usdt: 80, relic: null }, rewardTitle: 'Тёмный казначей', rewardBadge: '💰', rewardBadgeName: 'Печать казны' },
+    { id: 'media', title: 'СМИ', icon: '📺', reward: { influence: 50000, followers: 100, usdt: 25, relic: null }, rewardTitle: 'Владыка эфира', rewardBadge: '📺', rewardBadgeName: 'Эфирный знак' },
+    { id: 'events', title: 'События', icon: '📜', reward: { influence: 80000, followers: 0, usdt: 50, relic: null }, rewardTitle: 'Летописец', rewardBadge: '📜', rewardBadgeName: 'Перо летописи' },
+    { id: 'beyond', title: 'Тот, кто за пределами', icon: '👁', reward: { influence: 80000, followers: 0, usdt: 30, relic: 'eye' }, rewardTitle: 'Замеченный извне', rewardBadge: '👁', rewardBadgeName: 'Знак глаза' },
+    { id: 'fool', title: 'Дурак', icon: '🃏', reward: { influence: 50000, followers: 0, usdt: 60, relic: null }, rewardTitle: 'Дурак-триумфатор', rewardBadge: '🃏', rewardBadgeName: 'Козырная карта' },
+  ];
+  DATA.ACHIEVEMENT_CATEGORY_BY_ID = {};
+  DATA.ACHIEVEMENT_CATEGORIES.forEach((c) => { DATA.ACHIEVEMENT_CATEGORY_BY_ID[c.id] = c; });
+
+  (function buildAchievementsV3() {
+    const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+    const list = [];
+    function fmtNum(v) {
+      if (v >= 1000) {
+        const suffixes = ['', 'К', 'М', 'Б', 'Т', 'Кв', 'Кн', 'Сх', 'Сп', 'Ок'];
+        let n = v, i = 0;
+        while (n >= 995 && i < suffixes.length - 1) { n /= 1000; i += 1; }
+        const str = n >= 100 ? String(Math.round(n)) : String(Math.round(n * 10) / 10).replace('.', ',');
+        return str + suffixes[i];
+      }
+      if (v === Math.floor(v)) return String(v);
+      return String(Math.round(v * 1000) / 1000).replace('.', ',');
+    }
+    function durationText(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      if (h > 0) return h + ' ч ' + m + ' мин';
+      if (m > 0) return m + ' мин';
+      return sec + ' с';
+    }
+    function catIndex(cat) { return Math.max(0, DATA.ACHIEVEMENT_CATEGORIES.findIndex((c) => c.id === cat)); }
+    function influenceForTier(tier) { return [500, 3000, 20000, 150000, 1000000][Math.min(5, Math.max(1, tier)) - 1]; }
+    function followersForTier(tier) { return [60, 250, 1500, 10000, 80000][Math.min(5, Math.max(1, tier)) - 1]; }
+    function usdtForTier(tier) { return [4, 12, 35, 110, 400][Math.min(5, Math.max(1, tier)) - 1]; }
+    function rewardFor(cat, index, tier) {
+      switch ((index + catIndex(cat)) % 7) {
+        case 2: return { influence: 0, followers: followersForTier(tier), usdt: 0, relic: null };
+        case 4: return { influence: 0, followers: 0, usdt: usdtForTier(tier), relic: null };
+        case 6:
+          if (tier >= 4) {
+            const relics = DATA.RELICS.filter((r) => r.id !== 'worldCrown').map((r) => r.id);
+            return { influence: influenceForTier(tier) * 0.5, followers: 0, usdt: 0, relic: relics[(catIndex(cat) + index) % relics.length] };
+          }
+          return { influence: influenceForTier(tier), followers: 0, usdt: 0, relic: null };
+        default: return { influence: influenceForTier(tier), followers: 0, usdt: 0, relic: null };
+      }
+    }
+    function tierFor(i, count) { return count <= 1 ? 3 : Math.min(5, 1 + Math.round((i / (count - 1)) * 4)); }
+    function sequence(cat, prefix, title, icon, targets, stat, opts) {
+      opts = opts || {};
+      const secret = new Set(opts.secretIndexes || []);
+      targets.forEach((target, index) => {
+        const tier = tierFor(index, targets.length);
+        list.push({
+          id: cat + '_' + prefix + '_' + (index + 1), cat,
+          name: title + ' ' + ROMAN[Math.min(index, ROMAN.length - 1)],
+          desc: opts.describe(target), icon, tier, secret: secret.has(index), target, stat,
+          param: opts.param || null, reward: rewardFor(cat, index, tier),
+        });
+      });
+    }
+    function single(id, cat, name, desc, icon, tier, target, stat, param, secret, reward) {
+      list.push({ id, cat, name, desc, icon, tier, secret: !!secret, target, stat, param: param || null, reward });
+    }
+
+    sequence('sermon', 'taps', 'Голос алтаря', '🔥', [2500, 25000, 250000, 2000000], 'taps', { describe: (t) => 'Провести ' + fmtNum(t) + ' проповедей.' });
+    sequence('sermon', 'tapValue', 'Сила слова', '⚡', [50, 5000, 500000], 'tapValue', { secretIndexes: [2], describe: (t) => 'Довести силу одной проповеди до ' + fmtNum(t) + '.' });
+    sequence('sermon', 'rituals', 'Обрядовая практика', '🌙', [25, 250, 1000], 'rituals', { describe: (t) => 'Провести ' + fmtNum(t) + ' обрядов.' });
+    sequence('sermon', 'followerTap', 'Слово, ведущее за собой', '👤', [1, 50, 500], 'followersPerTap', { describe: (t) => 'Довести приток учеников за проповедь до ' + fmtNum(t) + '.' });
+    single('sermon_final_word', 'sermon', 'Последняя проповедь', 'Довести силу одной проповеди до 50 млн.', '♾', 5, 50000000, 'tapValue', null, true,
+      { influence: 0, followers: 0, usdt: 500, relic: 'worldCrown' });
+
+    sequence('flock', 'followers', 'Собранная паства', '👥', [1000, 50000, 1000000, 25000000], 'followers', { describe: (t) => 'Собрать ' + fmtNum(t) + ' учеников одновременно.' });
+    sequence('flock', 'rate', 'Поток душ', '📈', [10, 1000, 100000], 'followersPerSecond', { describe: (t) => 'Довести приток учеников до ' + fmtNum(t) + ' в секунду.' });
+    sequence('flock', 'gained', 'Долгий призыв', '👥', [25000, 2000000, 100000000], 'followersGained', { describe: (t) => 'Привести в секту ' + fmtNum(t) + ' учеников за всё время.' });
+    sequence('flock', 'acolytes', 'Служки у алтаря', '🙌', [10, 75, 250], 'acolytes', { describe: (t) => 'Нанять ' + fmtNum(t) + ' служек.' });
+    single('flock_full_ten', 'flock', 'Десять избранных', 'Собрать в секте полные десять человек.', '🏠', 4, 10, 'sectPeople', null, true,
+      { influence: 100000, followers: 500, usdt: 25, relic: null });
+
+    sequence('countries', 'owned', 'Знамя над землями', '🗺', [2, 6, 12], 'countries', { describe: (t) => 'Обратить стран: ' + fmtNum(t) + '.' });
+    sequence('countries', 'captured', 'Полная власть', '🏴', [1, 5, 10], 'capturedCountries', { describe: (t) => 'Полностью подчинить стран во всех сферах: ' + fmtNum(t) + '.' });
+    sequence('countries', 'spheres', 'Пакт в каждой сфере', '⬢', [50, 500, 2500], 'spheresBought', { describe: (t) => 'Провести ' + fmtNum(t) + ' операций в сферах стран.' });
+    sequence('countries', 'branches', 'Сеть филиалов', '🏙', [20, 100, 300], 'branches', { describe: (t) => 'Открыть ' + fmtNum(t) + ' филиалов в городах.' });
+    sequence('countries', 'missions', 'Дальние миссии', '✈', [2, 6, 12], 'missionsDone', { describe: (t) => 'Завершить ' + fmtNum(t) + ' миссий в чужие страны.' });
+    sequence('countries', 'cathedrals', 'Великие соборы', '⛪', [2, 6, 12], 'cathedralsBuilt', { secretIndexes: [2], describe: (t) => 'Возвести великих соборов: ' + fmtNum(t) + '.' });
+
+    sequence('relics', 'relics', 'Сокровища секты', '💎', [2, 6, 10], 'relics', { describe: (t) => 'Собрать ' + fmtNum(t) + ' реликвий.' });
+    sequence('relics', 'shrines', 'Святыни реликвария', '📦', [3, 8, 12], 'shrines', { describe: (t) => 'Найти ' + fmtNum(t) + ' святынь реликвария.' });
+    sequence('relics', 'filled', 'Заполненный ларец', '🗄', [2, 4], 'reliquaryFilled', { describe: (t) => 'Заполнить слотов реликвария: ' + fmtNum(t) + '.' });
+    sequence('relics', 'upgrades', 'Сияние святынь', '✨', [3, 10, 20], 'shrineUpgrades', { describe: (t) => 'Провести ' + fmtNum(t) + ' усилений святынь.' });
+
+    sequence('sect', 'rebirths', 'Круг завершён', '🔄', [1, 5, 20], 'rebirths', { describe: (t) => 'Переродиться ' + fmtNum(t) + ' раз.' });
+    sequence('sect', 'seals', 'Печати Пакта', '🔱', [10, 100, 500], 'seals', { describe: (t) => 'Заработать ' + fmtNum(t) + ' печатей Пакта.' });
+    sequence('sect', 'prestige', 'Власть над культом', '👑', [5, 30, 80], 'prestigeLevels', { describe: (t) => 'Купить ' + fmtNum(t) + ' уровней престижа.' });
+    sequence('sect', 'legates', 'Наместники Пакта', '🚶', [2, 6], 'legates', { describe: (t) => 'Нанять ' + fmtNum(t) + ' легатов Пакта.' });
+    sequence('sect', 'buildings', 'Каменный рост', '🔨', [3, 6, 8], 'buildingsDone', { describe: (t) => 'Достроить сооружений: ' + fmtNum(t) + '.' });
+    sequence('sect', 'orders', 'Сильные ордена', '🛡', [8, 20, 40], 'orderLevels', { secretIndexes: [2], describe: (t) => 'Укрепить ордена служителей до суммарного уровня ' + fmtNum(t) + '.' });
+
+    sequence('economy', 'total', 'Вся мощь культа', '∑', [50000, 5000000, 500000000, 50000000000], 'totalInfluence', { describe: (t) => 'Собрать ' + fmtNum(t) + ' влияния за всё время.' });
+    sequence('economy', 'run', 'Сила одного забега', '💵', [10000000, 1000000000, 100000000000], 'runInfluence', { describe: (t) => 'Собрать ' + fmtNum(t) + ' влияния за один забег.' });
+    sequence('economy', 'income', 'Поток богатства', '📊', [100, 100000, 100000000], 'income', { describe: (t) => 'Довести доход секты до ' + fmtNum(t) + ' USDT в секунду.' });
+    sequence('economy', 'people', 'Цена человека', '👤', [5, 10], 'sectPeople', { secretIndexes: [1], describe: (t) => 'Собрать в секте ' + fmtNum(t) + ' человек.' });
+
+    sequence('media', 'reach', 'Голос в эфире', '📺', [1000, 100000, 10000000], 'mediaReach', { describe: (t) => 'Достичь медиа-охвата ' + fmtNum(t) + '.' });
+    sequence('media', 'levels', 'Империя СМИ', '📻', [20, 100, 300], 'mediaLevels', { describe: (t) => 'Поднять суммарный уровень СМИ до ' + fmtNum(t) + '.' });
+    sequence('media', 'outlets', 'Собственные каналы', '📡', [2, 4, 7], 'mediaOwned', { describe: (t) => 'Запустить СМИ-каналов: ' + fmtNum(t) + '.' });
+    sequence('media', 'stars', 'Звёздная труппа', '⭐', [5, 30, 80], 'starLevels', { describe: (t) => 'Завербовать уровней звёзд: ' + fmtNum(t) + '.' });
+    sequence('media', 'boost', 'Сила слова в массы', '📣', [3, 8, 15], 'mediaBoost', { secretIndexes: [2], describe: (t) => 'Довести медиа-множитель до ×' + fmtNum(t) + '.' });
+
+    sequence('events', 'events', 'Виральные волны', '📡', [10, 100, 1000], 'events', { describe: (t) => 'Пережить ' + fmtNum(t) + ' виральных всплесков.' });
+    sequence('events', 'time', 'Время тьмы', '⌛', [4 * 3600, 24 * 3600, 7 * 86400], 'playSeconds', { describe: (t) => 'Провести в секте ' + durationText(t) + '.' });
+    sequence('events', 'sacrifices', 'Дары алтарю', '🔥', [3, 30, 150], 'counter', { param: 'sacrifices', describe: (t) => 'Принести дары на жертвенник ' + fmtNum(t) + ' раз.' });
+    sequence('events', 'market', 'Покупатель тьмы', '🛒', [3, 30, 150], 'counter', { param: 'marketBuys', secretIndexes: [2], describe: (t) => 'Купить лотов на чёрном рынке: ' + fmtNum(t) + '.' });
+
+    sequence('beyond', 'interventions', 'Замеченный', '👁', [3, 15, 50], 'beyondInterventions', { describe: (t) => 'Пережить вмешательств Того, кто за пределами: ' + fmtNum(t) + '.' });
+    sequence('beyond', 'whispers', 'Странные послания', '💬', [5, 25, 100], 'beyondWhispers', { describe: (t) => 'Получить странных посланий в летопись: ' + fmtNum(t) + '.' });
+    sequence('beyond', 'accepted', 'Принятый знак', '✅', [2, 8, 25], 'beyondAccepted', { describe: (t) => 'Принять знак Того, кто за пределами: ' + fmtNum(t) + ' раз.' });
+    sequence('beyond', 'visits', 'Визиты извне', '❓', [3, 10, 30], 'beyondVisits', { describe: (t) => 'Пережить визитов сущности: ' + fmtNum(t) + '.' });
+    single('beyond_attention_1', 'beyond', 'Полное внимание', 'Довести внимание Того, кто за пределами, до 100.', '👁', 4, 100, 'beyondAttention', null, true,
+      { influence: 0, followers: 0, usdt: 60, relic: 'eye' });
+
+    sequence('fool', 'games', 'За столом', '🃏', [10, 100, 500], 'counter', { param: 'foolGames', describe: (t) => 'Сыграть партий в «Дурака»: ' + fmtNum(t) + '.' });
+    sequence('fool', 'wins', 'Победитель', '👑', [10, 100, 500], 'counter', { param: 'foolWins', describe: (t) => 'Выиграть партий в «Дурака»: ' + fmtNum(t) + '.' });
+    sequence('fool', 'streak', 'Серия побед', '🔥', [5, 10, 20], 'counter', { param: 'foolStreak', secretIndexes: [2], describe: (t) => 'Довести серию побед в «Дураке» до ' + fmtNum(t) + '.' });
+    sequence('fool', 'cards', 'Битые карты', '🃏', [200, 2000, 10000], 'counter', { param: 'foolCardsBeaten', describe: (t) => 'Побить карт в «Дураке»: ' + fmtNum(t) + '.' });
+
+    DATA.ACHIEVEMENTS = list;
+    DATA.ACHIEVEMENT_BY_ID = {};
+    DATA.ACHIEVEMENTS.forEach((a) => { DATA.ACHIEVEMENT_BY_ID[a.id] = a; });
+  })();
+
+  // ---------- Персонажи и скины 3.0 ----------
+  DATA.LEADERS = [
+    { id: 'leader_matryona', name: 'Матрёна Пепельная', title: 'Настоятельница Собора Пепла', bio: 'Пережила три раскола и двух соперников. Её молитвы слышны даже в закрытых храмах.', kind: 'goatBishop', icon: '👑',
+      skins: [
+        { id: 'leader_matryona_s0', name: 'Настоятельница', desc: 'Строгое облачение настоятельницы.', variant: 0, hue: 0, overlay: 0 },
+        { id: 'leader_matryona_s1', name: 'Невеста Пепла', desc: 'Белый саван и венец из свечей.', variant: 1, hue: 20, overlay: 1 },
+        { id: 'leader_matryona_s2', name: 'Пепельная королева', desc: 'Тёмная мантия и корона из углей.', variant: 2, hue: 210, overlay: 2 },
+      ] },
+    { id: 'leader_veres', name: 'Инквизитор Верес', title: 'Молот Тайного Суда', bio: 'Слепой судья, который слышит ложь по дыханию. Никогда не повышает голоса.', kind: 'armoredDemon', icon: '⚔',
+      skins: [
+        { id: 'leader_veres_s0', name: 'Инквизитор', desc: 'Походный доспех судьи.', variant: 0, hue: 0, overlay: 0 },
+        { id: 'leader_veres_s1', name: 'Верховный судья', desc: 'Золотые латы и алый плюмаж.', variant: 1, hue: 15, overlay: 1 },
+        { id: 'leader_veres_s2', name: 'Тёмный палач', desc: 'Чёрный доспех и багровое пламя.', variant: 2, hue: 230, overlay: 2 },
+      ] },
+    { id: 'leader_oniks', name: 'Брат Оникс', title: 'Хранитель Крипты', bio: 'Тихий монах, знающий имена всех мёртвых основателей Пакта.', kind: 'skullCultist', icon: '📦',
+      skins: [
+        { id: 'leader_oniks_s0', name: 'Хранитель', desc: 'Простая тёмная ряса.', variant: 0, hue: 0, overlay: 0 },
+        { id: 'leader_oniks_s1', name: 'Магистр реликвий', desc: 'Золотые печати и посох.', variant: 1, hue: 25, overlay: 1 },
+        { id: 'leader_oniks_s2', name: 'Костяной жрец', desc: 'Ритуальные руны и зелёное пламя.', variant: 2, hue: 110, overlay: 2 },
+      ] },
+    { id: 'leader_mor', name: 'Сестра Мор', title: 'Повелительница Шёпота', bio: 'Говорит с бездной и записывает её ответы на стенах храма.', kind: 'snakeWoman', icon: '🌊',
+      skins: [
+        { id: 'leader_mor_s0', name: 'Сестра бездны', desc: 'Мокрый шёлк и тёмные глаза.', variant: 0, hue: 0, overlay: 0 },
+        { id: 'leader_mor_s1', name: 'Голос глубины', desc: 'Сияющие спирали и жемчуг.', variant: 1, hue: 170, overlay: 1 },
+        { id: 'leader_mor_s2', name: 'Невеста бездны', desc: 'Чёрная корона и багровый свет.', variant: 2, hue: 250, overlay: 2 },
+      ] },
+    { id: 'leader_glukh', name: 'Старец Глух', title: 'Первый Проповедник', bio: 'Его проповеди длились по три дня. Никто не помнит, о чём они были.', kind: 'bishop', icon: '🔥',
+      skins: [
+        { id: 'leader_glukh_s0', name: 'Старец', desc: 'Выцветшая митра и посох.', variant: 0, hue: 0, overlay: 0 },
+        { id: 'leader_glukh_s1', name: 'Святой Пакта', desc: 'Золотое облачение и нимб.', variant: 1, hue: 30, overlay: 1 },
+        { id: 'leader_glukh_s2', name: 'Первый голос', desc: 'Пепельная ряса и руны.', variant: 2, hue: 190, overlay: 2 },
+      ] },
+    { id: 'leader_demon', name: 'Князь Тьмы', title: 'Тот, Кто Смотрит', bio: 'Не человек и не дух. Его тень появляется раньше его самого.', kind: 'demon', icon: '😈',
+      skins: [
+        { id: 'leader_demon_s0', name: 'Князь', desc: 'Алый демон с костяными рогами.', variant: 0, hue: 0, overlay: 0 },
+        { id: 'leader_demon_s1', name: 'Владыка пламени', desc: 'Золотые рога и огненный ореол.', variant: 1, hue: 35, overlay: 1 },
+        { id: 'leader_demon_s2', name: 'Бездонный', desc: 'Фиолетовое пламя и корона из глаз.', variant: 2, hue: 225, overlay: 2 },
+      ] },
+  ];
+  DATA.LEADER_BY_ID = {};
+  DATA.LEADERS.forEach((l) => { DATA.LEADER_BY_ID[l.id] = l; });
+  DATA.SECT_SKIN_TEMPLATES = [
+    { name: 'Послушание', desc: 'Сдержанное облачение и привычные краски.', variant: 0, hue: 0, overlay: 0 },
+    { name: 'Проповедь', desc: 'Золотая отделка и тёплый отблеск свечей.', variant: 1, hue: 18, overlay: 1 },
+    { name: 'Тайный обряд', desc: 'Тёмный обряд, холодное свечение и знаки Пакта.', variant: 2, hue: 205, overlay: 2 },
+  ];
+  DATA.DURAK_SKINS = {
+    widow: ['Пепельная вдова', 'Вдова в трауре', 'Королева пепла'],
+    prov: ['Купец из притона', 'Богатый лавочник', 'Хозяин рынка'],
+    jester: ['Шут без колоды', 'Придворный шут', 'Пиковый владыка'],
+    luka: ['Нищий гадальщик', 'Странствующий старец', 'Слепой оракул'],
+    mora: ['Ведьма с моноклем', 'Госпожа в шёлке', 'Тёмная ведьма'],
+    kuzya: ['Пьяный странник', 'Бродяга в лохмотьях', 'Ночной гуляка'],
+  };
 
   root.DP_DATA = DATA;
   if (typeof module !== 'undefined' && module.exports) module.exports = DATA;

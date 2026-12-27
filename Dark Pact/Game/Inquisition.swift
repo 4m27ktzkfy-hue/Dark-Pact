@@ -69,5 +69,5 @@ struct HeresyResult: Identifiable {
 }
 
 enum HeresyRewardKind: String, Codable {
-    case influence, trophy, essence
+    case influence, usdt, followers
 }

@@ -5,12 +5,11 @@ struct MoreView: View {
     @State private var confirmReset = false
     @State private var confirmRebirth = false
     @State private var showStats = false
-    @State private var showCrypt = false
-    @State private var showTreasury = false
     @State private var showInquisition = false
     @State private var showBlackMarket = false
     @State private var showAchievements = false
     @State private var showFool = false
+    @State private var showCharacters = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,9 +17,8 @@ struct MoreView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     statsButton
+                    charactersButton
                     foolButton
-                    cryptButton
-                    treasuryButton
                     inquisitionButton
                     blackMarketButton
                     ledgerSection
@@ -41,13 +39,8 @@ struct MoreView: View {
                 .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
-        .sheet(isPresented: $showCrypt) {
-            CryptView()
-                .uiScaleSheet()
-                .presentationBackground(Color.inkBackground)
-        }
-        .sheet(isPresented: $showTreasury) {
-            DarkTreasuryView()
+        .sheet(isPresented: $showCharacters) {
+            CharactersView()
                 .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
@@ -85,7 +78,7 @@ struct MoreView: View {
             }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Влияние, USDT, ученики, улучшения, страны, сферы, миссии, СМИ и звёзды сгорят. Реликвии, печати, престиж, темы и трофеи останутся.")
+            Text("Влияние, USDT, ученики, улучшения, страны, сферы, миссии, СМИ и звёзды сгорят. Реликвии, печати, престиж, темы и скины останутся.")
         }
     }
 
@@ -99,7 +92,7 @@ struct MoreView: View {
                     Text("СТАТИСТИКА")
                         .font(.pixel(13, weight: .heavy))
                         .foregroundColor(.inkBone)
-                    Text("Расширенная летопись: доход по источникам, сферы мира, СМИ, война")
+                    Text("Расширенная летопись: доход по источникам, сферы мира, СМИ, секта")
                         .font(.pixel(10))
                         .foregroundColor(.inkDim)
                         .lineLimit(2)
@@ -143,18 +136,17 @@ struct MoreView: View {
         .buttonStyle(PixelPressStyle())
     }
 
-    private var cryptButton: some View {
+    private var charactersButton: some View {
         Button {
-            game.acknowledgeBadge(.moreCrypt)
-            showCrypt = true
+            showCharacters = true
         } label: {
             HStack(spacing: 12) {
-                PixelIconBox(symbol: "hammer", tint: .inkAmberHi, size: 44)
+                PixelIconBox(symbol: "person.crop.rectangle.stack.fill", tint: .inkAmberHi, size: 44)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("КРИПТА")
+                    Text("ПЕРСОНАЖИ")
                         .font(.pixel(13, weight: .heavy))
                         .foregroundColor(.inkBone)
-                    Text("Ковка артефактов из трофеев · трофеев: \(game.raidTrophies)")
+                    Text("Скины лидеров, людей секты и соперников Дурака · покровитель: \(game.selectedLeader.name)")
                         .font(.pixel(10))
                         .foregroundColor(.inkDim)
                         .lineLimit(2)
@@ -169,34 +161,14 @@ struct MoreView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PixelPressStyle())
-        .notifBadge(game.badgeCount(.moreCrypt))
+    }
+
+    private var cryptButton: some View {
+        EmptyView()
     }
 
     private var treasuryButton: some View {
-        Button {
-            showTreasury = true
-        } label: {
-            HStack(spacing: 12) {
-                PixelIconBox(symbol: "shippingbox.fill", tint: .inkAmberHi, size: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("КАЗНА")
-                        .font(.pixel(13, weight: .heavy))
-                        .foregroundColor(.inkBone)
-                    Text("Обмен ресурсов: влияние → трофеи → эссенция → влияние")
-                        .font(.pixel(10))
-                        .foregroundColor(.inkDim)
-                        .lineLimit(2)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.pixel(12))
-                    .foregroundColor(.inkDim)
-            }
-            .padding(10)
-            .pixelPanel(border: .inkAmber.opacity(0.65))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PixelPressStyle())
+        EmptyView()
     }
 
     private var inquisitionButton: some View {
@@ -240,7 +212,7 @@ struct MoreView: View {
                     Text("ЧЁРНЫЙ РЫНОК")
                         .font(.pixel(13, weight: .heavy))
                         .foregroundColor(.inkBone)
-                    Text("Трофеи: \(game.raidTrophies) · эссенции: \(game.abyssEssence) · куплено сегодня: \(game.blackMarketPurchasedCount()) из \(BlackMarketLotDef.all.count)")
+                    Text("USDT: \(Fmt.rate(game.usdt)) · влияние: \(Fmt.n(game.influence)) · куплено сегодня: \(game.blackMarketPurchasedCount()) из \(BlackMarketLotDef.all.count)")
                         .font(.pixel(10))
                         .foregroundColor(.inkDim)
                         .lineLimit(2)
@@ -312,8 +284,6 @@ struct MoreView: View {
             StatRow(label: "Доход от стран", value: "+\(Fmt.n(game.weeklyIncomeBySource["countries"] ?? 0)) USDT")
             StatRow(label: "Доход от СМИ", value: "+\(Fmt.n(game.weeklyIncomeBySource["media"] ?? 0)) USDT")
             StatRow(label: "От служек", value: "+\(Fmt.n(game.weeklyIncomeBySource["acolytes"] ?? 0)) USDT")
-            StatRow(label: "Встречи с соперником",
-                    value: "атаки \(game.weeklyAttacks) · действий \(game.weeklyRivalActions)")
         }
         .padding(12)
         .pixelPanel()
@@ -326,7 +296,6 @@ struct MoreView: View {
         "regions": "Страны",
         "acolytes": "Служки",
         "media": "СМИ",
-        "raids": "Рейды",
         "events": "События",
         "achievements": "Достижения",
     ]
@@ -360,8 +329,6 @@ struct MoreView: View {
                 .foregroundColor(.inkDim)
             StatRow(label: "Влияние за неделю", value: Fmt.n(report.influence))
             StatRow(label: "Проповеди", value: Fmt.n(Double(report.taps)))
-            StatRow(label: "Атаки на соперника", value: "\(report.attacks)")
-            StatRow(label: "Действий соперника", value: "\(report.rivalActions)")
         }
         .padding(12)
         .pixelPanel()

@@ -10,17 +10,31 @@ struct PersonStageDef: Identifiable {
 
     var id: Int { tier }
 
-    var bonusMultiplier: Double { 1 + 0.25 * Double(tier) }
+    var bonusMultiplier: Double { 1 + 0.12 * Double(tier) }
 
-    static let maxTier = 2
+    static let maxTier = 9
 
     static let all: [PersonStageDef] = [
         PersonStageDef(tier: 0, name: "Послушник", symbol: "person.fill",
                        desc: "Только вступил на путь Пакта."),
-        PersonStageDef(tier: 1, name: "Жрец", symbol: "flame.fill",
+        PersonStageDef(tier: 1, name: "Служник", symbol: "hand.raised.fill",
+                       desc: "Помогает у алтаря и учится обрядам."),
+        PersonStageDef(tier: 2, name: "Чтец", symbol: "book.fill",
+                       desc: "Знает тексты Пакта лучше многих жрецов."),
+        PersonStageDef(tier: 3, name: "Жрец", symbol: "flame.fill",
                        desc: "Проводит обряды и наставляет новичков."),
-        PersonStageDef(tier: 2, name: "Епископ", symbol: "crown.fill",
+        PersonStageDef(tier: 4, name: "Проповедник", symbol: "megaphone.fill",
+                       desc: "Его слово ведёт за собой улицы."),
+        PersonStageDef(tier: 5, name: "Настоятель", symbol: "building.columns.fill",
+                       desc: "Держит на себе целую общину."),
+        PersonStageDef(tier: 6, name: "Епископ", symbol: "crown.fill",
                        desc: "Высший сан общины, ведёт за собой людей."),
+        PersonStageDef(tier: 7, name: "Иерарх", symbol: "star.circle.fill",
+                       desc: "Его слушают настоятели и жрецы."),
+        PersonStageDef(tier: 8, name: "Избранник Пакта", symbol: "sparkles",
+                       desc: "Отмечен самой тьмой."),
+        PersonStageDef(tier: 9, name: "Голос Пакта", symbol: "eye.fill",
+                       desc: "Живое воплощение воли секты."),
     ]
 
     static func def(_ tier: Int) -> PersonStageDef? {
@@ -34,8 +48,8 @@ struct PersonSkillDef: Identifiable {
     let desc: String
     let symbol: String
 
-    static let maxLevel = 3
-    static let bonusPerLevel = 0.10
+    static let maxLevel = 5
+    static let bonusPerLevel = 0.06
 
     static func def(_ id: String?) -> PersonSkillDef? {
         guard let id else { return nil }

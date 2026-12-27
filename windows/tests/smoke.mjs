@@ -85,7 +85,7 @@ function memoryStorage(initial = {}) {
 // 2c. Строения и лимит 3000
 {
   const game = new Game(memoryStorage());
-  assert.equal(game.sectPeopleLimit(), 200);
+  assert.equal(game.sectPeopleLimit(), 10);
   assert.equal(DATA.BUILDINGS.length, 8);
   assert.equal(DATA.BUILDINGS[DATA.BUILDINGS.length - 1].peopleLimitAfter, 3000);
   for (const def of DATA.BUILDINGS) {
@@ -102,7 +102,7 @@ function memoryStorage(initial = {}) {
     game.refreshBuildings();
     assert.ok(game.isBuildingBuilt(def.id));
   }
-  assert.equal(game.sectPeopleLimit(), 3000);
+  assert.equal(game.sectPeopleLimit(), 10);
   assert.ok(game.buildingBonus('income') > 0);
 }
 
@@ -164,7 +164,7 @@ function memoryStorage(initial = {}) {
     assert.ok(route.duration >= DATA.PILGRIMAGE.baseDuration && route.duration <= DATA.PILGRIMAGE.maxDuration);
     assert.ok(route.cost >= DATA.PILGRIMAGE.minCost);
     assert.ok(route.influenceReward > 0);
-    assert.equal(route.essenceReward, DATA.PILGRIMAGE.essenceReward);
+    assert.ok(route.usdtReward > 0, 'паломничество приносит USDT');
     assert.ok(route.id.includes('|'));
   }
   assert.equal(game.activePilgrimageCount, 0);
@@ -178,11 +178,11 @@ function memoryStorage(initial = {}) {
   for (const id of Object.keys(game.state.pilgrimages)) {
     game.state.pilgrimages[id].endsAt = now - 1;
   }
-  const essenceBefore = game.state.abyssEssence;
+  const usdtBefore = game.state.usdt;
   const inflBefore = game.state.influence;
   game.refreshPilgrimages();
   assert.equal(game.activePilgrimageCount, 0);
-  assert.ok(game.state.abyssEssence >= essenceBefore + 3, 'паломничество даёт эссенцию бездны');
+  assert.ok(game.state.usdt >= usdtBefore + 30, 'паломничество даёт USDT');
   assert.ok(game.state.influence > inflBefore, 'паломничество приносит влияние');
   // Сохранение соборов и активных паломников
   assert.ok(game.startPilgrimage(routes[0]));
@@ -215,7 +215,7 @@ function memoryStorage(initial = {}) {
   assert.ok(game.missionCompleted('germany'), 'успешная миссия отмечает страну');
   const discount = DATA.MISSIONS.discount;
   const costWithDiscount = game.countryCost(target);
-  const base = Math.ceil(game.countryBaseIncome(target) * 48 * 3600 * target.difficulty * (1 - game.costDiscount) * discount);
+  const base = Math.ceil(game.countryPriceBase(target) * 48 * 3600 * target.difficulty * (1 - game.costDiscount) * discount);
   assert.equal(costWithDiscount, base);
   assert.ok(game.missionDuration(target) >= 720, 'миссии идут минутами');
   const totalSeg = game.countryTotalSegments('germany');
@@ -379,6 +379,7 @@ function memoryStorage(initial = {}) {
 {
   const game = new Game(memoryStorage());
   game.state.abyssEssence = 10;
+  game.state.influence = 1e12;
   const oldRandom = Math.random;
   Math.random = () => 0.01;
   let dropped;
@@ -396,7 +397,7 @@ function memoryStorage(initial = {}) {
   const bonusBefore = game.reliquaryBonus(def.kind);
   assert.ok(bonusBefore > 0);
   const cost = game.shrineUpgradeCost(dropped);
-  assert.equal(cost, 1);
+  assert.equal(cost, 25000);
   assert.ok(game.upgradeShrine(dropped));
   assert.equal(game.shrineLevel(dropped), 1);
   assert.ok(game.reliquaryBonus(def.kind) > bonusBefore, 'усиление увеличивает бонус');
@@ -437,7 +438,8 @@ function memoryStorage(initial = {}) {
   assert.equal(game.state.heresyCases.length, 0);
   game.state.raidTrophies = 10;
   game.state.abyssEssence = 5;
-  assert.ok(game.buyMarketLot('bloodCandle'));
+  game.state.usdt = 1000;
+  assert.ok(game.buyMarketLot('terrorSeal'));
   assert.equal(game.state.blackMarketPurchased.length, 1);
   assert.equal(game.blackMarketIncomeMultiplier, 2);
   assert.ok(game.forge(DATA.CRYPT_BY_ID.inquisitorSeal));
@@ -518,27 +520,26 @@ function memoryStorage(initial = {}) {
   assert.equal(game.state.sacrificeOfferedToday, 'influence');
   assert.equal(game.state.sacrificeGiftToday, 'temporary');
   assert.ok(game.state.influence < beforeInfluence);
-  assert.ok(game.sacrificeBoostActive('raidPower'));
-  assert.equal(game.sacrificeRaidMultiplier, 2);
+  assert.ok(game.sacrificeBoostActive('incomePower'));
+  assert.equal(game.sacrificeIncomeMultiplier, 2);
   assert.ok(game.sacrificeGiftPowerPercent >= 100);
-  game.state.raidTrophies = 5;
-  assert.equal(game.offerSacrifice('trophies', 'permanent'), false, 'одно подношение в сутки');
-  // Следующий день: сброс дневного ограничения, вечный дар усиливает рейды
+  game.state.usdt = 1e6;
+  assert.equal(game.offerSacrifice('usdt', 'permanent'), false, 'одно подношение в сутки');
+  // Следующий день: сброс дневного ограничения, вечный дар усиливает доход
   game.state.startedAt = Date.now() - 2 * 24 * 3600 * 1000;
   game.refreshSacrifices();
   assert.equal(game.state.sacrificeOfferedToday, null);
-  const raidBefore = game.raidPower;
-  assert.ok(game.offerSacrifice('trophies', 'permanent'));
-  assert.equal(game.state.raidTrophies, 3);
-  assert.ok(Math.abs(game.sacrificePermanentBonus('raidPower') - 0.05) < 1e-9);
-  assert.ok(game.sacrificeRaidMultiplier > 2.09);
-  assert.ok(raidBefore > 0);
-  // Эссенция бездны: временный дар дохода учеников
+  const usdtBefore = game.state.usdt;
+  assert.ok(game.offerSacrifice('usdt', 'permanent'));
+  assert.ok(game.state.usdt < usdtBefore);
+  assert.ok(Math.abs(game.sacrificePermanentBonus('incomePower') - 0.05) < 1e-9);
+  assert.ok(game.sacrificeIncomeMultiplier > 2.09);
+  // Паства: временный дар дохода учеников
   game.state.startedAt = Date.now() - 4 * 24 * 3600 * 1000;
   game.refreshSacrifices();
-  game.state.abyssEssence = 1;
-  assert.ok(game.offerSacrifice('essence', 'temporary'));
-  assert.equal(game.state.abyssEssence, 0);
+  game.state.followers = 1000;
+  assert.ok(game.offerSacrifice('followers', 'temporary'));
+  assert.ok(game.state.followers < 1000);
   assert.equal(game.sacrificeFollowerIncomeMultiplier, 2);
   const boostEnd = game.state.sacrificeBoosts.followerIncome;
   game.state.sacrificeBoosts.followerIncome = Date.now() - 1;
@@ -660,53 +661,56 @@ function memoryStorage(initial = {}) {
   assert.equal(loaded.state.beyondVisitHistory.length, 1);
 }
 
-// 6e. Достижения: 200+ и категории
+// 6e. Достижения: мало, но каждое — событие
 {
-  assert.ok(DATA.ACHIEVEMENTS.length > 200, 'больше 200 достижений');
-  assert.ok(DATA.ACHIEVEMENT_CATEGORIES.length >= 10, 'категории достижений');
+  assert.ok(DATA.ACHIEVEMENTS.length > 100 && DATA.ACHIEVEMENTS.length < 160, 'достижения стали заметно сложнее и их меньше');
+  assert.equal(DATA.ACHIEVEMENT_CATEGORIES.length, 10, 'десять категорий достижений');
+  assert.ok(!DATA.ACHIEVEMENT_CATEGORY_BY_ID.raids && !DATA.ACHIEVEMENT_CATEGORY_BY_ID.abyss, 'без военных категорий');
   for (const cat of DATA.ACHIEVEMENT_CATEGORIES) {
     const defs = DATA.ACHIEVEMENTS.filter((a) => a.cat === cat.id);
-    assert.ok(defs.length >= 15 && defs.length <= 25, 'категория ' + cat.id + ' 15–25 достижений');
-    assert.ok(defs.some((d) => d.secret), 'в категории ' + cat.id + ' есть секретное');
+    assert.ok(defs.length >= 2 && defs.length <= 20, 'категория ' + cat.id + ' компактная');
     assert.equal(new Set(defs.map((d) => d.id)).size, defs.length, 'уникальные id в ' + cat.id);
+    for (const d of defs) {
+      assert.ok(!d.reward.trophies && !d.reward.essence, 'награды без трофеев и эссенции');
+    }
   }
-  const legacy = ['flock50', 'taps1000', 'firstRegion', 'runMillion', 'relics4', 'firstRebirth', 'firstRaid', 'firstCapture', 'mediaMogul', 'starIcon', 'themeMaster'];
-  for (const id of legacy) assert.ok(DATA.ACHIEVEMENT_BY_ID[id], 'старое достижение сохранено: ' + id);
+  const keyIDs = ['sermon_taps_1', 'flock_full_ten', 'countries_cathedrals_3', 'sect_buildings_3', 'beyond_attention_1', 'fool_streak_3'];
+  for (const id of keyIDs) assert.ok(DATA.ACHIEVEMENT_BY_ID[id], 'есть достижение ' + id);
   const game = new Game(memoryStorage());
-  game.state.totalTaps = 10;
+  game.state.totalTaps = 3000;
   assert.ok(game.achievementMet('sermon_taps_1'));
-  assert.equal(game.achievementProgress('sermon_taps_1'), '10 / 1');
+  assert.equal(game.achievementProgress('sermon_taps_1'), '3К / 2,5К');
   const infBefore = game.state.influence;
   assert.ok(game.claimAchievement('sermon_taps_1'));
-  assert.ok(Math.abs(game.state.influence - infBefore - 25) < 1e-9, 'фиксированная награда по этапу');
+  assert.ok(Math.abs(game.state.influence - infBefore - 500) < 1e-9, 'награда достижения начислена');
   const catDefs = DATA.ACHIEVEMENTS.filter((a) => a.cat === 'fool');
   for (const a of catDefs) game.state.claimedAchievements.push(a.id);
   assert.ok(game.canClaimAchievementCategoryReward('fool'));
   const beforeCat = game.state.influence;
+  const beforeUsdt = game.state.usdt;
   assert.ok(game.claimAchievementCategoryReward('fool'));
   assert.ok(game.state.influence > beforeCat, 'награда категории начислена');
+  assert.ok(game.state.usdt > beforeUsdt, 'награда категории даёт USDT');
   assert.ok(game.achievementTitles().includes('Дурак-триумфатор'));
   assert.ok(game.achievementBadges().some((b) => b.id === 'fool'));
   assert.equal(game.claimAchievementCategoryReward('fool'), false, 'повторно нельзя');
   const storage = memoryStorage();
   const saved = new Game(storage);
-  saved.state.totalTaps = 5;
+  saved.state.totalTaps = 3000;
   assert.ok(saved.claimAchievement('sermon_taps_1'));
-  saved.state.claimedAchievementCategoryRewards = ['themes'];
-  saved.state.achievementCounters = { foolGames: 2 };
+  saved.state.claimedAchievementCategoryRewards = ['fool'];
+  saved.state.achievementCounters = { foolGames: 12 };
   saved.save();
   const loaded = new Game(storage);
   assert.ok(loaded.state.claimedAchievements.includes('sermon_taps_1'));
-  assert.ok(loaded.state.claimedAchievementCategoryRewards.includes('themes'));
-  assert.equal(loaded.achievementCounter('foolGames'), 2);
+  assert.ok(loaded.state.claimedAchievementCategoryRewards.includes('fool'));
+  assert.equal(loaded.achievementCounter('foolGames'), 12);
   // Счётчики подношений и чёрного рынка
   const counterGame = new Game(memoryStorage());
   counterGame.refreshSacrifices();
   counterGame.state.influence = 1e12;
   assert.ok(counterGame.offerSacrifice('influence', 'temporary'));
   assert.equal(counterGame.achievementCounter('sacrifices'), 1);
-  counterGame.state.raidTrophies = 10;
-  counterGame.state.abyssEssence = 1;
   assert.ok(counterGame.buyMarketLot('trophyCrate'));
   assert.equal(counterGame.achievementCounter('marketBuys'), 1);
 }
@@ -1109,6 +1113,42 @@ function memoryStorage(initial = {}) {
   assert.equal(loaded.interfaceSettings().compact, true);
 }
 
+// 6f. Награды-уведомления, скины и секта из десяти человек
+{
+  const game = new Game(memoryStorage());
+  game.state.nextRewardOfferAt = Date.now() - 1000;
+  game.refreshRewardOffers(Date.now(), false);
+  assert.equal(game.state.rewardOffers.length, 1, 'появляется уведомление с наградой');
+  const offer = game.state.rewardOffers[0];
+  assert.ok(game.rewardOfferTitle(offer).length > 0);
+  assert.ok(game.rewardOfferDetail(offer).length > 0);
+  assert.ok(game.claimRewardOffer(offer.id), 'награда забирается с экрана');
+  assert.equal(game.state.rewardOffers.length, 0);
+  game.state.influence = 1e9;
+  game.state.followers = 1e12;
+  game.state.totalInfluence = 1e12;
+  for (let i = 0; i < 12; i++) {
+    game.state.nextPersonAt = 0;
+    game.refreshSect();
+  }
+  assert.equal(game.state.sectPeople.length, 10, 'в секте не больше десяти человек');
+  const person = game.state.sectPeople[0];
+  const inflBefore = game.state.influence;
+  assert.ok(game.trainPersonStage(person.id));
+  assert.equal(person.stage, 1);
+  assert.ok(game.state.influence < inflBefore, 'обучение стоит дёшево и списывает влияние');
+  assert.ok(game.trainPersonSkill(person.id));
+  assert.equal(person.skillLevel, 1);
+  const skin = game.sectSkins(person)[1];
+  assert.ok(game.setPersonSkin(person.id, skin.id));
+  assert.equal(game.sectSkin(person).variant, 1);
+  assert.ok(game.setDurakSkin('widow', 'durak_widow_s2'));
+  assert.equal(game.durakSkin('widow').variant, 2);
+  assert.ok(game.setLeader('leader_demon', null));
+  assert.equal(game.state.selectedLeaderId, 'leader_demon');
+  assert.ok(DATA.LEADERS.length === 6 && DATA.LEADERS.every((l) => l.skins.length === 3), 'у каждого лидера три скина');
+}
+
 console.log('Engine smoke tests: OK');
 
 // 9. UI smoke test через jsdom
@@ -1133,12 +1173,12 @@ console.log('Engine smoke tests: OK');
     doc.dispatchEvent(new w.Event('DOMContentLoaded'));
   }
   assert.ok(doc.querySelector('#topbar').innerHTML.includes('✦'), 'верхняя панель отрисована');
-  assert.equal(doc.querySelectorAll('.tab-btn').length, 8, 'восемь вкладок, включая «Строения»');
+  assert.equal(doc.querySelectorAll('.tab-btn').length, 7, 'семь вкладок без военной ветки');
   assert.ok(doc.querySelector('#particles-canvas'), 'слой частиц доступен для настройки');
   assert.equal(doc.documentElement.getAttribute('data-theme'), w.__darkPactGame.state.theme, 'тема применяет структуру');
   assert.ok(doc.documentElement.getAttribute('data-corner'), 'у темы есть геометрическая структура');
   // Переключаем вкладки и проверяем, что рендер не падает
-  for (const tab of ['disciples', 'sect', 'buildings', 'rituals', 'world', 'raids', 'more', 'temple']) {
+  for (const tab of ['disciples', 'sect', 'buildings', 'rituals', 'world', 'more', 'temple']) {
     const btn = doc.querySelector('[data-act="tab"][data-tab="' + tab + '"]');
     assert.ok(btn, 'кнопка вкладки ' + tab);
     btn.click();
@@ -1162,7 +1202,7 @@ console.log('Engine smoke tests: OK');
   assert.ok(doc.querySelector('.modal').textContent.includes('Суммарная численность орденов'));
   doc.querySelector('.modal [data-act="buy-order"][data-id="inquisitors"]').click();
   assert.equal(w.__darkPactGame.orderLevel('inquisitors'), 1, 'орден укрепляется из интерфейса');
-  assert.ok(doc.querySelector('.topbar-res').textContent.includes('Ордена: 25'), 'численность орденов в шапке');
+  assert.ok(doc.querySelector('.topbar-res').textContent.includes('Покровитель'), 'покровитель в шапке');
   doc.querySelector('.modal [data-act="close-modal"]').click();
   doc.querySelector('[data-act="tab"][data-tab="temple"]').click();
   // Тап
@@ -1279,38 +1319,18 @@ console.log('Engine smoke tests: OK');
   assert.ok(worldGame.activePilgrimageCount >= 1, 'паломники отправляются из интерфейса');
   assert.ok(doc.querySelector('.modal').textContent.includes('Паломники в пути'), 'виден прогресс маршрута');
   doc.querySelector('.modal [data-act="close-modal"]').click();
-  const curseGame = w.__darkPactGame;
-  curseGame.state.influence = 1e12;
-  curseGame.state.raidTrophies = 1;
-  curseGame.state.sectCurses = { ashChoir: { kind: 'fadedFlocks', targetID: 'ashChoir', targetName: 'Пепельный Хор', tier: 1, endsAt: Date.now() + 600000 } };
-  doc.querySelector('[data-act="tab"][data-tab="temple"]').click();
-  assert.ok(doc.querySelector('.tab-view [data-act="remove-curse"][data-target="ashChoir"]'), 'проклятие видно на вкладке «Храм»');
-  assert.ok(doc.querySelector('.tab-view').textContent.includes('ПРОКЛЯТИЯ ПОБЕЖДЁННЫХ СЕКТ'));
-  doc.querySelector('.tab-view [data-act="remove-curse"][data-target="ashChoir"][data-pay="trophy"]').click();
-  assert.equal(curseGame.sectCurse('ashChoir'), null, 'проклятие снимается из интерфейса');
-  assert.equal(curseGame.state.raidTrophies, 0, 'снятие списывает трофей');
-  curseGame.state.sectCurses = { ashChoir: { kind: 'shakingRanks', targetID: 'ashChoir', targetName: 'Пепельный Хор', tier: 2, endsAt: Date.now() + 900000 } };
-  curseGame.state.raidTrophies = 1;
-  curseGame.state.raidTargets.ashChoir = curseGame.raidState('ashChoir');
-  curseGame.state.raidTargets.ashChoir.defeated = 1;
-  const btnRaids = doc.querySelector('[data-act="tab"][data-tab="raids"]');
-  btnRaids.click();
-  const t = doc.querySelector('[data-act="open"][data-modal="target"]');
-  assert.ok(t, 'карточка цели рейда есть');
-  t.click();
-  assert.ok(doc.querySelector('.modal [data-act="remove-curse"][data-target="ashChoir"]'), 'проклятие видно в карточке побеждённой цели');
-  assert.ok(doc.querySelector('.modal [data-act="raid-op"]'), 'операции рейда есть');
-  assert.ok(doc.querySelector('.modal [data-act="send-dossier-agent"]'), 'досье цели доступно');
-  assert.ok(doc.querySelector('.modal canvas[data-target-glyph]'), 'пиксельная эмблема цели');
-  doc.querySelector('.modal [data-act="send-dossier-agent"]').click();
-  assert.ok(w.__darkPactGame.dossierAgentsSent('ashChoir') >= 1, 'осведомитель отправляется из интерфейса');
-  const opBtn = doc.querySelector('.modal [data-act="raid-op"]');
-  assert.ok(opBtn && !opBtn.disabled, 'операция рейда доступна');
-  opBtn.click();
-  assert.ok(doc.querySelector('#raid-scene-canvas'), 'пиксельная сцена операции');
-  assert.ok(doc.querySelector('[data-act="close-raid-outcome"]'), 'итог операции показан');
-  doc.querySelector('[data-act="close-raid-outcome"]').click();
-  assert.ok(doc.querySelector('.modal [data-act="raid-op"]'), 'возврат к карточке цели');
+  // Персонажи и скины
+  const charGame = w.__darkPactGame;
+  const openCharBtn = doc.createElement('button');
+  openCharBtn.dataset.act = 'open';
+  openCharBtn.dataset.modal = 'characters';
+  doc.body.appendChild(openCharBtn);
+  openCharBtn.click();
+  assert.ok(doc.querySelector('.modal').textContent.includes('ПЕРСОНАЖИ'), 'галерея персонажей открывается');
+  assert.ok(doc.querySelector('.modal [data-act="select-leader"]'), 'выбор покровителя доступен');
+  assert.ok(doc.querySelector('.modal [data-act="durak-skin"]'), 'скины соперников Дурака доступны');
+  doc.querySelector('.modal [data-act="durak-skin"][data-id="widow"][data-skin="durak_widow_s1"]').click();
+  assert.equal(charGame.durakSkin('widow').id, 'durak_widow_s1');
   doc.querySelector('.modal [data-act="close-modal"]').click();
   // Жертвенник из вкладки «Храм»
   const sacGame = w.__darkPactGame;
@@ -1353,7 +1373,7 @@ console.log('Engine smoke tests: OK');
   assert.equal(beyondGame.state.beyondFrequency, 'normal');
   doc.querySelector('.modal [data-act="close-modal"]').click();
   beyondGame.state.beyondVisit = { id: 'v1', text: 'Тот, кто за пределами, ждёт ответа.', createdAt: Date.now() };
-  doc.querySelector('[data-act="tab"][data-tab="raids"]').click();
+  doc.querySelector('[data-act="tab"][data-tab="more"]').click();
   doc.querySelector('[data-act="tab"][data-tab="temple"]').click();
   assert.equal(doc.querySelectorAll('.modal [data-act="beyond-visit"]').length, 2, 'визит с двумя вариантами');
   assert.ok(doc.querySelector('.modal').textContent.includes('Тот, кто за пределами'));
@@ -1363,7 +1383,7 @@ console.log('Engine smoke tests: OK');
   assert.equal(beyondGame.state.beyondAcceptedSigns, acceptedBefore + 1, 'знак принят');
   beyondGame.state.beyondDistortionKind = 'flicker';
   beyondGame.state.beyondDistortionEnds = Date.now() + 4000;
-  doc.querySelector('[data-act="tab"][data-tab="raids"]').click();
+  doc.querySelector('[data-act="tab"][data-tab="more"]').click();
   assert.ok(doc.querySelector('#beyond-overlay').classList.contains('flicker'), 'мерцание интерфейса');
   beyondGame.state.beyondDistortionKind = 'scramble';
   doc.querySelector('[data-act="tab"][data-tab="temple"]').click();
@@ -1374,7 +1394,7 @@ console.log('Engine smoke tests: OK');
   const achGame = w.__darkPactGame;
   achGame.state.claimedAchievements = [];
   achGame.state.claimedAchievementCategoryRewards = [];
-  achGame.state.totalTaps = 1000;
+  achGame.state.totalTaps = 3000;
   achGame.state.influence = 0;
   const openAchBtn = doc.createElement('button');
   openAchBtn.dataset.act = 'open';

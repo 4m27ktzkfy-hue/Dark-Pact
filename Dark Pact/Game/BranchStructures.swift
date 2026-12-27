@@ -31,7 +31,7 @@ enum BranchStructureEffect {
         case .followers(let value):
             return "+\(Fmt.rate(value * 100))% к притоку учеников за уровень"
         case .rivalDefense(let value):
-            return "−\(Fmt.rate(value * 100))% к скорости соперника в стране за уровень (макс. −75%)"
+            return "+\(Fmt.rate(value * 100))% к притоку учеников за уровень"
         }
     }
 }
@@ -86,11 +86,11 @@ struct BranchStructureDef: Identifiable {
                            levelDurations: [2880, 5760, 12000, 24000, 43200],
                            costFactor: 0.75, costGrowth: 1.75,
                            effect: .followers(0.05), accent: .inkAmberHi),
-        BranchStructureDef(id: .shelter, name: "Убежище",
-                           flavor: "Толстые стены и тайные ходы — сопернику придётся попотеть.",
-                           symbol: "shield.fill", maxLevel: 3,
+        BranchStructureDef(id: .shelter, name: "Странноприимный дом",
+                           flavor: "Тёплая крыша и общий стол для каждого путника, идущего к алтарю.",
+                           symbol: "house.fill", maxLevel: 3,
                            levelDurations: [7200, 14400, 28800],
                            costFactor: 0.90, costGrowth: 1.90,
-                           effect: .rivalDefense(0.08), accent: .inkRedBright),
+                           effect: .followers(0.05), accent: .inkAmberHi),
     ]
 }

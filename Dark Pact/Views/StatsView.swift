@@ -191,31 +191,14 @@ struct StatsView: View {
 
     private var warPanel: some View {
         VStack(spacing: 9) {
-            panelTitle("ВОЙНА СЕКТ")
-            StatRow(label: "Сила рейдов", value: Fmt.n(game.raidPower), valueColor: .inkAmberHi)
-            StatRow(label: "Побед / поражений", value: "\(game.totalRaidsWon) / \(game.totalRaidsLost)")
-            StatRow(label: "Разгромлено сект", value: "\(game.totalRaidsDefeated)")
-            StatRow(label: "Трофеи", value: "\(game.raidTrophies) · ×\(Fmt.rate(game.raidTrophyMultiplier))")
-            StatRow(label: "Главный соперник", value: "\(game.rivalName) · \(Fmt.n(game.rivalInfluence))")
+            panelTitle("ПЛАМЯ ПРОПОВЕДИ")
+            StatRow(label: "Сила проповеди", value: Fmt.n(game.tapValue), valueColor: .inkAmberHi)
+            StatRow(label: "Учеников за проповедь", value: Fmt.n(game.followersPerTap, decimals: 2))
+            StatRow(label: "Проповедей всего", value: Fmt.n(Double(game.totalTaps)))
+            StatRow(label: "Людей в секте", value: "\(game.sectPeople.count) из \(game.sectPeopleLimit)")
+            StatRow(label: "Средняя вера", value: "\(Int(game.averagePeopleFaith.rounded()))%")
             Divider().background(Color.inkPurple.opacity(0.5))
-            ForEach(RaidTargetDef.all) { def in
-                let state = game.raidState(def.id)
-                HStack {
-                    Image(systemName: def.symbol)
-                        .font(.pixel(10))
-                        .foregroundColor(.inkRedBright)
-                        .frame(width: 18)
-                    Text(def.name)
-                        .font(.pixel(10))
-                        .foregroundColor(.inkBone)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Spacer()
-                    Text("\(Fmt.n(state.power))\(state.defeated > 0 ? " · ×\(state.defeated)" : "")")
-                        .font(.pixel(9, weight: .heavy))
-                        .foregroundColor(.inkDim)
-                }
-            }
+            StatRow(label: "Покровитель секты", value: game.selectedLeader.name)
         }
         .padding(12)
         .pixelPanel()

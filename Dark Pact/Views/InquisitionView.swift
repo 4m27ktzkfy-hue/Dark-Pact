@@ -60,7 +60,7 @@ struct InquisitionView: View {
                 Text("Дел в работе: \(game.heresyCases.count) из \(GameState.maxHeresyCases)")
                     .font(.pixel(13, weight: .heavy))
                     .foregroundColor(.inkAmberHi)
-                Text("Успех даёт влияние, трофей или эссенцию бездны. Просроченное дело снижает доход страны вдвое на \(Fmt.duration(GameState.heresyPenaltyDuration)).")
+                Text("Успех даёт влияние, USDT или новых учеников. Просроченное дело снижает доход страны вдвое на \(Fmt.duration(GameState.heresyPenaltyDuration)).")
                     .font(.pixel(9))
                     .foregroundColor(.inkDim)
             }
@@ -314,7 +314,7 @@ private struct HeresyScrollCard: View {
                             .font(.pixel(10, weight: .heavy))
                             .foregroundColor(remain < 120 ? .inkRedBright : .inkAmberHi)
                         Spacer()
-                        Text("Награда: влияние, трофей или эссенция")
+                        Text("Награда: влияние, USDT или ученики")
                             .font(.pixel(8))
                             .foregroundColor(.inkDim)
                     }

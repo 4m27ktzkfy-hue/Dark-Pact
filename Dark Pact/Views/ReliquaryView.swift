@@ -49,7 +49,7 @@ struct ReliquaryView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     SectionHeader(title: "РЕЛИКВАРИЙ",
-                                  subtitle: "Двенадцать святынь выпадают из испытаний бездны, дел инквизиции и знамений. Вставь святыню в слот ради постоянного бонуса, а лишние копии разбери в эссенцию бездны.")
+                                  subtitle: "Двенадцать святынь выпадают из дел инквизиции, знамений, чёрного рынка и наград. Вставь святыню в слот ради постоянного бонуса, а лишние копии разбери в влияние.")
                     headerPanel
                     slotsSection
                     collectionSection
@@ -79,14 +79,14 @@ struct ReliquaryView: View {
                     Text("Святынь найдено: \(game.shrineFoundCount) из \(ShrineDef.all.count)")
                         .font(.pixel(13, weight: .heavy))
                         .foregroundColor(.inkAmberHi)
-                    Text("Двенадцать святынь: испытания бездны, дела инквизиции и знамения бездны.")
+                    Text("Двенадцать святынь: дела инквизиции, знамения, чёрный рынок и награды.")
                         .font(.pixel(9))
                         .foregroundColor(.inkDim)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
             }
-            StatRow(label: "Эссенции", value: "\(game.abyssEssence)", valueColor: .inkAmber)
+            StatRow(label: "Влияние в казне", value: Fmt.n(game.influence), valueColor: .inkAmber)
             StatRow(label: "Слотов занято", value: "\(game.reliquaryInsertedCount) из \(ReliquaryRule.slotCount)")
             Divider().background(Color.inkPurple.opacity(0.5))
             bonusSummary
@@ -302,7 +302,7 @@ struct ShrineCard: View {
                         Text("РАЗОБРАТЬ")
                             .font(.pixel(8, weight: .heavy))
                             .foregroundColor(.inkAmberHi)
-                        Text("+\(def.dismantleEssence) эссенции")
+                        Text("+\(Fmt.n(Double(def.dismantleInfluence))) влияния")
                             .font(.pixel(6, weight: .heavy))
                             .foregroundColor(.inkDim)
                     }
@@ -323,7 +323,7 @@ struct ShrineCard: View {
                         Text("УСИЛИТЬ")
                             .font(.pixel(8, weight: .heavy))
                             .foregroundColor(canUpgrade ? .inkBone : .inkDim)
-                        Text("\(cost) эссенции")
+                        Text("\(Fmt.n(Double(cost))) влияния")
                             .font(.pixel(6, weight: .heavy))
                             .foregroundColor(canUpgrade ? .inkAmberHi : .inkDim)
                     }
@@ -336,7 +336,7 @@ struct ShrineCard: View {
                 }
                 .buttonStyle(PixelPressStyle())
                 .disabled(!canUpgrade)
-                .accessibilityLabel("Усилить святыню \(def.name) за \(cost) эссенции")
+                .accessibilityLabel("Усилить святыню \(def.name) за \(cost) влияния")
             } else if owned {
                 Text("МАКС. УРОВЕНЬ")
                     .font(.pixel(6, weight: .heavy))

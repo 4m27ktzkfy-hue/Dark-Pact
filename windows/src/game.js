@@ -1,7 +1,7 @@
 /* Dark Pact — игровой движок (порт iOS-версии на Windows/Electron) */
 (function (root) {
   const DATA = root.DP_DATA || (typeof require !== 'undefined' ? require('./data.js') : {});
-  const SAVE_KEY = 'darkpact_windows_save_v1';
+  const SAVE_KEY = 'darkpact_windows_save_v2';
 
   function nowMs() { return Date.now(); }
   function rand(a, b) { return a + Math.random() * (b - a); }
@@ -114,6 +114,7 @@
   function foolRewardText(kind, amount) {
     if (kind === 'influence') return '+' + Fmt.n(amount) + ' влияния';
     if (kind === 'followers') return '+' + Fmt.n(amount) + ' учеников';
+    if (kind === 'usdt') return '+' + Fmt.n(amount) + ' USDT';
     if (kind === 'trophies') return '+' + amount + (amount === 1 ? ' трофей' : amount < 5 ? ' трофея' : ' трофеев');
     return '+' + amount + ' эссенции бездны';
   }
@@ -160,6 +161,7 @@
       this.refreshThemes(false);
       this.refreshRelics(true);
       this.refreshBadges();
+      this.refreshRewardOffers(nowMs(), true);
     }
 
     defaultState() {
@@ -167,6 +169,7 @@
       return {
         v: 1,
         influence: 0,
+        usdt: 0,
         followers: 0,
         totalInfluence: 0,
         totalTaps: 0,
@@ -266,6 +269,14 @@
         pendingEvent: null,
         sectPeople: [],
         nextPersonAt: now + 30000,
+        nextSectLeaveAt: now + Math.floor(rand(300, 600)) * 1000,
+        rewardOffers: [],
+        rewardTapBoostEnds: 0,
+        rewardIncomeBoostEnds: 0,
+        nextRewardOfferAt: now + Math.floor(rand(90, 150)) * 1000,
+        selectedLeaderId: 'leader_matryona',
+        selectedLeaderSkinId: 'leader_matryona_s0',
+        durakSkins: {},
         theme: 'crimsonPact',
         unlockedThemes: ['crimsonPact'],
         designStyle: 'pixel',
@@ -399,6 +410,22 @@
         }
       }
       if (!Array.isArray(s.sectPeople)) s.sectPeople = [];
+      for (const p of s.sectPeople) {
+        if (!p || typeof p !== 'object') continue;
+        p.stage = clamp(Math.floor(Number(p.stage) || 0), 0, 9);
+        p.skillLevel = clamp(Math.floor(Number(p.skillLevel) || 0), 0, 5);
+        if (typeof p.skinId !== 'string') p.skinId = '';
+      }
+      s.nextSectLeaveAt = Number(s.nextSectLeaveAt) || (nowMs() + Math.floor(rand(300, 600)) * 1000);
+      s.usdt = Math.max(0, Number(s.usdt) || 0);
+      if (!Array.isArray(s.rewardOffers)) s.rewardOffers = [];
+      s.rewardOffers = s.rewardOffers.slice(0, 3).filter((o) => o && typeof o === 'object');
+      s.rewardTapBoostEnds = Number(s.rewardTapBoostEnds) || 0;
+      s.rewardIncomeBoostEnds = Number(s.rewardIncomeBoostEnds) || 0;
+      s.nextRewardOfferAt = Number(s.nextRewardOfferAt) || (nowMs() + Math.floor(rand(240, 420)) * 1000);
+      if (typeof s.selectedLeaderId !== 'string') s.selectedLeaderId = 'leader_matryona';
+      if (typeof s.selectedLeaderSkinId !== 'string') s.selectedLeaderSkinId = 'leader_matryona_s0';
+      if (!s.durakSkins || typeof s.durakSkins !== 'object') s.durakSkins = {};
       if (!Array.isArray(s.completedBuildings)) s.completedBuildings = [];
       if (!s.buildingStartDates || typeof s.buildingStartDates !== 'object') s.buildingStartDates = {};
       if (!s.branchStructureLevels || typeof s.branchStructureLevels !== 'object') s.branchStructureLevels = {};
@@ -616,7 +643,7 @@
       }
       return '';
     }
-    upgradeCost(def) { return Math.ceil(progressionCost(def.baseCost, def.growth, this.level(def.id)) * 0.6); }
+    upgradeCost(def) { return Math.ceil(progressionCost(def.baseCost, def.growth, this.level(def.id)) * 0.45); }
     isUpgradeMaxed(def) { return this.level(def.id) >= def.maxLevel; }
     upgradeCooldownDuration(level) { return Math.min(480, 6.0 * Math.pow(1.12, Math.max(1, level) - 1)); }
     upgradeCooldownRemaining(def) {
@@ -806,8 +833,11 @@
       const parts = [];
       if (r.influence > 0) parts.push('+' + Fmt.n(r.influence) + ' влияния');
       if (r.followers > 0) parts.push('+' + Fmt.n(r.followers) + ' учеников');
-      if (r.trophies > 0) parts.push('+' + r.trophies + (r.trophies === 1 ? ' трофей' : ' трофея'));
-      if (r.essence > 0) parts.push('+' + r.essence + ' эссенции бездны');
+      if (r.usdt > 0) parts.push('+' + Fmt.rate(r.usdt) + ' USDT');
+      if (r.relic) {
+        const relic = DATA.RELICS.find((x) => x.id === r.relic);
+        if (relic) parts.push('реликвия «' + relic.name + '»');
+      }
       return parts.length ? parts.join(' · ') : '—';
     }
     achievementCategoryRewardText(catId) {
@@ -817,8 +847,11 @@
       const parts = [];
       if (r.influence > 0) parts.push('+' + Fmt.n(r.influence) + ' влияния');
       if (r.followers > 0) parts.push('+' + Fmt.n(r.followers) + ' учеников');
-      if (r.trophies > 0) parts.push('+' + r.trophies + ' трофеев');
-      if (r.essence > 0) parts.push('+' + r.essence + ' эссенции бездны');
+      if (r.usdt > 0) parts.push('+' + Fmt.rate(r.usdt) + ' USDT');
+      if (r.relic) {
+        const relic = DATA.RELICS.find((x) => x.id === r.relic);
+        if (relic) parts.push('реликвия «' + relic.name + '»');
+      }
       parts.push('титул «' + def.rewardTitle + '»');
       parts.push('значок «' + def.rewardBadgeName + '»');
       return parts.join(' · ');
@@ -834,6 +867,14 @@
         this.state.runInfluence += reward.influence;
       }
       if (reward.followers > 0) this.addFollowers(reward.followers, true);
+      if (reward.usdt > 0) this.state.usdt = (this.state.usdt || 0) + reward.usdt;
+      if (reward.relic) {
+        const relic = DATA.RELICS.find((x) => x.id === reward.relic);
+        if (relic && !this.hasRelic(relic.id)) {
+          this.state.collectedRelics.push(relic.id);
+          this.addChronicle('Получена реликвия «' + relic.name + '»: +' + Math.round(relic.bonus * 100) + '% к множителю', relic.icon);
+        }
+      }
       if (reward.trophies > 0) this.state.raidTrophies += reward.trophies;
       if (reward.essence > 0) this.state.abyssEssence += reward.essence;
     }
@@ -1000,9 +1041,12 @@
       for (const heresy of (s.heresyCases || [])) {
         add('more.inquisition', 'heresy:' + heresy.id);
       }
+      for (const offer of (s.rewardOffers || [])) {
+        add('more.rewards', 'reward:' + offer.id);
+      }
       const tabChildren = {
         world: ['world.captures', 'world.missions'],
-        more: ['more.achievements', 'more.inquisition'],
+        more: ['more.achievements', 'more.inquisition', 'more.rewards'],
       };
       const signals = {};
       for (const key of Object.keys(raw)) signals[key] = new Set(raw[key]);
@@ -1285,12 +1329,12 @@
     canUpgradeShrine(id) {
       if (this.shrineCopies(id) <= 0) return false;
       const cost = this.shrineUpgradeCost(id);
-      return cost !== null && this.state.abyssEssence >= cost;
+      return cost !== null && this.state.influence >= cost;
     }
     upgradeShrine(id) {
       if (!this.canUpgradeShrine(id)) return false;
       const cost = this.shrineUpgradeCost(id);
-      this.state.abyssEssence -= cost;
+      this.state.influence -= cost;
       this.state.shrineUpgrades[id] = this.shrineLevel(id) + 1;
       const def = DATA.SHRINE_BY_ID[id];
       if (def) this.addChronicle('Святыня «' + def.name + '» усилена до уровня ' + this.shrineLevel(id) + ' из 3', '📦');
@@ -1343,9 +1387,9 @@
       if (remaining > 0) this.state.shrineInventory[id] = remaining;
       else delete this.state.shrineInventory[id];
       const def = DATA.SHRINE_BY_ID[id];
-      const reward = def ? def.dismantle : 2;
-      this.state.abyssEssence += reward;
-      if (def) this.addChronicle('Святыня «' + def.name + '» разобрана: эссенция бездны +' + reward, '✨');
+      const reward = def ? (def.dismantle || 2) * (DATA.SHRINE_DISMANTLE_INFLUENCE_PER_POINT || 12000) : 24000;
+      this.addInfluence(reward);
+      if (def) this.addChronicle('Святыня «' + def.name + '» разобрана: +' + Fmt.n(reward) + ' влияния', '✨');
       return true;
     }
     rollShrineDrop(chance, source) {
@@ -1526,12 +1570,29 @@
     get festivalEventMultiplier() { return this.festivalBoost('eventReward'); }
     get festivalCountryMultiplier() { return this.festivalBoost('countryIncome'); }
 
+    get rewardTapActive() { return (this.state.rewardTapBoostEnds || 0) > nowMs(); }
+    get rewardIncomeActive() { return (this.state.rewardIncomeBoostEnds || 0) > nowMs(); }
+    get rewardTapMultiplier() { return this.rewardTapActive ? 2.0 : 1.0; }
+    get rewardIncomeMultiplier() { return this.rewardIncomeActive ? 2.0 : 1.0; }
+
     get tapValue() {
+      // Все прежние военные бонусы перекованы в пламя проповеди.
+      const repurposed = (1 + this.raidPowerUpgradeAdd)
+        * this.orderRaidMultiplier
+        * this.festivalRaidMultiplier
+        * this.reliquaryRaidMultiplier
+        * this.cathedralRaidMultiplier
+        * this.buildingsRaidMultiplier
+        * (1 + this.familiarBonus('raid'))
+        * this.warPrestigeMultiplier
+        * this.raidRitualBoost
+        * this.powerSphereMultiplier;
       return this.tapAddTotal * this.tapMultTotal * this.globalMult * this.tapBoost
         * this.prestigeTapMultiplier * this.orderTapMultiplier * this.festivalTapMultiplier * this.omenTapMultiplier
         * this.sacrificeTapMultiplier
         * (1 + this.familiarBonus('tap')) * this.streetsSphereMultiplier
-        * this.buildingsTapMultiplier * this.raidRewardTapMultiplier;
+        * this.buildingsTapMultiplier * this.raidRewardTapMultiplier
+        * this.rewardTapMultiplier * repurposed * this.peopleBonusMultiplier;
     }
 
     get commonIncomeBuff() {
@@ -1598,10 +1659,11 @@
     }
     get incomePerSecond() {
       return (this.followerIncomePerSecond + this.countryIncomePerSecond
-        + this.mediaIncomePerSecond + this.acolyteIncomePerSecond) * this.beyondIncomeMultiplier;
+        + this.mediaIncomePerSecond + this.acolyteIncomePerSecond)
+        * this.beyondIncomeMultiplier * this.rewardIncomeMultiplier * this.sacrificeIncomeMultiplier;
     }
     incomeBreakdown() {
-      const mult = this.beyondIncomeMultiplier;
+      const mult = this.beyondIncomeMultiplier * this.rewardIncomeMultiplier * this.sacrificeIncomeMultiplier;
       return [
         { label: 'Ученики', value: this.followerIncomePerSecond * mult },
         { label: 'Страны', value: this.countryIncomePerSecond * mult },
@@ -1644,8 +1706,9 @@
       if (seconds < 60) return 'меньше минуты';
       return '≈ ' + Fmt.duration(seconds);
     }
+    countryPriceBase(def) { return def.income * 8; }
     countryCost(def) {
-      const base = this.countryBaseIncome(def) * 48 * 3600 * def.difficulty * (1 - this.costDiscount);
+      const base = this.countryPriceBase(def) * 48 * 3600 * def.difficulty * (1 - this.costDiscount);
       const missionFactor = this.missionCompleted(def.id) ? DATA.MISSIONS.discount : 1;
       return Math.ceil(Math.max(0.5, base * missionFactor));
     }
@@ -1665,7 +1728,7 @@
     branchCost(id, index) {
       const def = DATA.COUNTRY_BY_ID[id];
       if (!def) return Infinity;
-      const base = this.countryBaseIncome(def) * 900 * def.difficulty * Math.pow(2, index);
+      const base = this.countryPriceBase(def) * 900 * def.difficulty * Math.pow(2, index);
       return Math.ceil(Math.max(1, base * (1 - this.costDiscount)));
     }
     buyBranch(id) {
@@ -1768,7 +1831,9 @@
     }
     get branchSchoolFollowerBonus() {
       let total = 0;
-      for (const id of this.state.ownedCountries) total += this.branchStructureSum(id, 'school');
+      for (const id of this.state.ownedCountries) {
+        total += this.branchStructureSum(id, 'school') + this.branchStructureSum(id, 'shelter');
+      }
       return total * 0.05;
     }
     branchStructureSphereBonus(countryID, sphere) {
@@ -1872,7 +1937,7 @@
     sphereSegmentCost(def, sphereId) {
       const sphere = DATA.SPHERE_BY_ID[sphereId];
       const seg = this.sphereSegmentsOf(def.id, sphereId);
-      const base = this.countryBaseIncome(def) * 240 * sphere.costFactor * Math.pow(1.32, seg);
+      const base = this.countryPriceBase(def) * 240 * sphere.costFactor * Math.pow(1.32, seg);
       const discounted = base * (1 - this.costDiscount) / Math.max(1, 1 + this.sphereEfficiencyAdd);
       return Math.ceil(Math.max(1, discounted));
     }
@@ -1913,7 +1978,7 @@
 
     // ---------- Миссии ----------
     missionCost(def) {
-      return Math.ceil(Math.max(this.countryBaseIncome(def) * DATA.MISSIONS.costSeconds * def.difficulty, DATA.MISSIONS.minCost));
+      return Math.ceil(Math.max(this.countryPriceBase(def) * DATA.MISSIONS.costSeconds * def.difficulty, DATA.MISSIONS.minCost));
     }
     missionDuration(def) {
       const idx = Math.max(0, DATA.COUNTRIES.findIndex((c) => c.id === def.id));
@@ -2029,32 +2094,71 @@
       if (changed) this.save();
     }
 
-    // ---------- Люди секты (упрощённо) ----------
-    sectPeopleLimit() {
-      let limit = DATA.SECT_BASE_PEOPLE_LIMIT || 200;
-      for (const id of (this.state.completedBuildings || [])) {
-        const def = DATA.BUILDING_BY_ID[id];
-        if (def && def.peopleLimitAfter > limit) limit = def.peopleLimitAfter;
-      }
-      return Math.max(limit, 200);
-    }
+    // ---------- Люди секты (не больше десяти избранных) ----------
+    sectPeopleLimit() { return DATA.SECT_MAX_PEOPLE || 10; }
     nextPersonFollowersNeeded() {
       return 4 * Math.pow(1.75, Math.max(0, this.state.sectPeople.length));
     }
     nextPersonInfluenceNeeded() {
       return 150 * Math.pow(1.75, Math.max(0, this.state.sectPeople.length));
     }
+    _generateSectPerson(now) {
+      const first = ['Иван', 'Марья', 'Пётр', 'Ольга', 'Яков', 'Анна', 'Лука', 'Зоя', 'Тихон', 'Агата', 'Фома', 'Варвара'];
+      const last = ['Пепельный', 'Тихий', 'Свечной', 'Чёрный', 'Слепой', 'Ржавый', 'Полуночный', 'Бледный', 'Хромой', 'Молчаливый'];
+      const name = first[Math.floor(Math.random() * first.length)] + ' ' + last[Math.floor(Math.random() * last.length)];
+      const id = Math.random().toString(36).slice(2) + String(now);
+      return { id, name, joinedAt: now, stage: 0, skillLevel: 0, skinId: '' };
+    }
+    personStageName(stage) { return (DATA.PERSON_STAGES || ['Послушник'])[clamp(Math.floor(stage || 0), 0, 9)]; }
+    personStageCost(person) { return Math.ceil(80 * Math.pow(1.32, clamp(Math.floor(person.stage || 0), 0, 9))); }
+    personSkillCost(person) { return Math.ceil(60 * Math.pow(1.28, clamp(Math.floor(person.skillLevel || 0), 0, 5))); }
+    get peopleBonusMultiplier() {
+      let bonus = 0;
+      for (const p of (this.state.sectPeople || [])) {
+        bonus += 0.01 * (p.stage || 0) + 0.005 * (p.skillLevel || 0);
+      }
+      return 1 + bonus;
+    }
+    trainPersonStage(personId) {
+      const p = (this.state.sectPeople || []).find((x) => x.id === personId);
+      if (!p || (p.stage || 0) >= 9) return false;
+      const cost = this.personStageCost(p);
+      if (this.state.influence < cost) return false;
+      this.state.influence -= cost;
+      p.stage = (p.stage || 0) + 1;
+      this.addChronicle(p.name + ' получает ступень «' + this.personStageName(p.stage) + '»', '👤');
+      this.save();
+      return true;
+    }
+    trainPersonSkill(personId) {
+      const p = (this.state.sectPeople || []).find((x) => x.id === personId);
+      if (!p || (p.skillLevel || 0) >= 5) return false;
+      const cost = this.personSkillCost(p);
+      if (this.state.influence < cost) return false;
+      this.state.influence -= cost;
+      p.skillLevel = (p.skillLevel || 0) + 1;
+      this.addChronicle(p.name + ' осваивает навык до уровня ' + p.skillLevel, '📖');
+      this.save();
+      return true;
+    }
     refreshSect(now = nowMs()) {
-      if (this.state.sectPeople.length >= this.sectPeopleLimit()) return;
-      const needFollowers = this.nextPersonFollowersNeeded();
-      const needInfluence = this.nextPersonInfluenceNeeded();
-      if ((this.state.followers >= needFollowers || this.state.totalInfluence >= needInfluence) && now >= this.state.nextPersonAt) {
-        const first = ['Иван', 'Марья', 'Пётр', 'Ольга', 'Яков', 'Анна', 'Лука', 'Зоя', 'Тихон', 'Агата', 'Фома', 'Варвара'];
-        const last = ['Пепельный', 'Тихий', 'Свечной', 'Чёрный', 'Слепой', 'Ржавый', 'Полуночный', 'Бледный', 'Хромой', 'Молчаливый'];
-        const name = first[Math.floor(Math.random() * first.length)] + ' ' + last[Math.floor(Math.random() * last.length)];
-        this.state.sectPeople.push({ id: Math.random().toString(36).slice(2), name, joinedAt: now });
+      if (this.state.sectPeople.length < this.sectPeopleLimit()
+          && (this.state.followers >= this.nextPersonFollowersNeeded() || this.state.totalInfluence >= this.nextPersonInfluenceNeeded())
+          && now >= this.state.nextPersonAt) {
+        const person = this._generateSectPerson(now);
+        this.state.sectPeople.push(person);
         this.state.nextPersonAt = now + Math.floor(rand(300, 720)) * 1000;
-        this.addChronicle('В секту вступил новый человек: ' + name + ' (людей: ' + this.state.sectPeople.length + ' из ' + this.sectPeopleLimit() + ')', '👤');
+        this.addChronicle('В секту вступил новый человек: ' + person.name + ' (людей: ' + this.state.sectPeople.length + ' из ' + this.sectPeopleLimit() + ')', '👤');
+      }
+      // Люди уходят редко: проверка раз в 5–10 минут и лишь в 1% случаев.
+      if (!(this.state.nextSectLeaveAt > 0)) this.state.nextSectLeaveAt = now + Math.floor(rand(300, 600)) * 1000;
+      if (now >= this.state.nextSectLeaveAt) {
+        this.state.nextSectLeaveAt = now + Math.floor(rand(300, 600)) * 1000;
+        if (this.state.sectPeople.length && Math.random() < 0.01) {
+          const idx = Math.floor(Math.random() * this.state.sectPeople.length);
+          const leaver = this.state.sectPeople.splice(idx, 1)[0];
+          if (leaver) this.addChronicle(leaver.name + ' покидает секту', '🚶');
+        }
       }
     }
 
@@ -2251,9 +2355,9 @@
       this.state.omenChosen = id;
       const now = nowMs();
       if (id === 'bloodDawn') this.state.omenIncomeEnds = now + 10 * 60 * 1000;
-      else if (id === 'abyssWhisper') this.state.abyssEssence += 1;
+      else if (id === 'abyssWhisper') this.state.usdt = Math.max(0, (this.state.usdt || 0) + Math.max(25, Math.ceil(this.incomePerSecond * 60)));
       else if (id === 'mapShadow') this.state.omenTapEnds = now + 10 * 60 * 1000;
-      else if (id === 'abyssHunger') this.state.raidTrophies += 1;
+      else if (id === 'abyssHunger') this.addFollowers(Math.max(4, Math.ceil(this.state.followers * 0.10), this.followersPerSecond * 120));
       this.addChronicle('Знамение бездны: «' + def.name + '» — ' + def.short, def.icon);
       this.rollShrineDrop(DATA.RELIQUARY_DROPS.omen, 'знамение бездны');
       return true;
@@ -2267,16 +2371,22 @@
     sacrificePriceText(def) {
       switch (def.costKind) {
         case 'influence': return Fmt.n(this.sacrificeInfluenceCost) + ' влияния';
-        case 'trophies': return DATA.SACRIFICE_RULES.trophyCost + ' трофея';
-        case 'essence': return DATA.SACRIFICE_RULES.essenceCost + ' эссенция бездны';
+        case 'usdt': return Fmt.rate(this.sacrificeUsdtCost) + ' USDT';
+        case 'followers': return Fmt.n(this.sacrificeFollowerCost) + ' учеников';
         default: return '';
       }
+    }
+    get sacrificeUsdtCost() {
+      return Math.ceil(Math.max(DATA.SACRIFICE_RULES.minUsdtCost, this.incomePerSecond * DATA.SACRIFICE_RULES.usdtCostSeconds));
+    }
+    get sacrificeFollowerCost() {
+      return Math.ceil(Math.max(DATA.SACRIFICE_RULES.minFollowerCost, this.state.followers * DATA.SACRIFICE_RULES.followerCostShare));
     }
     canAffordSacrifice(def) {
       switch (def.costKind) {
         case 'influence': return this.state.influence >= this.sacrificeInfluenceCost;
-        case 'trophies': return this.state.raidTrophies >= DATA.SACRIFICE_RULES.trophyCost;
-        case 'essence': return this.state.abyssEssence >= DATA.SACRIFICE_RULES.essenceCost;
+        case 'usdt': return (this.state.usdt || 0) >= this.sacrificeUsdtCost;
+        case 'followers': return this.state.followers >= this.sacrificeFollowerCost;
         default: return false;
       }
     }
@@ -2292,9 +2402,10 @@
     get sacrificeTapMultiplier() {
       return this.sacrificeBoostActive('tapPower') ? DATA.SACRIFICE_RULES.multiplier : 1;
     }
-    get sacrificeRaidMultiplier() {
-      return (1 + this.sacrificePermanentBonus('raidPower'))
-        * (this.sacrificeBoostActive('raidPower') ? DATA.SACRIFICE_RULES.multiplier : 1);
+    get sacrificeRaidMultiplier() { return this.sacrificeIncomeMultiplier; }
+    get sacrificeIncomeMultiplier() {
+      return (1 + this.sacrificePermanentBonus('incomePower'))
+        * (this.sacrificeBoostActive('incomePower') ? DATA.SACRIFICE_RULES.multiplier : 1);
     }
     get sacrificeFollowerIncomeMultiplier() {
       return (1 + this.sacrificePermanentBonus('followerIncome'))
@@ -2321,8 +2432,8 @@
       if (!def || this.state.sacrificeOfferedToday || !this.canAffordSacrifice(def)) return false;
       if (gift !== 'temporary' && gift !== 'permanent') return false;
       if (def.costKind === 'influence') this.state.influence -= this.sacrificeInfluenceCost;
-      else if (def.costKind === 'trophies') this.state.raidTrophies -= DATA.SACRIFICE_RULES.trophyCost;
-      else if (def.costKind === 'essence') this.state.abyssEssence -= DATA.SACRIFICE_RULES.essenceCost;
+      else if (def.costKind === 'usdt') this.state.usdt = Math.max(0, (this.state.usdt || 0) - this.sacrificeUsdtCost);
+      else if (def.costKind === 'followers') this.state.followers = Math.max(0, this.state.followers - Math.min(this.state.followers, this.sacrificeFollowerCost));
       this.state.sacrificeOfferedToday = id;
       this.state.sacrificeGiftToday = gift;
       this.beyondAddAttention(0.8);
@@ -2542,22 +2653,40 @@
     canBuyMarketLot(def) {
       this.refreshMarket();
       if (this.state.blackMarketPurchased.includes(def.id)) return false;
+      if (def.pay === 'usdt') return (this.state.usdt || 0) >= def.price;
+      if (def.pay === 'influence') return this.state.influence >= def.price;
       return def.pay === 'essence' ? this.state.abyssEssence >= def.price : this.state.raidTrophies >= def.price;
     }
     buyMarketLot(id) {
       const def = DATA.MARKET_BY_ID[id];
       if (!def || !this.canBuyMarketLot(def)) return false;
-      if (def.pay === 'essence') this.state.abyssEssence -= def.price;
+      if (def.pay === 'usdt') this.state.usdt = Math.max(0, (this.state.usdt || 0) - def.price);
+      else if (def.pay === 'influence') this.state.influence -= def.price;
+      else if (def.pay === 'essence') this.state.abyssEssence -= def.price;
       else this.state.raidTrophies -= def.price;
       this.state.blackMarketPurchased.push(id);
       const now = nowMs();
-      if (id === 'bloodCandle') this.state.blackMarketIncomeEnds = now + 15 * 60 * 1000;
-      else if (id === 'terrorSeal') this.state.blackMarketRaidEnds = now + 15 * 60 * 1000;
-      else if (id === 'trophyCrate') this.state.raidTrophies += 2;
-      else if (id === 'darkExchange') this.state.abyssEssence += 1;
+      let rewardNote = '';
+      if (id === 'bloodCandle') {
+        const gain = Math.max(40, Math.ceil(this.incomePerSecond * 45));
+        this.addInfluence(gain);
+        rewardNote = ' — +' + Fmt.n(gain) + ' влияния';
+      } else if (id === 'terrorSeal') {
+        this.state.blackMarketIncomeEnds = now + 15 * 60 * 1000;
+        rewardNote = ' — доход ×2 на 15 минут';
+      } else if (id === 'trophyCrate') {
+        const gain = Math.max(3, Math.ceil(this.state.followers * 0.10), this.followersPerSecond * 120);
+        this.addFollowers(gain, true);
+        this.rollShrineDrop(0.35, 'чёрный рынок');
+        rewardNote = ' — +' + Fmt.n(gain) + ' учеников';
+      } else if (id === 'darkExchange') {
+        const gain = Math.max(25, Math.ceil(this.incomePerSecond * 90));
+        this.state.usdt = (this.state.usdt || 0) + gain;
+        rewardNote = ' — +' + Fmt.rate(gain) + ' USDT';
+      }
       this.beyondAddAttention(0.4);
       this.bumpAchievementCounter('marketBuys');
-      this.addChronicle('Чёрный рынок: куплено «' + def.name + '»', def.icon);
+      this.addChronicle('Чёрный рынок: куплено «' + def.name + '»' + rewardNote, def.icon);
       return true;
     }
 
@@ -3131,7 +3260,7 @@
       return clamp(1 - Math.max(0, c.expiresAt - now) / total, 0, 1);
     }
     investigatorCost() {
-      return Math.ceil(Math.max(300, this.incomePerSecond * 30) * Math.pow(2, this.state.inquisitionInvestigators));
+      return Math.ceil(120 * Math.pow(2, this.state.inquisitionInvestigators));
     }
     investigatorRaidRemaining(now = nowMs()) {
       if (!this.state.inquisitionNextRaidAt) return 120;
@@ -3164,11 +3293,13 @@
         this.addInfluence(gain);
         return { kind: 'influence', text: '+' + Fmt.n(gain) + ' влияния' };
       } else if (roll < 0.8) {
-        this.state.raidTrophies += 1;
-        return { kind: 'trophy', text: 'трофей +1' };
+        const bonus = Math.max(8, Math.ceil(this.incomePerSecond * 45));
+        this.state.usdt = (this.state.usdt || 0) + bonus;
+        return { kind: 'usdt', text: '+' + Fmt.rate(bonus) + ' USDT' };
       }
-      this.state.abyssEssence += 1;
-      return { kind: 'essence', text: 'эссенция бездны +1' };
+      const gain = Math.max(4, Math.ceil(this.state.followers * 0.06), this.followersPerSecond * 90);
+      this.addFollowers(gain, true);
+      return { kind: 'followers', text: '+' + Fmt.n(gain) + ' учеников' };
     }
     sendInquisitors(caseId) {
       const idx = this.state.heresyCases.findIndex((c) => c.id === caseId);
@@ -3253,7 +3384,7 @@
             templateId: tpl.id,
             startedAt: now,
             expiresAt: now + duration * 1000,
-            cost: Math.ceil(Math.max(this.countryBaseIncome(country) * 133, 50)),
+            cost: Math.ceil(Math.max(this.countryPriceBase(country) * 133, 50)),
           });
           this.addChronicle('Ересь в стране ' + country.name + ': «' + tpl.title + '». Дело ждёт инквизиторов', tpl.icon);
         }
@@ -3276,7 +3407,7 @@
     cathedralUnlocked(countryID) { return this.isCountryCaptured(countryID); }
     cathedralBaseCost(countryID) {
       const def = DATA.COUNTRY_BY_ID[countryID];
-      const income = def ? this.countryBaseIncome(def) : 0;
+      const income = def ? this.countryPriceBase(def) : 0;
       return Math.max(200, income * DATA.CATHEDRAL_BASE_SECONDS);
     }
     cathedralCost(def) {
@@ -3341,7 +3472,7 @@
         duration,
         cost,
         influenceReward: reward,
-        essenceReward: DATA.PILGRIMAGE.essenceReward,
+        usdtReward: Math.max(10, Math.ceil(Math.max(0.05, tierCost * 0.00055) * duration * DATA.PILGRIMAGE.usdtRewardSeconds)),
       };
     }
     pilgrimageRoutes() {
@@ -3375,7 +3506,7 @@
         startedAt: now,
         endsAt: now + route.duration * 1000,
         rewardInfluence: route.influenceReward,
-        essenceReward: route.essenceReward,
+        usdtReward: route.usdtReward,
       };
       return true;
     }
@@ -3387,15 +3518,15 @@
         const progress = list[id];
         delete list[id];
         const reward = progress.rewardInfluence || 0;
-        const essence = progress.essenceReward || DATA.PILGRIMAGE.essenceReward;
+        const usdtReward = progress.usdtReward || 0;
         this.addInfluence(reward);
-        this.state.abyssEssence += essence;
+        this.state.usdt = (this.state.usdt || 0) + usdtReward;
         const parts = id.split('|');
         const fromDef = DATA.CATHEDRAL_BY_ID[parts[0]];
         const toDef = DATA.CATHEDRAL_BY_ID[parts[1]];
         const fromName = fromDef ? fromDef.name : 'собор';
         const toName = toDef ? toDef.name : 'собор';
-        this.addChronicle('Паломники прошли путь «' + fromName + '» → «' + toName + '»: +' + Fmt.n(reward) + ' влияния, эссенция бездны +' + essence, '🚶');
+        this.addChronicle('Паломники прошли путь «' + fromName + '» → «' + toName + '»: +' + Fmt.n(reward) + ' влияния, +' + Fmt.rate(usdtReward) + ' USDT', '🚶');
       }
     }
 
@@ -3446,10 +3577,10 @@
         .filter(Boolean);
       if (!owned.length) {
         const first = DATA.COUNTRIES[0];
-        return Math.max(1, this.countryBaseIncome(first));
+        return Math.max(1, this.countryPriceBase(first));
       }
       let total = 0;
-      for (const def of owned) total += this.countryBaseIncome(def);
+      for (const def of owned) total += this.countryPriceBase(def);
       return Math.max(1, total / Math.max(1, owned.length));
     }
     legateCost() {
@@ -3566,8 +3697,6 @@
         this.state.rivalInfluence = Math.max(this.state.rivalInfluence, main.power);
       }
       this.refreshMissions(now);
-      this.refreshTempleRaids(now);
-      this.refreshSectCurses(now);
       this.refreshOmens(now);
       this.refreshSacrifices(now);
       this.simulateBeyond(dt, now);
@@ -3581,6 +3710,7 @@
       this.simulateLegates(now);
       this.refreshRelics(false);
       this.refreshThemes(false);
+      this.refreshRewardOffers(now || nowMs(), false);
       this.refreshBadges(now);
       this._saveAccum += dt;
       if (this._saveAccum >= 5) {
@@ -3614,6 +3744,149 @@
       return { influence: value, followers: fp };
     }
 
+    // ---------- Персонажи и скины ----------
+    leaderDef(id) { return DATA.LEADER_BY_ID[id] || DATA.LEADERS[0]; }
+    leaderSkin(leaderId, skinId) {
+      const leader = this.leaderDef(leaderId);
+      return (leader.skins || []).find((sk) => sk.id === skinId) || leader.skins[0];
+    }
+    setLeader(id, skinId) {
+      if (!DATA.LEADER_BY_ID[id]) return false;
+      const leader = DATA.LEADER_BY_ID[id];
+      const skin = this.leaderSkin(id, skinId || this.state.selectedLeaderSkinId);
+      this.state.selectedLeaderId = id;
+      this.state.selectedLeaderSkinId = (skin && leader.skins.includes(skin)) ? skin.id : leader.skins[0].id;
+      this.save();
+      return true;
+    }
+    sectSkins(person) {
+      return (DATA.SECT_SKIN_TEMPLATES || []).map((tpl, index) => ({
+        id: 'person_' + person.id + '_s' + index,
+        name: tpl.name, desc: tpl.desc, variant: tpl.variant, hue: tpl.hue, overlay: tpl.overlay,
+      }));
+    }
+    sectSkin(person) {
+      const skins = this.sectSkins(person);
+      return skins.find((sk) => sk.id === person.skinId) || skins[0];
+    }
+    setPersonSkin(personId, skinId) {
+      const p = (this.state.sectPeople || []).find((x) => x.id === personId);
+      if (!p) return false;
+      const skin = this.sectSkins(p).find((sk) => sk.id === skinId);
+      if (!skin) return false;
+      p.skinId = skin.id;
+      this.save();
+      return true;
+    }
+    durakSkins(characterId) {
+      const names = (DATA.DURAK_SKINS && DATA.DURAK_SKINS[characterId]) || ['Обычный', 'Праздничный', 'Ритуальный'];
+      return names.map((name, index) => ({
+        id: 'durak_' + characterId + '_s' + index,
+        name,
+        desc: index === 0 ? 'Привычный облик.' : index === 1 ? 'Праздничные краски и золотая отделка.' : 'Тёмный ритуал и холодное свечение.',
+        variant: index, hue: index === 0 ? 0 : index === 1 ? 18 : 205, overlay: index,
+      }));
+    }
+    durakSkin(characterId) {
+      const skins = this.durakSkins(characterId);
+      const chosen = this.state.durakSkins && this.state.durakSkins[characterId];
+      return skins.find((sk) => sk.id === chosen) || skins[0];
+    }
+    setDurakSkin(characterId, skinId) {
+      if (!DATA.FOOL_CHARACTER_BY_ID[characterId]) return false;
+      const skin = this.durakSkins(characterId).find((sk) => sk.id === skinId);
+      if (!skin) return false;
+      if (!this.state.durakSkins || typeof this.state.durakSkins !== 'object') this.state.durakSkins = {};
+      this.state.durakSkins[characterId] = skin.id;
+      this.save();
+      return true;
+    }
+
+    // ---------- Уведомления-награды на экране ----------
+    refreshRewardOffers(now = nowMs(), offline = false) {
+      if (!(now >= (this.state.nextRewardOfferAt || 0))) return;
+      const limit = offline ? 2 : 1;
+      let made = 0;
+      while ((this.state.rewardOffers || []).length < 3 && made < limit) {
+        const offer = this._makeRewardOffer(now);
+        if (!offer) break;
+        this.state.rewardOffers.push(offer);
+        made += 1;
+      }
+      this.state.nextRewardOfferAt = now + Math.floor(rand(240, 420)) * 1000;
+    }
+    _makeRewardOffer(now) {
+      const uncollected = DATA.RELICS.filter((r) => r.kind !== 'worldCrown' && !this.hasRelic(r.id));
+      const pool = [['influence', 26], ['usdt', 22], ['followers', 18], ['tapBoost', 12], ['incomeBoost', 12]];
+      if (uncollected.length) pool.push(['relic', 10]);
+      const total = pool.reduce((a, e) => a + e[1], 0);
+      let roll = Math.random() * total;
+      let kind = 'influence';
+      for (const entry of pool) { roll -= entry[1]; if (roll < 0) { kind = entry[0]; break; } }
+      const id = 'offer_' + now + '_' + Math.floor(Math.random() * 1e6);
+      if (kind === 'influence') {
+        const gain = Math.max(50, Math.ceil(Math.max(this.incomePerSecond * 90, this.tapValue * 45, 60) * 1.5));
+        return { id, kind, amount: gain, payload: null, createdAt: now };
+      }
+      if (kind === 'usdt') {
+        const gain = Math.max(6, Math.min(200, Math.ceil(this.incomePerSecond * 12 + 4)));
+        return { id, kind, amount: gain, payload: null, createdAt: now };
+      }
+      if (kind === 'followers') {
+        const gain = Math.max(4, Math.ceil(this.state.followers * 0.12), Math.ceil(this.followersPerSecond * 180));
+        return { id, kind, amount: gain, payload: null, createdAt: now };
+      }
+      if (kind === 'relic') {
+        const relic = uncollected[Math.floor(Math.random() * uncollected.length)];
+        return { id, kind, amount: 0, payload: relic.id, createdAt: now };
+      }
+      return { id, kind, amount: 600, payload: null, createdAt: now };
+    }
+    rewardOfferTitle(offer) {
+      switch (offer.kind) {
+        case 'influence': return 'Дар влияния';
+        case 'usdt': return 'Тёмная казна';
+        case 'followers': return 'Новые души';
+        case 'relic': return 'Найдена реликвия';
+        case 'tapBoost': return 'Пламя проповеди';
+        case 'incomeBoost': return 'Волна изобилия';
+        default: return 'Награда';
+      }
+    }
+    rewardOfferDetail(offer) {
+      switch (offer.kind) {
+        case 'influence': return '+' + Fmt.n(offer.amount) + ' влияния';
+        case 'usdt': return '+' + Fmt.rate(offer.amount) + ' USDT';
+        case 'followers': return '+' + Fmt.n(offer.amount) + ' учеников';
+        case 'relic': {
+          const relic = DATA.RELICS.find((r) => r.id === offer.payload);
+          return relic ? 'Реликвия «' + relic.name + '»: +' + Math.round(relic.bonus * 100) + '% ко всему доходу' : 'Редкая реликвия';
+        }
+        case 'tapBoost': return '×2 к силе проповеди на ' + Fmt.duration(offer.amount);
+        case 'incomeBoost': return '×2 ко всему доходу на ' + Fmt.duration(offer.amount);
+        default: return '';
+      }
+    }
+    claimRewardOffer(id, now = nowMs()) {
+      const offers = this.state.rewardOffers || [];
+      const index = offers.findIndex((o) => o.id === id);
+      if (index < 0) return false;
+      const offer = offers.splice(index, 1)[0];
+      if (offer.kind === 'influence') this.addInfluence(offer.amount);
+      else if (offer.kind === 'usdt') this.state.usdt = (this.state.usdt || 0) + offer.amount;
+      else if (offer.kind === 'followers') this.addFollowers(offer.amount, true);
+      else if (offer.kind === 'relic') {
+        if (offer.payload && !this.hasRelic(offer.payload)) this.state.collectedRelics.push(offer.payload);
+      } else if (offer.kind === 'tapBoost') {
+        this.state.rewardTapBoostEnds = Math.max(this.state.rewardTapBoostEnds || 0, now + offer.amount * 1000);
+      } else if (offer.kind === 'incomeBoost') {
+        this.state.rewardIncomeBoostEnds = Math.max(this.state.rewardIncomeBoostEnds || 0, now + offer.amount * 1000);
+      }
+      this.addChronicle('Награда получена: «' + this.rewardOfferTitle(offer) + '» — ' + this.rewardOfferDetail(offer), '🎁');
+      this.save();
+      return true;
+    }
+
     // ---------- Дурак ----------
     foolCharacter(id) {
       return (DATA.FOOL_CHARACTER_BY_ID && DATA.FOOL_CHARACTER_BY_ID[id]) || DATA.FOOL_CHARACTERS[0];
@@ -3633,7 +3906,7 @@
     foolRewardFor(character, streak) {
       const kind = character.rewardKind;
       const base = character.baseReward || 0;
-      if (kind === 'influence' || kind === 'followers') {
+      if (kind === 'influence' || kind === 'followers' || kind === 'usdt') {
         const mult = 1 + Math.min(5, Math.max(0, streak)) * 0.2;
         const amount = Math.max(1, Math.round(base * mult));
         return { kind, amount, text: foolRewardText(kind, amount) };
@@ -4042,6 +4315,8 @@
         this.state.runInfluence += amount;
       } else if (reward.kind === 'followers') {
         this.addFollowers(reward.amount, true);
+      } else if (reward.kind === 'usdt') {
+        this.state.usdt = (this.state.usdt || 0) + reward.amount;
       } else if (reward.kind === 'trophies') {
         this.state.raidTrophies += reward.amount;
       } else if (reward.kind === 'essence') {
@@ -4274,6 +4549,9 @@
       s.templeShields = 0;
       s.templeRaidPenaltyEnds = 0;
       s.sectCurses = {};
+      s.nextSectLeaveAt = nowMs() + Math.floor(rand(300, 600)) * 1000;
+      s.rewardTapBoostEnds = 0;
+      s.rewardIncomeBoostEnds = 0;
       s.nextTempleRaidAt = nowMs() + Math.floor(rand(DATA.TEMPLE.minInterval, DATA.TEMPLE.maxInterval)) * 1000;
       s.omenIncomeEnds = 0;
       s.omenTapEnds = 0;
@@ -4311,12 +4589,12 @@
       if (id === 'crimsonPact') return true;
       if (id === 'ashBone') return s.totalInfluence >= 100000 || s.rebirths >= 1;
       if (id === 'venomSilk') return this.capturedCountryCount >= 1 || s.ownedCountries.length >= 3;
-      if (id === 'frostObelisk') return this.capturedCountryCount >= 3 || s.raidTrophies >= 5;
+      if (id === 'frostObelisk') return this.capturedCountryCount >= 3 || s.collectedRelics.length >= 4;
       if (id === 'goldenHorde') return s.finaleUnlocked || this.capturedCountryCount >= 6;
       if (id === 'bloodMoon') return s.ownedCountries.length >= 5 || s.totalInfluence >= 5000000;
-      if (id === 'emberForge') return s.raidTrophies >= 8 || s.totalRaidsWon >= 5;
-      if (id === 'abyssVoid') return s.abyssEssence >= 5 || s.abyssTrialFloor >= 3 || s.abyssTrialCycle >= 1;
-      if (id === 'plagueGarden') return s.sectPeople.length >= 15 || s.totalInfluence >= 20000000;
+      if (id === 'emberForge') return this.cathedralBuiltCount >= 1 || s.collectedRelics.length >= 6;
+      if (id === 'abyssVoid') return s.totalInfluence >= 50000000;
+      if (id === 'plagueGarden') return s.sectPeople.length >= 8 || s.totalInfluence >= 20000000;
       if (id === 'sunkenTemple') return s.ownedCountries.length >= 8;
       return false;
     }

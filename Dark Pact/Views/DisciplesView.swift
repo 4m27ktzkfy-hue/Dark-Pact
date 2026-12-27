@@ -227,7 +227,6 @@ struct DisciplesView: View {
     @State private var statusFilter: UpgradeStatusFilter = .all
     @State private var compactMode: Bool = true
     @State private var showOrders = false
-    @State private var showFamiliars = false
 
     private var availableCount: Int {
         UpgradeDef.all.filter { game.canBuyUpgrade($0) }.count
@@ -312,7 +311,6 @@ struct DisciplesView: View {
                     SectionHeader(title: "УЧЕНИКИ И УЧЕНИЕ",
                                   subtitle: "Улучшений: \(UpgradeDef.all.count) · открыто \(unlockedCount) · доступно сейчас \(availableCount)")
                     ordersButton
-                    familiarsButton
                     upgradesToolbar
                     if isFiltering || selectedCategory != nil {
                         listSummary
@@ -349,15 +347,10 @@ struct DisciplesView: View {
                 .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
-        .sheet(isPresented: $showFamiliars) {
-            FamiliarsView()
-                .uiScaleSheet()
-                .presentationBackground(Color.inkBackground)
-        }
     }
 
     private var footerNote: some View {
-        Text("Каждый ученик, страна, СМИ и служка приносят USDT каждую секунду. Влияние дают проповедь, действия и пассивный доход. Улучшения, реликвии, звёзды и сферы умножают доход. Защита храма и лимит людей растут от отдельных ветвей дерева.")
+        Text("Каждый ученик, страна, СМИ и служка приносят USDT каждую секунду. Влияние дают проповедь, действия и пассивный доход. Улучшения, реликвии, звёзды и сферы умножают доход. Цены растут мягко и только от уровня улучшения.")
             .font(.pixel(10))
             .foregroundColor(.inkDim.opacity(0.85))
             .multilineTextAlignment(.center)
@@ -517,34 +510,7 @@ struct DisciplesView: View {
         .notifBadge(game.badgeCount(.disciplesOrders))
     }
 
-    private var familiarsButton: some View {
-        Button {
-            game.acknowledgeBadge(.disciplesFamiliars)
-            showFamiliars = true
-        } label: {
-            HStack(spacing: 12) {
-                PixelIconBox(symbol: "pawprint.fill", tint: .inkAmberHi, size: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("ФАМИЛЬЯРЫ")
-                        .font(.pixel(13, weight: .heavy))
-                        .foregroundColor(.inkBone)
-                    Text("Бес · Ворон · Гончая · Змей · Кот · Сова · уровней \(game.familiarTotalLevels) из 30")
-                        .font(.pixel(10))
-                        .foregroundColor(.inkDim)
-                        .lineLimit(2)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.pixel(12))
-                    .foregroundColor(.inkDim)
-            }
-            .padding(10)
-            .pixelPanel(border: .inkAmber.opacity(0.6))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PixelPressStyle())
-        .notifBadge(game.badgeCount(.disciplesFamiliars))
-    }
+    private var familiarsButton: some View { EmptyView() }
 
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {

@@ -1579,6 +1579,29 @@ html[data-divider="wave"] .divider { background: radial-gradient(circle at 50% 0
   box-shadow: 0 0 0 2px var(--amber-hi), 0 0 12px rgba(250, 173, 46, 0.65), 0 3px 6px rgba(0, 0, 0, 0.45);
   transform: translateY(-4px);
 }
+
+/* Уведомление-награда на игровом экране */
+.reward-banner-root {
+  position: fixed;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 24px));
+  z-index: 70;
+  pointer-events: none;
+}
+.reward-banner {
+  pointer-events: auto;
+  background: var(--panel);
+  border: 2px solid var(--amber-hi);
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: 0 0 18px rgba(250, 173, 46, 0.35), 0 6px 18px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reward-banner .btn { width: 100%; }
 .fool-card.selected {
   box-shadow: 0 0 0 2px var(--amber-hi), 0 0 16px rgba(250, 173, 46, 0.85), 0 4px 8px rgba(0, 0, 0, 0.5);
   transform: translateY(-11px) scale(1.06); z-index: 2;

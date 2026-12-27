@@ -5,7 +5,7 @@ struct PilgrimageProgress: Codable, Equatable {
     var startedAt: Date
     var endsAt: Date
     var rewardInfluence: Double
-    var essenceReward: Int
+    var usdtReward: Double
 }
 
 /// Маршрут паломников между двумя возведёнными соборами.
@@ -16,5 +16,5 @@ struct PilgrimRoute: Identifiable {
     let duration: TimeInterval
     let cost: Double
     let influenceReward: Double
-    let essenceReward: Int
+    let usdtReward: Double
 }

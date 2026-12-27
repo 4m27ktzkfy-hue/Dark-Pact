@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 
 enum MainTab: Int, CaseIterable, Identifiable {
-    case temple, disciples, sect, buildings, rituals, world, raids, more
+    case temple, disciples, sect, buildings, rituals, world, more
 
     var id: Int { rawValue }
 
@@ -14,7 +14,6 @@ enum MainTab: Int, CaseIterable, Identifiable {
         case .buildings: return "Строения"
         case .rituals: return "Обряды"
         case .world: return "Мир"
-        case .raids: return "Рейды"
         case .more: return "Ещё"
         }
     }
@@ -27,7 +26,6 @@ enum MainTab: Int, CaseIterable, Identifiable {
         case .buildings: return "hammer.fill"
         case .rituals: return "moon.stars.fill"
         case .world: return "map.fill"
-        case .raids: return "shield.fill"
         case .more: return "ellipsis.circle.fill"
         }
     }
@@ -139,8 +137,6 @@ struct ContentView: View {
                                     RitualsView()
                                 case .world:
                                     WorldView()
-                                case .raids:
-                                    RaidsView()
                                 case .more:
                                     MoreView()
                                 }
@@ -184,6 +180,17 @@ struct ContentView: View {
                         BeyondVisitOverlay(visit: visit)
                     }
                 }
+            }
+            if let offer = game.rewardOffers.first {
+                VStack {
+                    RewardOfferView(offer: offer, queuedCount: game.rewardOffers.count)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 54)
+                    Spacer(minLength: 0)
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .animation(.spring(response: 0.38, dampingFraction: 0.82), value: offer.id)
+                .zIndex(20)
             }
         }
         .onReceive(tick) { _ in

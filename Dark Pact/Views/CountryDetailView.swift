@@ -23,7 +23,6 @@ struct CountryDetailView: View {
                     incomePanel
                     progressPanel
                     legatesButton
-                    borderGuardsPanel
                     SectionHeader(title: "СФЕРЫ ВЛИЯНИЯ",
                                   subtitle: "Каждая операция поднимает сферу на \(100 / SphereID.segments)%. Цена операций — в USDT. У каждой сферы свой бонус; все шесть до 100% — страна под Пактом: +50% к доходу и особый бонус.")
                     ForEach(SphereDef.all) { sphere in

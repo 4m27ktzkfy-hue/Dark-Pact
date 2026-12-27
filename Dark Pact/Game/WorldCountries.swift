@@ -48,7 +48,7 @@ struct SphereDef: Identifiable {
         SphereDef(id: .power, name: "Власть",
                   desc: "Парламенты, суды и силовые структуры.",
                   symbol: "building.columns.fill",
-                  bonusText: "к силе рейдов",
+                  bonusText: "к силе проповеди",
                   costFactor: 1.20),
         SphereDef(id: .stars, name: "Звёзды",
                   desc: "Кумиры, артисты и телеведущие.",

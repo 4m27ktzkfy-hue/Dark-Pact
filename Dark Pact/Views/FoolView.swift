@@ -4,19 +4,12 @@ import Combine
 // MARK: - Пиксельный портрет чудака
 
 struct FoolPortraitArt: View {
+    @EnvironmentObject private var game: GameState
     let character: FoolCharacter
     var size: CGFloat = 64
 
-    private var sprite: CharacterSpriteKind {
-        switch character.id {
-        case "widow": return .vampire
-        case "prov": return .bishop
-        case "jester": return .skullCultist
-        case "luka": return .cultist
-        case "mora": return .snakeWoman
-        case "kuzya": return .zombie
-        default: return .cultist
-        }
+    private var skin: CharacterSkinDef {
+        game.durakSkin(for: character.id)
     }
 
     var body: some View {
@@ -24,8 +17,11 @@ struct FoolPortraitArt: View {
             RoundedRectangle(cornerRadius: UIStyle.smallRadius)
                 .fill(Color(red: 0.07, green: 0.055, blue: 0.095))
             RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                .stroke(Color.inkAmber.opacity(0.75), lineWidth: 2)
-            CharacterSpriteArt(kind: sprite)
+                .stroke(skin.variant == 1 ? Color.inkAmberHi.opacity(0.9)
+                        : skin.variant == 2 ? Color.inkPurple.opacity(0.95)
+                        : Color.inkAmber.opacity(0.75), lineWidth: 2)
+            CharacterSpriteArt(kind: CharacterCatalog.durakSpriteKind(character.id),
+                               hueDegrees: skin.hueDegrees, overlay: skin.overlay)
                 .padding(size * 0.08)
         }
         .frame(width: size, height: size)
@@ -507,6 +503,29 @@ struct FoolView: View {
                     .foregroundColor(.inkAmberHi)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                let skins = CharacterCatalog.durakSkins(for: character.id)
+                let currentSkin = game.durakSkin(for: character.id)
+                HStack(spacing: 4) {
+                    ForEach(skins) { skin in
+                        let isSelected = skin.id == currentSkin.id
+                        Button {
+                            game.setDurakSkin(opponentID: character.id, skinID: skin.id)
+                        } label: {
+                            Text("СКИН \(skin.variant + 1)")
+                                .font(.pixel(7, weight: .heavy))
+                                .foregroundColor(isSelected ? .inkBone : .inkDim)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 4)
+                                .background(isSelected ? Color.inkRed : Color.inkPanelHi)
+                                .cornerRadius(4)
+                                .overlay(RoundedRectangle(cornerRadius: 4)
+                                    .stroke(isSelected ? Color.inkAmberHi : Color.inkPurple.opacity(0.5),
+                                            lineWidth: isSelected ? 1.5 : 1))
+                        }
+                        .buttonStyle(PixelPressStyle())
+                        .accessibilityLabel("Скин \(skin.name)")
+                    }
+                }
                 if wins > 0 {
                     Text("Побед против: \(wins)")
                         .font(.pixel(7, weight: .heavy))

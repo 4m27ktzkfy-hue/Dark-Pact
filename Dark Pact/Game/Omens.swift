@@ -38,8 +38,8 @@ struct OmenDef: Identifiable {
                     ".#.#.#.#.",
                 ]),
         OmenDef(id: .abyssWhisper, name: "Шёпот бездны",
-                desc: "Тьма шепчет на языке, которого нет. Из глубины поднимается эссенция бездны: +1 эссенция.",
-                shortResult: "эссенция бездны +1",
+                desc: "Тьма шепчет на языке, которого нет, и в казну приходит USDT. Разовый приток 60 секунд дохода.",
+                shortResult: "приток USDT",
                 symbol: "waveform", tint: .inkAmber,
                 glyph: [
                     ".........",
@@ -68,8 +68,8 @@ struct OmenDef: Identifiable {
                     "#########",
                 ]),
         OmenDef(id: .abyssHunger, name: "Голод бездны",
-                desc: "Бездна требует добычи — и отдаёт военный трофей в казну: +1 трофей.",
-                shortResult: "трофей +1",
+                desc: "Бездна требует добычи — и приводит в секту новых учеников: +10% к текущей пастве.",
+                shortResult: "новые ученики",
                 symbol: "shield.fill", tint: .inkAmberHi,
                 glyph: [
                     "#########",

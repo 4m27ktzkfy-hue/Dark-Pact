@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Жертвенник: подношения и дары
 
 enum SacrificeCostKind {
-    case influence, trophies, essence
+    case influence, usdt, followers
 }
 
 enum SacrificeGiftKind: String, CaseIterable, Identifiable, Codable {
@@ -27,9 +27,9 @@ struct SacrificeBoostDef: Identifiable {
     let multiplier: Double
 
     static let all: [SacrificeBoostDef] = [
-        SacrificeBoostDef(id: "raidPower", name: "Гнев Пакта",
-                          desc: "×2 к силе рейдов на 15 минут",
-                          symbol: "shield.fill", multiplier: 2.0),
+        SacrificeBoostDef(id: "incomePower", name: "Тёмное изобилие",
+                          desc: "×2 ко всему доходу на 15 минут",
+                          symbol: "chart.line.uptrend.xyaxis", multiplier: 2.0),
         SacrificeBoostDef(id: "tapPower", name: "Огненная проповедь",
                           desc: "×2 к силе проповеди на 15 минут",
                           symbol: "flame.fill", multiplier: 2.0),
@@ -53,9 +53,9 @@ struct SacrificePermanentDef: Identifiable {
         SacrificePermanentDef(id: "countryIncome", name: "Земли Пакта",
                               desc: "+5% к доходу стран навсегда",
                               symbol: "map.fill"),
-        SacrificePermanentDef(id: "raidPower", name: "Закалка дружин",
-                              desc: "+5% к силе рейдов навсегда",
-                              symbol: "shield.fill"),
+        SacrificePermanentDef(id: "incomePower", name: "Изобилие Пакта",
+                              desc: "+5% ко всему доходу навсегда",
+                              symbol: "chart.line.uptrend.xyaxis"),
         SacrificePermanentDef(id: "followerIncome", name: "Шёпот бездны",
                               desc: "+5% к доходу учеников навсегда",
                               symbol: "moon.stars.fill"),
@@ -85,19 +85,19 @@ struct SacrificeOfferingDef: Identifiable {
             boost: SacrificeBoostDef.all[0],
             permanent: SacrificePermanentDef.all[0]),
         SacrificeOfferingDef(
-            id: "trophies",
-            name: "Подношение трофеями",
-            desc: "Военные трофеи, сложенные у подножия алтаря.",
-            symbol: "diamond.fill",
-            costKind: .trophies,
+            id: "usdt",
+            name: "Подношение USDT",
+            desc: "Звонкая монета, сложенная у подножия алтаря.",
+            symbol: "dollarsign.circle.fill",
+            costKind: .usdt,
             boost: SacrificeBoostDef.all[1],
             permanent: SacrificePermanentDef.all[1]),
         SacrificeOfferingDef(
-            id: "essence",
-            name: "Подношение бездне",
-            desc: "Капля эссенции бездны на чёрном камне алтаря.",
-            symbol: "drop.fill",
-            costKind: .essence,
+            id: "followers",
+            name: "Подношение паствой",
+            desc: "Часть учеников остаётся у алтаря на ночную молитву.",
+            symbol: "person.2.fill",
+            costKind: .followers,
             boost: SacrificeBoostDef.all[2],
             permanent: SacrificePermanentDef.all[2]),
     ]
@@ -110,8 +110,10 @@ struct SacrificeOfferingDef: Identifiable {
 enum SacrificeRule {
     static let boostDuration: TimeInterval = 15 * 60
     static let permanentBonus: Double = 0.05
-    static let trophyCost = 2
-    static let essenceCost = 1
+    static let usdtCostSeconds: Double = 90
+    static let minUsdtCost: Double = 20
+    static let followerCostShare: Double = 0.05
+    static let minFollowerCost: Double = 5
     static let influenceCostSeconds: Double = 120
     static let minInfluenceCost: Double = 250
     static let powerBarMaxPercent: Double = 100

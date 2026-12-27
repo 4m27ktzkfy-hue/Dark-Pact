@@ -11,7 +11,7 @@ enum ShrineBonusKind: String, CaseIterable {
     var title: String {
         switch self {
         case .income: return "Доход"
-        case .raidPower: return "Сила рейдов"
+        case .raidPower: return "Сила проповеди"
         case .inquisition: return "Шанс инквизиции"
         case .eventReward: return "Награды событий"
         }
@@ -44,14 +44,18 @@ struct ShrineDef: Identifiable {
     let glyph: [String]
 
     static let maxUpgradeLevel = 3
-    static let upgradeCosts = [1, 2, 4]
+    /// Цена усиления в влиянии — статичная и мягкая.
+    static let upgradeCosts = [25_000, 75_000, 200_000]
+    static let dismantleInfluencePerPoint = 12_000
     static let upgradeBonusStep = 0.5
 
-    /// Цена усиления до следующего уровня (1, 2, 4 эссенции) или nil на максимуме.
+    /// Цена усиления до следующего уровня (влияние) или nil на максимуме.
     static func upgradeCost(toReach level: Int) -> Int? {
         guard level >= 0, level < upgradeCosts.count else { return nil }
         return upgradeCosts[level]
     }
+
+    var dismantleInfluence: Int { dismantleEssence * Self.dismantleInfluencePerPoint }
 
     /// Бонус святыни с учётом уровня усиления: +50% от базового за каждый уровень.
     func bonusValue(atLevel level: Int) -> Double {
@@ -65,7 +69,7 @@ struct ShrineDef: Identifiable {
         case .income:
             return "+\(percent)% к доходу"
         case .raidPower:
-            return "+\(percent)% к силе рейдов"
+            return "+\(percent)% к силе проповеди"
         case .inquisition:
             return "+\(percent)% к шансу инквизиции"
         case .eventReward:

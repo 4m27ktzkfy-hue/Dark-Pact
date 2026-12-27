@@ -270,7 +270,6 @@ struct WorldView: View {
                     worldEraPanel
                     summaryPanel
                     worldSpheresPanel
-                    pactPowersButton
                     missionsButton
                     mediaStarsButton
                     cathedralsButton
@@ -319,11 +318,6 @@ struct WorldView: View {
                 .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
-        .sheet(isPresented: $showPactPowers) {
-            PactPowersView()
-                .uiScaleSheet()
-                .presentationBackground(Color.inkBackground)
-        }
         .sheet(isPresented: $showMissions) {
             MissionsView()
                 .uiScaleSheet()
@@ -339,7 +333,6 @@ struct WorldView: View {
         HStack(spacing: 10) {
             mapLegendItem(color: .inkPurple, text: "под началом")
             mapLegendItem(color: .inkRedBright, text: "под Пактом")
-            mapLegendItem(color: .inkAmberHi, text: "стражи")
             mapLegendItem(color: .inkAmber.opacity(0.7), text: "цели")
         }
         .frame(maxWidth: .infinity)
@@ -447,12 +440,6 @@ struct WorldView: View {
             StatRow(label: "Доход стран", value: "+\(Fmt.rate(game.countryIncomePerSecond)) USDT/с", valueColor: .inkUsdt)
             StatRow(label: "Общий доход секты", value: "+\(Fmt.rate(game.incomePerSecond)) USDT/с", valueColor: .inkUsdt)
             StatRow(label: "USDT на руках", value: Fmt.n(game.usdt), valueColor: .inkUsdt)
-            Divider().background(Color.inkPurple.opacity(0.5))
-            StatRow(label: "Главный соперник", value: "\(game.rivalName) · \(Fmt.n(game.rivalInfluence))")
-            Text("Атаки на чужие секты — во вкладке «Рейды».")
-                .font(.pixel(9))
-                .foregroundColor(.inkDim.opacity(0.8))
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
         .pixelPanel()
@@ -620,7 +607,7 @@ struct WorldView: View {
         return VStack(spacing: 10) {
             SectionHeader(title: "МОЛВА")
             if news.isEmpty {
-                Text("Мир молчит. Всплески, соперник, рейды и захваты появятся здесь.")
+                Text("Мир молчит. Виральные всплески, знамения и захваты стран появятся здесь.")
                     .font(.pixel(10))
                     .foregroundColor(.inkDim.opacity(0.85))
                     .multilineTextAlignment(.center)

@@ -8,14 +8,15 @@ import SwiftUI
 /// — цены остальных систем пересчитаны под этот медленный темп;
 /// — полное прохождение рассчитано на месяц и больше активной игры.
 enum ProgressionBalance {
-    static let minGrowth = 1.55
-    static let maxGrowth = 1.90
+    /// Мягкий рост цены уровня: 1,30–1,45 вместо прежних 1,55–1,90.
+    static let minGrowth = 1.30
+    static let maxGrowth = 1.45
     static let targetDoubleMinutes = 40.0
     static let minPurchaseSeconds = 90.0
     static let maxPurchaseSeconds = 240.0
     static let minBaseCost = 0.5
     /// Множительные эффекты ветви дороже плоских прибавок.
-    static let multiplierPriceFactor = 1.8
+    static let multiplierPriceFactor = 1.35
     /// Масштаб фиксированных USDT-цен и доходов соперника и т.п.
     static let moneyScale = 0.03
 
@@ -127,16 +128,16 @@ enum UpgradeCategory: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Единый рост цены уровня по категории (в коридоре 1,55–1,90).
+    /// Единый мягкий рост цены уровня (1,30–1,45).
     var priceGrowth: Double {
         switch self {
-        case .sermon: return 1.66
-        case .flock: return 1.64
-        case .media: return 1.70
-        case .shadow: return 1.78
-        case .world: return 1.76
-        case .cult: return 1.86
-        case .passive: return 1.88
+        case .sermon: return 1.32
+        case .flock: return 1.32
+        case .media: return 1.36
+        case .shadow: return 1.40
+        case .world: return 1.38
+        case .cult: return 1.43
+        case .passive: return 1.45
         }
     }
 
@@ -261,14 +262,14 @@ enum UpgradeEffect {
         case .eventRewardAdd(let v): return "Награды всплесков +\(Fmt.rate(v * 100))% за ур."
         case .eventRateMul(let v): return "Всплески чаще: интервал ×\(Fmt.rate(v)) за ур."
         case .ritualPowerMult(let v): return "Сила обрядов +\(Fmt.rate(v * 100))% за ур."
-        case .raidPowerAdd(let v): return "Сила рейдов +\(Fmt.rate(v * 100))% за ур."
+        case .raidPowerAdd(let v): return "Сила проповеди +\(Fmt.rate(v * 100))% за ур."
         case .sphereEfficiencyAdd(let v): return "Операции в странах +\(Fmt.rate(v * 100))% за ур."
         case .mediaReachAdd(let v): return "Медиа-охват +\(Fmt.n(v)) за ур."
         case .starPowerAdd(let v): return "Сила звёзд +\(Fmt.rate(v * 100))% за ур."
         case .costReduce(let v): return "Цены стран и операций −\(Fmt.rate(v * 100))% за ур."
         case .influenceRateAdd(let v): return "Влияние +\(Fmt.rate(v))/с за ур."
-        case .templeDefenseAdd(let v): return "Защита храма от облавы +\(Fmt.rate(v * 100))% за ур."
-        case .peopleLimitAdd(let v): return "Лимит людей в секте +\(v) за ур."
+        case .templeDefenseAdd(let v): return "Весь доход +\(Fmt.rate(v * 100))% за ур."
+        case .peopleLimitAdd(let v): return "Доход учеников +\(Fmt.rate(Double(v) * 100))% за ур."
         }
     }
 }
@@ -295,10 +296,10 @@ struct UpgradeDef: Identifiable {
 
     /// Улучшения приносят в 3 раза больше пользы за уровень.
     static let effectScale: Double = 3.0
-    /// Все улучшения стали на 40% дешевле.
-    static let costScale: Double = 0.6
+    /// Все улучшения стали заметно дешевле: прокачка идёт уровнями, а не рывками.
+    static let costScale: Double = 0.45
 
-    /// Рост цены уровня задаётся категорией: 1,55–1,90.
+    /// Мягкий рост цены уровня задаётся категорией: 1,30–1,45.
     var growth: Double { category.priceGrowth }
 
     init(id: String, name: String, flavor: String, symbol: String, category: UpgradeCategory,
@@ -714,7 +715,7 @@ struct UpgradeDef: Identifiable {
         // MARK: РАСШИРЕНИЕ ДЕРЕВА — ПАСТВА (лимит людей, защита храма, альтернативные выборы)
         UpgradeDef(id: "flockHostel", name: "Ночлежки",
                    flavor: "Тёплая крыша стоит дешевле, чем проповедь, и приводит больше людей.",
-                   symbol: "house.fill", category: .flock, effect: .peopleLimitAdd(15),
+                   symbol: "house.fill", category: .flock, effect: .followerIncomeAdd(0.004),
                    maxLevel: 10, requires: "recruit", requiresLevel: 3, unlockAt: 5_000),
         UpgradeDef(id: "flockAlms", name: "Раздача хлеба",
                    flavor: "Сначала миска похлёбки, потом вечность — так надёжнее.",
@@ -738,7 +739,7 @@ struct UpgradeDef: Identifiable {
                    maxLevel: 90, requires: "doctrine", requiresLevel: 5, unlockAt: 160_000),
         UpgradeDef(id: "flockOrphans", name: "Приюты Пакта",
                    flavor: "Дети, выросшие под этими сводами, не знают другой крыши.",
-                   symbol: "figure.and.child.holdinghands", category: .flock, effect: .peopleLimitAdd(25),
+                   symbol: "figure.and.child.holdinghands", category: .flock, effect: .followerRateAdd(0.004),
                    maxLevel: 12, requires: "flockSchools", requiresLevel: 2, unlockAt: 25_000_000),
         UpgradeDef(id: "flockVigil", name: "Ночные бдения",
                    flavor: "Когда все спят, у врат всё равно горят свечи и стоят люди.",
@@ -758,7 +759,7 @@ struct UpgradeDef: Identifiable {
                    maxLevel: 90, requires: "flockCity", requiresLevel: 3, unlockAt: 350_000_000),
         UpgradeDef(id: "flockTide", name: "Прилив паствы",
                    flavor: "Их приходит больше, чем помещается в любых стенах.",
-                   symbol: "water.waves", category: .flock, effect: .peopleLimitAdd(60),
+                   symbol: "water.waves", category: .flock, effect: .followerIncomeMult(0.03),
                    maxLevel: 12, requires: "flockSprawl", requiresLevel: 3, unlockAt: 800_000_000),
         UpgradeDef(id: "flockHolyHerd", name: "Святое стадо",
                    flavor: "Они идут туда, куда смотрит пастух, и отдают всё, что имеют.",
@@ -966,7 +967,7 @@ struct UpgradeDef: Identifiable {
                    maxLevel: 20, requires: "cultApocrypha", requiresLevel: 3, unlockAt: 70_000_000),
         UpgradeDef(id: "cultTemples", name: "Храмы Пакта",
                    flavor: "Каждый новый храм — ещё одна крыша для верных.",
-                   symbol: "building.columns.fill", category: .cult, effect: .peopleLimitAdd(80),
+                   symbol: "building.columns.fill", category: .cult, effect: .allMult(0.02),
                    maxLevel: 10, requires: "cultPrayer", requiresLevel: 5, unlockAt: 100_000_000),
         UpgradeDef(id: "cultZealots", name: "Ревнители веры",
                    flavor: "Они стоят у алтаря с факелами и не задают вопросов.",
@@ -998,7 +999,7 @@ struct UpgradeDef: Identifiable {
                    maxLevel: 12, requires: "cultZealots", requiresLevel: 4, unlockAt: 8_000_000_000),
         UpgradeDef(id: "cultThousandYears", name: "Тысячелетнее царство",
                    flavor: "Царство, которому не нужны границы и замки.",
-                   symbol: "crown.fill", category: .cult, effect: .peopleLimitAdd(200),
+                   symbol: "crown.fill", category: .cult, effect: .allMult(0.03),
                    maxLevel: 8, requires: "cultCovenant", requiresLevel: 2, unlockAt: 20_000_000_000),
         UpgradeDef(id: "cultSilence", name: "Тишина после конца",
                    flavor: "Когда всё сказано, остаётся только воля Пакта.",
@@ -1044,7 +1045,7 @@ struct UpgradeDef: Identifiable {
                    maxLevel: 12, requires: "passiveBell", requiresLevel: 3, unlockAt: 150_000_000),
         UpgradeDef(id: "passiveFaithful", name: "Сонмы верных",
                    flavor: "Их так много, что стены храма давно стали тесны.",
-                   symbol: "person.3.fill", category: .passive, effect: .peopleLimitAdd(40),
+                   symbol: "person.3.fill", category: .passive, effect: .followerIncomeAdd(0.01),
                    maxLevel: 10, requires: "passiveAltar", requiresLevel: 2, unlockAt: 500_000_000),
         UpgradeDef(id: "passiveDeepNight", name: "Глубина ночи",
                    flavor: "Тьма сгущается и сама приносит всё больше влияния.",

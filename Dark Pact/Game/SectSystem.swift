@@ -71,7 +71,7 @@ enum PersonBonusKind: String, CaseIterable, Codable {
         case .income: return "Доход"
         case .tap: return "Проповедь"
         case .country: return "Страны"
-        case .raid: return "Рейды"
+        case .raid: return "Пламя"
         case .events: return "События"
         case .inquisition: return "Инквизиция"
         case .missions: return "Миссии"
@@ -84,7 +84,7 @@ enum PersonBonusKind: String, CaseIterable, Codable {
         case .income: return "к доходу"
         case .tap: return "к силе проповеди"
         case .country: return "к доходу стран"
-        case .raid: return "к силе рейдов"
+        case .raid: return "к силе проповеди"
         case .events: return "к наградам событий"
         case .inquisition: return "к шансу инквизиции"
         case .missions: return "к шансу миссий"
@@ -97,7 +97,7 @@ enum PersonBonusKind: String, CaseIterable, Codable {
         case .income: return "flame.fill"
         case .tap: return "hand.tap.fill"
         case .country: return "map.fill"
-        case .raid: return "shield.fill"
+        case .raid: return "flame.fill"
         case .events: return "megaphone.fill"
         case .inquisition: return "magnifyingglass"
         case .missions: return "paperplane.fill"
@@ -237,13 +237,15 @@ struct SectPerson: Codable, Equatable, Identifiable {
     var stage: Int?
     var skillIDs: [String]?
     var skillLevels: [String: Int]?
+    var skinID: String?
 
     init(id: UUID, name: String, roleTier: Int, kind: PersonBonusKind, faith: Double,
          joinedAt: Date, traitID: String?, age: Int? = nil, originCity: String? = nil,
          originCraft: String? = nil, traitIDs: [String]? = nil, weakness: String? = nil,
          story: String? = nil, loyalty: Double? = nil,
          affairHistory: [PersonAffairRecord]? = nil, stage: Int? = 0,
-         skillIDs: [String]? = nil, skillLevels: [String: Int]? = nil) {
+         skillIDs: [String]? = nil, skillLevels: [String: Int]? = nil,
+         skinID: String? = nil) {
         self.id = id
         self.name = name
         self.roleTier = roleTier
@@ -262,6 +264,7 @@ struct SectPerson: Codable, Equatable, Identifiable {
         self.stage = stage
         self.skillIDs = skillIDs
         self.skillLevels = skillLevels
+        self.skinID = skinID
     }
 
     var cardAge: Int { age ?? 30 }
@@ -288,9 +291,9 @@ struct SectPerson: Codable, Equatable, Identifiable {
 }
 
 enum SectPeopleInfo {
-    /// Базовый предел людей в секте; сооружения поднимают его до 3000.
-    static let baseMaxPeople = 200
-    static let faithDecayPerSecond: Double = 0.012
+    /// Секта растёт до десяти избранных — каждый человек остаётся ценностью.
+    static let baseMaxPeople = 10
+    static let faithDecayPerSecond: Double = 0.004
     static let lowestFaithTaskCount = 10
 
     /// Каждый следующий порог выше предыдущего в 1,75 раза.
@@ -408,7 +411,8 @@ enum SectPeopleInfo {
                           loyalty: Double.random(in: 45...80),
                           stage: 0,
                           skillIDs: skills,
-                          skillLevels: [:])
+                          skillLevels: [:],
+                          skinID: nil)
     }
 
     /// Заполняет недостающие поля подробной карточки у людей из старых сохранений.

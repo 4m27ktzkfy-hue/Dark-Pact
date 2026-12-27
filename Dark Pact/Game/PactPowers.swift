@@ -62,7 +62,7 @@ struct WorldEraDef: Identifiable {
                     desc: "Золото течёт рекой. Доход стран +25%.",
                     symbol: "banknote.fill", tint: .inkAmberHi),
         WorldEraDef(id: .ash, name: "Эпоха Пепла",
-                    desc: "Мир пахнет гарью. Сила рейдов +30%.",
+                    desc: "Мир пахнет гарью. Сила проповедей +30%.",
                     symbol: "smoke.fill", tint: .inkRedBright),
     ]
 }

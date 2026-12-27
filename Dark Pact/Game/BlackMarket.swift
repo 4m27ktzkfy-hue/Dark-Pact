@@ -9,7 +9,7 @@ enum BlackMarketLotID: String, CaseIterable, Identifiable {
 }
 
 enum BlackMarketPriceKind {
-    case trophies, essence
+    case influence, usdt
 }
 
 struct BlackMarketLotDef: Identifiable {
@@ -28,19 +28,19 @@ struct BlackMarketLotDef: Identifiable {
     static let all: [BlackMarketLotDef] = [
         BlackMarketLotDef(id: .bloodCandle, name: "Кровавая свеча",
                           desc: "Разовый приток влияния: фиксированная награда и 45 секунд дохода.",
-                          symbol: "flame.fill", priceKind: .trophies, price: 4,
+                          symbol: "flame.fill", priceKind: .usdt, price: 150,
                           tint: .inkRedBright),
-        BlackMarketLotDef(id: .terrorSeal, name: "Печать террора",
-                          desc: "×1,5 к силе рейдов на 15 минут.",
-                          symbol: "shield.fill", priceKind: .essence, price: 1,
-                          tint: .inkRed),
-        BlackMarketLotDef(id: .trophyCrate, name: "Ящик трофеев",
-                          desc: "+2 трофея за 1 эссенцию.",
-                          symbol: "shippingbox.fill", priceKind: .essence, price: 1,
+        BlackMarketLotDef(id: .terrorSeal, name: "Печать изобилия",
+                          desc: "×2 ко всему доходу на 15 минут.",
+                          symbol: "chart.line.uptrend.xyaxis", priceKind: .usdt, price: 400,
                           tint: .inkAmberHi),
+        BlackMarketLotDef(id: .trophyCrate, name: "Ларец реликвий",
+                          desc: "+10% к текущей пастве и шанс 35% найти святыню для реликвария.",
+                          symbol: "shippingbox.fill", priceKind: .influence, price: 8_000,
+                          tint: .inkPurple),
         BlackMarketLotDef(id: .darkExchange, name: "Тёмный обмен",
-                          desc: "+1 эссенция бездны за 3 трофея.",
-                          symbol: "arrow.left.arrow.right", priceKind: .trophies, price: 3,
+                          desc: "USDT в обмен на влияние: разовый приток за 90 секунд дохода.",
+                          symbol: "arrow.left.arrow.right", priceKind: .influence, price: 4_000,
                           tint: .inkAmber),
     ]
 }

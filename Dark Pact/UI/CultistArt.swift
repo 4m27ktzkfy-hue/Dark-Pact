@@ -47,14 +47,34 @@ enum CharacterPalette {
     static let demonHi = Color(red: 0.88, green: 0.31, blue: 0.24)
 }
 
-/// Спрайт персонажа 20×24 клетки, рисуется кодом.
+/// Спрайт персонажа 20×24 клетки, рисуется кодом. Скин меняет оттенок
+/// и добавляет поверх спрайта праздничные или ритуальные детали.
 struct CharacterSpriteArt: View {
     let kind: CharacterSpriteKind
     var accessory: PersonBonusKind? = nil
+    var hueDegrees: Double = 0
+    var overlay: Int = 0
+
+    init(kind: CharacterSpriteKind, accessory: PersonBonusKind? = nil,
+         hueDegrees: Double = 0, overlay: Int = 0) {
+        self.kind = kind
+        self.accessory = accessory
+        self.hueDegrees = hueDegrees
+        self.overlay = overlay
+    }
 
     var body: some View {
-        Canvas { context, size in
-            Self.draw(kind, accessory: accessory, in: &context, size: size)
+        ZStack {
+            Canvas { context, size in
+                Self.draw(kind, accessory: accessory, in: &context, size: size)
+            }
+            .hueRotation(.degrees(hueDegrees))
+            if overlay > 0 {
+                Canvas { context, size in
+                    Self.drawSkinOverlay(overlay, variant: hueDegrees > 90 ? 2 : 1,
+                                         in: &context, size: size)
+                }
+            }
         }
     }
 
@@ -69,16 +89,19 @@ struct CharacterSpriteArt: View {
             if traits.contains("charismatic") { return .goatBishop }
             return hash % 2 == 0 ? .armoredDemon : .demon
         }
-        if person.cardStage >= 2 || person.roleTier >= 3 {
+        if person.cardStage >= 6 || person.roleTier >= 3 {
             if traits.contains("charismatic") || traits.contains("visionary") {
                 return hash % 2 == 0 ? .goatBishop : .bishop
             }
             return .bishop
         }
-        if person.cardStage == 1 || person.roleTier == 2 {
+        if person.cardStage >= 3 || person.roleTier == 2 {
             return traits.contains("fanatic") && hash % 2 == 0 ? .cultist : .priest
         }
-        if person.faith < 24 && hash % 2 == 0 { return .zombie }
+        if person.cardStage >= 1 || person.faith < 24 {
+            if person.faith < 24 && hash % 2 == 0 { return .zombie }
+            return hash % 3 == 0 ? .skullCultist : .cultist
+        }
         switch hash % 12 {
         case 0: return .vampire
         case 1: return .snakeWoman
@@ -622,12 +645,14 @@ struct CharacterSpriteArt: View {
             px(15, 9, 1, 1, c.ink)
             px(18, 9, 1, 1, c.ink)
         case .raid:
-            // Кинжал
-            px(17, 8, 1, 5, c.bone)
-            px(17, 7, 1, 1, c.boneShade)
-            px(16, 13, 3, 1, c.gold)
-            px(17, 14, 1, 3, c.ink)
-            px(17, 14, 1, 2, c.brown)
+            // Кадило на цепи — знак пламенной проповеди
+            px(17, 8, 1, 5, c.gold)
+            px(16, 13, 3, 1, c.goldHi)
+            px(16, 14, 3, 3, c.ink)
+            px(16, 15, 3, 2, c.gold)
+            px(17, 15, 1, 2, c.flameHi)
+            px(16, 14, 1, 1, c.ink)
+            px(18, 14, 1, 1, c.ink)
         case .country:
             // Знамя с печатью
             px(16, 6, 1, 13, c.ink)
@@ -668,6 +693,80 @@ struct CharacterSpriteArt: View {
             px(16, 15, 1, 1, c.ink)
         }
     }
+
+    // MARK: Слои скинов
+
+    /// Дополнительный слой скина: праздничная золотая отделка или
+    /// ритуальные знаки с холодным свечением. Рисуется поверх базового спрайта.
+    static func drawSkinOverlay(_ overlay: Int, variant: Int,
+                                in context: inout GraphicsContext, size: CGSize) {
+        let cols: CGFloat = 20
+        let rows: CGFloat = 24
+        let cell = min(size.width / cols, size.height / rows)
+        let ox = (size.width - cell * cols) / 2
+        let oy = (size.height - cell * rows) / 2
+        func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat = 1, _ h: CGFloat = 1, _ color: Color) {
+            context.fill(Path(CGRect(x: ox + x * cell, y: oy + y * cell,
+                                     width: w * cell, height: h * cell)),
+                         with: .color(color))
+        }
+        func micro(_ x: CGFloat, _ y: CGFloat, _ color: Color) {
+            let half = cell * 0.5
+            context.fill(Path(CGRect(x: ox + x * cell, y: oy + y * cell,
+                                     width: max(1, half), height: max(1, half))),
+                         with: .color(color))
+        }
+        let c = CharacterPalette.self
+        if variant == 1 {
+            // Праздничный скин: золотая кайма, наплечники, тёплый нимб.
+            let glow = c.goldHi
+            px(4, 9, 12, 1, glow.opacity(0.8))
+            px(5, 10, 1, 6, c.gold)
+            px(14, 10, 1, 6, c.gold)
+            px(4, 20, 12, 1, c.gold)
+            px(3, 16, 2, 2, c.goldHi)
+            px(15, 16, 2, 2, c.goldHi)
+            // Тонкая золотая нить по подолу и вороту
+            for x in stride(from: 5, to: 15, by: 2) {
+                micro(CGFloat(x), 21.5, c.goldHi.opacity(0.9))
+            }
+            // Нимб за головой
+            px(9, 0, 2, 1, glow.opacity(0.9))
+            px(7, 1, 1, 1, glow.opacity(0.85))
+            px(12, 1, 1, 1, glow.opacity(0.85))
+            px(6, 2, 1, 1, c.gold.opacity(0.75))
+            px(13, 2, 1, 1, c.gold.opacity(0.75))
+            // Искры на плечах
+            micro(3.5, 13.5, c.flameHi)
+            micro(16, 13.5, c.flameHi)
+            micro(9.5, 10.5, c.goldHi)
+        } else {
+            // Ритуальный скин: тёмные ленты, руны и холодное свечение.
+            let glow = Color(red: 0.45, green: 0.95, blue: 0.88)
+            let violet = Color(red: 0.72, green: 0.45, blue: 1.0)
+            px(7, 10, 1, 9, c.ink)
+            px(12, 10, 1, 9, c.ink)
+            px(8, 12, 4, 1, violet)
+            px(9, 14, 2, 1, glow)
+            px(8, 16, 4, 1, violet)
+            px(9, 18, 2, 1, glow)
+            px(5, 15, 1, 1, c.crimsonHi)
+            px(14, 15, 1, 1, c.crimsonHi)
+            px(6, 22, 2, 1, c.ink)
+            px(12, 22, 2, 1, c.ink)
+            // Глаза светятся холодным огнём
+            px(8, 6, 1, 1, glow.opacity(0.95))
+            px(11, 6, 1, 1, glow.opacity(0.95))
+            // Парящие знаки по бокам
+            micro(1.5, 7.5, violet.opacity(0.85))
+            micro(18, 7.5, violet.opacity(0.85))
+            micro(2, 18.5, glow.opacity(0.75))
+            micro(17.5, 18.5, glow.opacity(0.75))
+            // Тёмный ореол
+            micro(8.5, 0.5, violet.opacity(0.65))
+            micro(11, 0.5, violet.opacity(0.65))
+        }
+    }
 }
 
 // MARK: - Портрет человека из секты
@@ -678,6 +777,10 @@ struct CultistPortrait: View {
 
     private var height: CGFloat { width * 1.28 }
 
+    private var skin: CharacterSkinDef {
+        CharacterCatalog.sectSkin(person)
+    }
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: UIStyle.isModern ? 14 : 8, style: .continuous)
@@ -685,10 +788,12 @@ struct CultistPortrait: View {
             RoundedRectangle(cornerRadius: UIStyle.isModern ? 14 : 8, style: .continuous)
                 .stroke(Color.black.opacity(0.7), lineWidth: 2)
             RoundedRectangle(cornerRadius: UIStyle.isModern ? 12 : 6, style: .continuous)
-                .stroke(Color.inkAmber.opacity(0.28), lineWidth: 1)
+                .stroke(skin.variant == 1 ? Color.inkAmberHi.opacity(0.45) : Color.inkAmber.opacity(0.28), lineWidth: 1)
                 .padding(2)
             CharacterSpriteArt(kind: CharacterSpriteArt.kind(for: person),
-                               accessory: person.kind)
+                               accessory: person.kind,
+                               hueDegrees: skin.hueDegrees,
+                               overlay: skin.overlay)
                 .padding(width * 0.04)
         }
         .frame(width: width, height: height)

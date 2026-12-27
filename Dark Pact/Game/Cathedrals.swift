@@ -21,7 +21,7 @@ struct CathedralDef: Identifiable {
         case .income:
             return "+\(Fmt.rate(bonusPerStage * 100))% ко всему доходу за стадию"
         case .raidPower:
-            return "+\(Fmt.rate(bonusPerStage * 100))% к силе рейдов за стадию"
+            return "+\(Fmt.rate(bonusPerStage * 100))% к силе проповеди за стадию"
         case .sphereEfficiency:
             return "+\(Fmt.rate(bonusPerStage * 100))% к эффективности операций в странах за стадию"
         }
@@ -33,7 +33,7 @@ struct CathedralDef: Identifiable {
         case .income:
             return "+\(Fmt.rate(value))% ко всему доходу"
         case .raidPower:
-            return "+\(Fmt.rate(value))% к силе рейдов"
+            return "+\(Fmt.rate(value))% к силе проповеди"
         case .sphereEfficiency:
             return "+\(Fmt.rate(value))% к эффективности операций"
         }

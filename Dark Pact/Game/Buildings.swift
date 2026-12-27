@@ -179,7 +179,7 @@ struct BuildingDef: Identifiable {
         case .tap: return "+\(pct)% к силе проповеди"
         case .eventReward: return "+\(pct)% к наградам событий"
         case .countryIncome: return "+\(pct)% к доходу стран"
-        case .raidPower: return "+\(pct)% к силе рейдов"
+        case .raidPower: return "+\(pct)% к силе проповеди"
         case .income: return "+\(pct)% ко всему доходу"
         }
     }
@@ -229,14 +229,14 @@ struct BuildingDef: Identifiable {
                     effect: .countryIncome, bonus: 0.08, cost: 250_000,
                     phaseHours: [5, 6.25, 6.25, 6.25, 6.25], silhouette: .chapel,
                     peopleLimitAfter: 1900),
-        BuildingDef(id: "dungeons", name: "Подземелья",
+        BuildingDef(id: "dungeons", name: "Сокровищница",
                     flavor: "Толстые стены, крепкие двери и очень тихие коридоры.",
-                    effect: .raidPower, bonus: 0.10, cost: 600_000,
+                    effect: .raidPower, bonus: 0.10, cost: 350_000,
                     phaseHours: [5, 7.5, 7.5, 7.5, 7.5], silhouette: .crypt,
                     peopleLimitAfter: 2400),
         BuildingDef(id: "citadel", name: "Цитадель",
                     flavor: "Последний оплот Пакта, венец всех прошлых строек.",
-                    effect: .income, bonus: 0.08, cost: 1_500_000,
+                    effect: .income, bonus: 0.08, cost: 900_000,
                     phaseHours: [7.5, 7.5, 7.5, 7.5, 7.5, 7.5], silhouette: .citadel,
                     peopleLimitAfter: 3000),
     ]

@@ -35,7 +35,7 @@ enum BadgeKey: String, CaseIterable {
     case moreCrypt = "more.crypt"
     case moreMarket = "more.market"
 
-    static let tabRawValues: Set<String> = ["temple", "disciples", "sect", "buildings", "rituals", "world", "raids", "more"]
+    static let tabRawValues: Set<String> = ["temple", "disciples", "sect", "buildings", "rituals", "world", "more"]
 
     static func disciplesCategory(_ category: UpgradeCategory) -> String {
         "disciples.cat.\(category.rawValue)"
@@ -55,7 +55,6 @@ extension MainTab {
         case .buildings: return .buildings
         case .rituals: return .rituals
         case .world: return .world
-        case .raids: return .raids
         case .more: return .more
         }
     }
