@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Полигоны в координатах долготы и широты, растрируемые в пиксельную сетку.
 /// Внешне повторяют чёрно-белую пиксельную карту мира: белые контуры
-/// побережий и границ на чёрном фоне, а 13 игровых стран подсвечиваются.
+/// побережий и границ на чёрном фоне, а крупнейшие державы подсвечиваются контурами,
+/// остальные страны — метками в координатах их столиц.
 enum WorldPixelMap {
     struct Point {
         let lon: Double
@@ -299,6 +300,8 @@ enum WorldPixelMap {
     }()
 
     static func center(of countryID: String) -> Cell? {
-        prepared.countryCenters[countryID]
+        if let c = prepared.countryCenters[countryID] { return c }
+        guard let def = CountryDef.def(countryID) else { return nil }
+        return cell(lon: def.lon, lat: def.lat)
     }
 }

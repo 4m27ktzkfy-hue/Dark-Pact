@@ -58,7 +58,30 @@ function memoryStorage(initial = {}) {
   assert.ok(game.sphereGateText('russia', 'media'));
   // Доход страны растёт
   assert.ok(game.countryIncome(DATA.COUNTRY_BY_ID.russia) > 0);
-  assert.ok(DATA.COUNTRIES.every((c) => c.cities.length >= 6), 'у каждой страны полный список городов');
+  assert.ok(DATA.COUNTRIES.every((c) => c.cities.length >= 5), 'у каждой страны список городов для филиалов');
+}
+
+// 2a. Реальные страны и цены по реальному ВВП
+{
+  const game = new Game(memoryStorage());
+  assert.ok(DATA.COUNTRIES.length >= 70, 'много реальных стран: ' + DATA.COUNTRIES.length);
+  assert.equal(new Set(DATA.COUNTRIES.map((c) => c.id)).size, DATA.COUNTRIES.length, 'id стран уникальны');
+  for (let i = 1; i < DATA.COUNTRIES.length; i += 1) {
+    const prev = DATA.COUNTRIES[i - 1];
+    const cur = DATA.COUNTRIES[i];
+    assert.ok(cur.gdp >= prev.gdp, 'список отсортирован по ВВП');
+    assert.ok(cur.income >= prev.income, 'доход растёт с ВВП: ' + cur.id);
+    assert.ok(game.countryCost(cur) >= game.countryCost(prev), 'цена растёт с ВВП: ' + cur.id);
+  }
+  const cost = (id) => game.countryCost(DATA.COUNTRY_BY_ID[id]);
+  assert.ok(cost('uk') > cost('australia'), 'Великобритания дороже Австралии');
+  assert.ok(cost('russia') > cost('australia'), 'Россия дороже Австралии');
+  assert.ok(cost('usa') > cost('china') && cost('china') > cost('germany') && cost('germany') > cost('uk'), 'крупнейшие экономики дороже');
+  assert.equal(DATA.COUNTRIES[0].id, 'nepal');
+  assert.equal(DATA.COUNTRIES[DATA.COUNTRIES.length - 1].id, 'usa');
+  assert.equal(DATA.COUNTRY_BY_ID.russia.stageInfluence, 2400, 'этапы паломничества для старых 13 стран сохранены');
+  assert.ok(DATA.COUNTRIES.every((c) => DATA.SPHERE_BY_ID[c.specialty]), 'у каждой страны особая сфера');
+  assert.ok(DATA.COUNTRIES.every((c) => typeof c.gdpText === 'string' && c.gdpText.includes('трлн')), 'ВВП показывается в интерфейсе');
 }
 
 // 2b. Структуры филиалов
@@ -1250,7 +1273,7 @@ console.log('Engine smoke tests: OK');
   game.state.influence = 1e12;
   const btnWorld = doc.querySelector('[data-act="tab"][data-tab="world"]');
   btnWorld.click();
-  const c2 = doc.querySelector('[data-act="open"][data-modal="country"]');
+  const c2 = doc.querySelector('[data-act="open"][data-modal="country"][data-id="russia"]');
   assert.ok(c2, 'строка страны есть');
   c2.click();
   assert.ok(doc.querySelector('.modal [data-act="buy-country"]'), 'кнопка обращения страны');
@@ -1269,7 +1292,7 @@ console.log('Engine smoke tests: OK');
   // Легаты Пакта из карточки страны
   const legateGame = w.__darkPactGame;
   legateGame.state.influence = 1e12;
-  const c3 = doc.querySelector('[data-act="open"][data-modal="country"]');
+  const c3 = doc.querySelector('[data-act="open"][data-modal="country"][data-id="russia"]');
   assert.ok(c3, 'строка страны для легатов есть');
   c3.click();
   const legatesEntry = doc.querySelector('.modal [data-act="open"][data-modal="legates"]');

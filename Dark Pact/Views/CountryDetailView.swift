@@ -214,6 +214,7 @@ struct CountryDetailView: View {
         return VStack(spacing: 9) {
             StatRow(label: "Доход страны", value: "+\(Fmt.rate(game.countryIncome(country))) USDT/с", valueColor: .inkUsdt)
             StatRow(label: "Базовый доход", value: "+\(Fmt.rate(game.countryBaseIncome(country))) USDT/с")
+            StatRow(label: "ВВП (номинал)", value: country.gdpText, valueColor: .inkAmber)
             StatRow(label: "Цена захвата", value: "\(Fmt.n(game.countryCost(country))) USDT",
                     valueColor: game.countryOwned(country.id) ? .inkDim : .inkAmberHi)
             StatRow(label: "Окупаемость", value: game.countryPaybackText(country), valueColor: .inkAmber)

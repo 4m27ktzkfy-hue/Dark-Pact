@@ -68,6 +68,8 @@ struct WorldMapArt: View {
                     guard let center = WorldPixelMap.center(of: def.id) else { continue }
                     let isOwned = ownedIDs.contains(def.id)
                     let isCaptured = capturedIDs.contains(def.id)
+                    let hasShape = map.countryFillPaths[def.id] != nil
+                    if !isOwned && !hasShape { continue }
                     if isCaptured {
                         let r = CGRect(x: Double(center.x) - 1.0, y: Double(center.y) - 1.0,
                                        width: 2.0, height: 2.0)
@@ -166,9 +168,11 @@ struct CountryRow: View {
                             .font(.pixel(9))
                             .foregroundColor(.inkDim)
                     }
-                    Text("Доход страны: +\(Fmt.rate(game.countryIncome(def))) USDT/с")
+                    Text("Доход страны: +\(Fmt.rate(game.countryIncome(def))) USDT/с · ВВП \(def.gdpText)")
                         .font(.pixel(10, weight: .heavy))
                         .foregroundColor(.inkUsdt)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     HStack(spacing: 4) {
                         Text("Цена:")
                             .font(.pixel(9, weight: .heavy))
@@ -183,9 +187,11 @@ struct CountryRow: View {
                             .minimumScaleFactor(0.65)
                     }
                 } else {
-                    Text("Доход: +\(Fmt.rate(game.countryBaseIncome(def))) USDT/с")
+                    Text("Доход: +\(Fmt.rate(game.countryBaseIncome(def))) USDT/с · ВВП \(def.gdpText)")
                         .font(.pixel(10, weight: .heavy))
                         .foregroundColor(.inkUsdt)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     HStack(spacing: 4) {
                         Text("Цена:")
                             .font(.pixel(9, weight: .heavy))
@@ -263,7 +269,7 @@ struct WorldView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     SectionHeader(title: "КАРТА МИРА",
-                                  subtitle: "13 реальных стран. Белые контуры — границы мира, цветом отмечены страны под началом и под Пактом. Цены стран и операций — в USDT.")
+                                  subtitle: "\(CountryDef.all.count) реальных стран. Цена и доход каждой земли зависят от реального ВВП страны: Великобритания дороже Австралии, а Австралия дешевле России. Цветом отмечены земли под началом и под Пактом.")
                     WorldMapArt(owned: game.ownedCountries, captured: capturedIDs, guarded: guardedIDs)
                         .frame(maxWidth: .infinity)
                     mapLegend

@@ -763,8 +763,8 @@
           '<div class="row"><span style="font-size:18px;width:26px;text-align:center">' + def.icon + '</span>' +
             '<div class="grow"><div class="small bone">' + esc(def.name) + '</div>' +
             (owned
-              ? '<div class="tiny amber-text">Под Пактом · ' + Math.round(game.countrySpherePercent(def.id)) + '% · ' + game.branchCount(def.id) + '/' + def.cities.length + ' филиалов</div>'
-              : '<div class="tiny muted">Обращение: ' + Fmt.n(cost) + ' · окупаемость ' + game.countryPaybackText(def) + '</div>') +
+              ? '<div class="tiny amber-text">Под Пактом · ' + Math.round(game.countrySpherePercent(def.id)) + '% · ' + game.branchCount(def.id) + '/' + def.cities.length + ' филиалов · ВВП ' + def.gdpText + '</div>'
+              : '<div class="tiny muted">ВВП ' + def.gdpText + ' · обращение ' + Fmt.n(cost) + ' · окупаемость ' + game.countryPaybackText(def) + '</div>') +
             '</div>' +
             (cap ? '<span class="badge">ЗАХВАЧЕНА</span>' : owned ? '<span class="badge">НАШЕ</span>' : '') +
           '</div>' +
@@ -772,7 +772,7 @@
       );
     }).join('');
     return (
-      sectionTitle('КАРТА МИРА', '13 реальных стран. Обращай страны через сферы влияния: улицу, веру, СМИ, бизнес, власть и звёзд.') +
+      sectionTitle('КАРТА МИРА', DATA.COUNTRIES.length + ' реальных стран. Цена и доход каждой земли зависят от реального номинального ВВП: Великобритания дороже Австралии, а Австралия дешевле России. На карте отмечены земли под началом и под Пактом.') +
       '<div class="pc-split wide-left">' +
         '<div class="pc-col">' +
           '<div class="world-map"><canvas id="world-map-canvas" width="640" height="360"></canvas></div>' +
@@ -1551,6 +1551,7 @@
       body +=
         '<div class="panel amber">' +
           '<div class="row"><span style="font-size:24px">' + def.icon + '</span><div class="grow"><div class="small bone">' + esc(def.name) + '</div><div class="tiny muted">' + esc(def.desc) + '</div></div></div>' +
+          stat('ВВП (номинал)', def.gdpText) +
           stat('Сложность', '×' + diff) +
           stat('Базовый доход страны', '+' + Fmt.rate(def.income) + ' /с') +
           stat('Особая сфера', esc(DATA.SPHERE_BY_ID[def.specialty] ? DATA.SPHERE_BY_ID[def.specialty].name : '—')) +
@@ -1564,6 +1565,7 @@
     body +=
       '<div class="panel amber">' +
         '<div class="row"><span style="font-size:24px">' + def.icon + '</span><div class="grow"><div class="small bone">' + esc(def.name) + '</div><div class="tiny muted">' + esc(def.desc) + '</div></div></div>' +
+        stat('ВВП (номинал)', def.gdpText) +
         stat('Доход страны', '+' + Fmt.rate(game.countryIncome(def)) + ' /с', 'amber-text') +
         stat('Захват сферами', Math.round(game.countrySpherePercent(def.id)) + '%', cap ? 'amber-text' : '') +
         stat('Особая сфера', esc(DATA.SPHERE_BY_ID[def.specialty] ? DATA.SPHERE_BY_ID[def.specialty].name : '—') + ' · филиалы усиливают её на +50%') +
@@ -2991,28 +2993,24 @@
         ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell);
       }
     }
-    // страны
+    // страны под началом и под Пактом — метки в координатах их столиц
     for (const def of DATA.COUNTRIES) {
       const owned = game.countryOwned(def.id);
       const captured = game.isCountryCaptured(def.id);
-      const rx = ox + def.mapX * cell;
-      const ry = oy + def.mapY * cell;
-      const rw = def.mapW * cell;
-      const rh = def.mapH * cell;
-      if (owned) {
-        ctx.globalAlpha = captured ? 0.82 : 0.5;
-        ctx.fillStyle = captured ? p.redBright : p.amber;
-        ctx.fillRect(rx, ry, rw, rh);
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = captured ? p.redBright : p.amberHi;
-        ctx.lineWidth = Math.max(2, Math.round(cell / 8));
-        const inset = Math.round(cell / 10);
-        ctx.strokeRect(rx + inset, ry + inset, rw - inset * 2, rh - inset * 2);
+      if (!owned && !captured) continue;
+      const px = ox + ((def.lon + 180) / 360) * cols * cell;
+      const py = oy + ((78 - def.lat) / 134) * rows * cell;
+      ctx.beginPath();
+      ctx.arc(px, py, captured ? Math.max(4, cell * 0.3) : Math.max(3, cell * 0.2), 0, Math.PI * 2);
+      if (captured) {
+        ctx.fillStyle = p.redBright;
+        ctx.fill();
+        ctx.strokeStyle = p.amberHi;
+        ctx.lineWidth = Math.max(1.5, cell * 0.09);
+        ctx.stroke();
       } else {
-        ctx.strokeStyle = 'rgba(140, 122, 153, 0.5)';
-        ctx.lineWidth = Math.max(1, Math.round(cell / 12));
-        const inset = Math.round(cell / 5);
-        ctx.strokeRect(rx + inset, ry + inset, rw - inset * 2, rh - inset * 2);
+        ctx.fillStyle = p.amber;
+        ctx.fill();
       }
     }
     // компас в правом верхнем углу
