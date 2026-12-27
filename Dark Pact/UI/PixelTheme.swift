@@ -92,14 +92,104 @@ struct PixelPanelModifier: ViewModifier {
                 .themeAppear(active: appear)
         } else {
             content
-                .background(
-                    shape.fill(fill)
-                        .shadow(color: Color.black.opacity(0.35), radius: 0, x: 0, y: 2)
-                )
+                .background {
+                    ZStack {
+                        shape.fill(fill)
+                        PixelPanelTexture()
+                    }
+                    .clipShape(shape)
+                    .shadow(color: Color.black.opacity(0.5), radius: 0, x: 0, y: 3)
+                    .shadow(color: Color.black.opacity(0.28), radius: 10, x: 0, y: 5)
+                }
                 .overlay(ThemePanelBorder(border: border, style: theme.cornerStyle, modern: false))
+                .overlay(ThemePanelDecoration(style: theme.cornerStyle, border: border, compact: true))
                 .overlay(glowOverlay)
                 .themeAppear(active: appear)
         }
+    }
+}
+
+/// Пиксельная фактура панели: редкий дизеринг, светлая кромка сверху и тень снизу.
+struct PixelPanelTexture: View {
+    var body: some View {
+        Canvas { context, size in
+            guard size.width > 24, size.height > 20 else { return }
+            var dark = Path()
+            var light = Path()
+            let stepX: CGFloat = 6
+            let stepY: CGFloat = 6
+            var row = 0
+            var y: CGFloat = 4
+            while y < size.height - 5 {
+                let depth = Double(y / max(size.height, 1))
+                let offset: CGFloat = row % 2 == 0 ? 2 : 5
+                var x = offset
+                while x < size.width - 4 {
+                    let hash = (Int(x / 3) * 7 + row * 13) % 11
+                    if depth > 0.32 && hash < 3 {
+                        dark.addRect(CGRect(x: x, y: y, width: 1.5, height: 1.5))
+                    } else if depth < 0.24 && hash == 5 {
+                        light.addRect(CGRect(x: x, y: y, width: 1.5, height: 1.5))
+                    }
+                    x += stepX
+                }
+                y += stepY
+                row += 1
+            }
+            context.fill(dark, with: .color(Color.black.opacity(0.20)))
+            context.fill(light, with: .color(Color.white.opacity(0.07)))
+
+            let topH = min(8, size.height * 0.12)
+            context.fill(
+                Path(CGRect(x: 0, y: 0, width: size.width, height: topH)),
+                with: .linearGradient(
+                    Gradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.0)]),
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: 0, y: topH)
+                )
+            )
+            let bottomH = min(12, size.height * 0.2)
+            context.fill(
+                Path(CGRect(x: 0, y: size.height - bottomH, width: size.width, height: bottomH)),
+                with: .linearGradient(
+                    Gradient(colors: [Color.black.opacity(0.0), Color.black.opacity(0.26)]),
+                    startPoint: CGPoint(x: 0, y: size.height - bottomH),
+                    endPoint: CGPoint(x: 0, y: size.height)
+                )
+            )
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Фоновое полотно пиксельного стиля: узор темы, мягкое зарево и виньетка.
+struct PixelBackdrop: View {
+    var patternIntensity: Double = 0.12
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                Color.inkBackground
+                ThemeBackgroundPattern(intensity: patternIntensity)
+                RadialGradient(colors: [Color.inkRed.opacity(0.12), .clear],
+                               center: UnitPoint(x: 0.5, y: 0.0),
+                               startRadius: 8,
+                               endRadius: max(w, h) * 0.85)
+                RadialGradient(colors: [Color.inkPurple.opacity(0.10), .clear],
+                               center: UnitPoint(x: 0.1, y: 0.9),
+                               startRadius: 8,
+                               endRadius: max(w, h) * 0.7)
+                RadialGradient(colors: [.clear, Color.black.opacity(0.45)],
+                               center: .center,
+                               startRadius: min(w, h) * 0.42,
+                               endRadius: max(w, h) * 0.85)
+            }
+            .frame(width: w, height: h)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
 
@@ -236,9 +326,24 @@ struct PixelButtonStyle: ButtonStyle {
                 .foregroundColor(text)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(
-                    shape.fill(base)
-                        .shadow(color: Color.black.opacity(0.45), radius: 0, x: 0, y: 3)
+                .background {
+                    ZStack {
+                        shape.fill(base)
+                        shape.fill(
+                            LinearGradient(colors: [Color.white.opacity(0.18), Color.clear, Color.black.opacity(0.24)],
+                                           startPoint: .top, endPoint: .bottom)
+                        )
+                        ThemePanelShape(style: theme.cornerStyle, inset: 2.8)
+                            .stroke(Color.black.opacity(0.32), lineWidth: 1)
+                    }
+                    .clipShape(shape)
+                    .shadow(color: Color.black.opacity(configuration.isPressed ? 0.3 : 0.5),
+                            radius: 0, x: 0, y: configuration.isPressed ? 1 : 3)
+                }
+                .overlay(
+                    ThemePanelShape(style: theme.cornerStyle, inset: 4)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                        .allowsHitTesting(false)
                 )
                 .overlay(ThemeButtonBorder(style: theme.cornerStyle, modern: false))
                 .overlay(PixelButtonGlowOverlay(color: base))

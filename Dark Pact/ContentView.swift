@@ -55,6 +55,7 @@ struct PixelTabBar: View {
                         PixelGlyph(symbol: tab.symbol,
                                    tint: selection == tab ? .inkAmberHi : .inkDim,
                                    size: 17)
+                            .shadow(color: selection == tab ? Color.inkAmber.opacity(0.7) : .clear, radius: 3)
                         Text(tab.title)
                             .font(.pixel(7, weight: .heavy))
                             .lineLimit(1)
@@ -66,10 +67,20 @@ struct PixelTabBar: View {
                     .padding(.vertical, 7)
                     .background {
                         if selection == tab {
-                            tabShape.fill(Color.inkRed.opacity(0.35))
+                            tabShape.fill(Color.inkRed.opacity(0.42))
                                 .overlay(
-                                    tabShape.stroke(Color.inkAmber.opacity(0.55), lineWidth: 1)
+                                    LinearGradient(colors: [Color.white.opacity(0.12), .clear, Color.black.opacity(0.18)],
+                                                   startPoint: .top, endPoint: .bottom)
+                                    .clipShape(tabShape)
                                 )
+                                .overlay(
+                                    tabShape.stroke(Color.inkAmber.opacity(0.7), lineWidth: 1)
+                                )
+                                .overlay(
+                                    ThemePanelShape(style: theme.cornerStyle, inset: 3)
+                                        .stroke(Color.black.opacity(0.4), lineWidth: 1)
+                                )
+                                .shadow(color: Color.inkAmber.opacity(0.2), radius: 4, x: 0, y: 1)
                                 .matchedGeometryEffect(id: "pixelTabPill", in: pill)
                         }
                     }
@@ -81,12 +92,35 @@ struct PixelTabBar: View {
         .padding(.horizontal, 6)
         .padding(.top, 6)
         .padding(.bottom, 3)
-        .background(tabShape.fill(Color.inkPanel.opacity(0.97)).ignoresSafeArea(edges: .bottom))
+        .background {
+            ZStack {
+                tabShape.fill(Color.inkPanel.opacity(0.97))
+                tabShape.fill(
+                    LinearGradient(colors: [Color.white.opacity(0.07), .clear, Color.black.opacity(0.30)],
+                                   startPoint: .top, endPoint: .bottom)
+                )
+            }
+            .clipShape(tabShape)
+            .ignoresSafeArea(edges: .bottom)
+        }
         .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color.inkAmber.opacity(0.22))
-                .frame(height: 1)
-                .padding(.horizontal, 10)
+            VStack(spacing: 2) {
+                Rectangle()
+                    .fill(
+                        LinearGradient(colors: [Color.inkAmber.opacity(0.0), Color.inkAmber.opacity(0.5), Color.inkAmber.opacity(0.0)],
+                                       startPoint: .leading, endPoint: .trailing)
+                    )
+                    .frame(height: 1)
+                HStack(spacing: 8) {
+                    ForEach(0..<7, id: \.self) { _ in
+                        Rectangle()
+                            .fill(Color.inkAmber.opacity(0.20))
+                            .frame(width: 3, height: 1)
+                    }
+                }
+                .padding(.top, 2)
+            }
+            .padding(.horizontal, 22)
         }
     }
 }
@@ -102,6 +136,9 @@ struct ContentView: View {
         let effectiveReduceMotion = reduceMotion || game.reduceMotionEnabled
         ZStack {
             Color.inkBackground.ignoresSafeArea()
+            if !UIStyle.isModern {
+                PixelBackdrop(patternIntensity: 0.12 + 0.08 * min(1, max(0, game.backgroundAnimationIntensity)))
+            }
             if game.backgroundAnimationIntensity > 0.001 {
                 Group {
                     if UIStyle.isModern {

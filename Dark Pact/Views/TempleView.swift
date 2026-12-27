@@ -31,7 +31,7 @@ struct TempleView: View {
                                   subtitle: "Тапни по алтарю: каждая проповедь приносит влияние и учеников.")
                     altar
                         .frame(maxWidth: .infinity)
-                        .frame(height: 156)
+                        .frame(height: UIStyle.isModern ? 156 : 184)
                     tapInfo
                     incomePanel
                     HStack(spacing: 8) {
@@ -541,9 +541,41 @@ struct TempleView: View {
         }
     }
 
+    /// Пиксельная сцена алтаря: ниша с заревом, рамкой и орнаментами темы.
+    private var pixelAltarStage: some View {
+        let theme = ThemeManager.currentTheme
+        let shape = ThemePanelShape(style: theme.cornerStyle)
+        return ZStack {
+            ZStack {
+                shape.fill(Color.inkBackground.opacity(0.78))
+                RadialGradient(colors: [Color.inkRed.opacity(pulsing ? 0.44 : 0.24),
+                                        Color.inkPurple.opacity(0.12),
+                                        .clear],
+                               center: .center, startRadius: 4, endRadius: 175)
+                AltarArt(theme: game.theme)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+            }
+            .clipShape(shape)
+            .shadow(color: Color.black.opacity(0.55), radius: 0, x: 0, y: 3)
+            .shadow(color: Color.black.opacity(0.30), radius: 12, x: 0, y: 6)
+
+            shape.stroke(Color.black.opacity(0.75), lineWidth: 3)
+            ThemePanelShape(style: theme.cornerStyle, inset: 2.8)
+                .stroke(Color.inkAmber.opacity(0.5), lineWidth: 1)
+            ThemePanelShape(style: theme.cornerStyle, inset: 4.4)
+                .stroke(Color.inkAmber.opacity(0.14), lineWidth: 0.8)
+            ThemePanelDecoration(style: theme.cornerStyle, border: .inkAmber.opacity(0.8), compact: false)
+        }
+    }
+
     private var altar: some View {
         ZStack {
-            AltarArt(theme: game.theme)
+            if UIStyle.isModern {
+                AltarArt(theme: game.theme)
+            } else {
+                pixelAltarStage
+            }
             ForEach(floats) { f in
                 FloatLabel(text: f.text)
                     .offset(x: f.x, y: -24)

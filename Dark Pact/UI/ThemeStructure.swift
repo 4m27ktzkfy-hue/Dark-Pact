@@ -522,8 +522,10 @@ struct ThemePanelBorder: View {
             } else {
                 ThemePanelShape(style: style, inset: 1)
                     .stroke(Color.black.opacity(0.85), lineWidth: 3)
-                ThemePanelShape(style: style, inset: 2.4)
-                    .stroke(border.opacity(0.72), lineWidth: 1)
+                ThemePanelShape(style: style, inset: 2.6)
+                    .stroke(border.opacity(0.75), lineWidth: 1)
+                ThemePanelShape(style: style, inset: 4)
+                    .stroke(border.opacity(0.18), lineWidth: 0.8)
             }
         }
         .allowsHitTesting(false)

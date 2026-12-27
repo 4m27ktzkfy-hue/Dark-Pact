@@ -13,10 +13,23 @@ struct TopBar: View {
             HStack(spacing: 8) {
                 ZStack {
                     emblemShape.fill(Color.inkPanelHi)
+                    if !UIStyle.isModern {
+                        emblemShape.fill(
+                            LinearGradient(colors: [Color.white.opacity(0.10), .clear, Color.black.opacity(0.26)],
+                                           startPoint: .top, endPoint: .bottom)
+                        )
+                    }
+                    emblemShape.stroke(Color.black.opacity(UIStyle.isModern ? 0 : 0.7), lineWidth: UIStyle.isModern ? 0 : 2)
                     emblemShape.stroke(Color.inkAmber.opacity(0.55), lineWidth: 1)
+                    if !UIStyle.isModern {
+                        ThemePanelShape(style: theme.cornerStyle, inset: 3)
+                            .stroke(Color.inkAmber.opacity(0.35), lineWidth: 1)
+                    }
                     PixelGlyph(symbol: game.sectEmblem, tint: .inkAmberHi, size: 18)
+                        .shadow(color: Color.inkAmber.opacity(UIStyle.isModern ? 0 : 0.55), radius: 4)
                 }
                 .frame(width: 34, height: 34)
+                .clipShape(emblemShape)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(game.beyondDistortedHeading(game.sectName.uppercased()))
@@ -37,6 +50,12 @@ struct TopBar: View {
                     }
                 }
                 Spacer(minLength: 4)
+            }
+
+            if !UIStyle.isModern {
+                ThemeDividerLine(style: theme.dividerStyle, tint: .inkAmber.opacity(0.26))
+                    .frame(height: 6)
+                    .padding(.horizontal, 4)
             }
 
             HStack(spacing: 7) {
@@ -94,13 +113,27 @@ struct TopBar: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle)
-                .fill(Color.inkBackground.opacity(UIStyle.isModern ? 0.35 : 0.55))
-        )
+        .background {
+            ZStack {
+                ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle)
+                    .fill(Color.inkBackground.opacity(UIStyle.isModern ? 0.35 : 0.62))
+                if !UIStyle.isModern {
+                    ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle)
+                        .fill(
+                            LinearGradient(colors: [Color.black.opacity(0.24), .clear, Color.white.opacity(0.04)],
+                                           startPoint: .top, endPoint: .bottom)
+                        )
+                }
+            }
+            .clipShape(ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle))
+        }
         .overlay(
             ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle)
-                .stroke(tint.opacity(0.35), lineWidth: 1)
+                .stroke(Color.black.opacity(UIStyle.isModern ? 0 : 0.55), lineWidth: UIStyle.isModern ? 0 : 1.5)
+        )
+        .overlay(
+            ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle, inset: UIStyle.isModern ? 0 : 2.6)
+                .stroke(tint.opacity(UIStyle.isModern ? 0.35 : 0.5), lineWidth: 1)
         )
     }
 
@@ -119,9 +152,13 @@ struct TopBar: View {
         } else {
             ZStack {
                 shape.fill(Color.inkPanel)
-                    .shadow(color: Color.black.opacity(0.35), radius: 0, x: 0, y: 2)
-                ThemePanelBorder(border: .inkPurple.opacity(0.7), style: theme.cornerStyle, modern: false)
+                PixelPanelTexture()
+                ThemePanelBorder(border: .inkPurple.opacity(0.75), style: theme.cornerStyle, modern: false)
+                ThemePanelDecoration(style: theme.cornerStyle, border: .inkAmber.opacity(0.5), compact: true)
             }
+            .clipShape(shape)
+            .shadow(color: Color.black.opacity(0.45), radius: 0, x: 0, y: 3)
+            .shadow(color: Color.black.opacity(0.25), radius: 8, x: 0, y: 4)
         }
     }
 }
@@ -140,10 +177,17 @@ struct SectionHeader: View {
             Text(displayTitle)
                 .font(.pixel(11, weight: .heavy))
                 .tracking(theme.headerTracking)
-                .foregroundColor(.inkBone.opacity(0.92))
+                .foregroundColor(.inkBone.opacity(UIStyle.isModern ? 0.92 : 1))
+                .shadow(color: Color.black.opacity(UIStyle.isModern ? 0 : 0.5), radius: 0, x: 0, y: 1)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
+            if !UIStyle.isModern {
+                ThemeDividerLine(style: theme.dividerStyle, tint: .inkAmber.opacity(0.45))
+                    .frame(height: 8)
+                    .frame(maxWidth: 176)
+                    .padding(.top, 1)
+            }
             if let subtitle {
                 Text(subtitle)
                     .font(.pixel(10))
@@ -179,8 +223,12 @@ struct PixelBadge: View {
                 .foregroundColor(color)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(shape.fill(Color.inkBackground.opacity(0.55)))
-                .overlay(shape.stroke(color.opacity(0.45), lineWidth: 1))
+                .background(shape.fill(Color.inkBackground.opacity(0.7)))
+                .overlay(shape.stroke(Color.black.opacity(0.6), lineWidth: 1.5))
+                .overlay(
+                    ThemePanelShape(style: ThemeManager.currentTheme.cornerStyle, inset: 2.4)
+                        .stroke(color.opacity(0.45), lineWidth: 1)
+                )
                 .lineLimit(1)
         }
     }
@@ -232,14 +280,19 @@ struct PixelIconBox: View {
                 shape.stroke(tint.opacity(0.35), lineWidth: 1)
             } else {
                 shape.fill(Color.inkPanelHi)
-                shape.stroke(Color.black.opacity(0.55), lineWidth: 2)
-                ThemePanelShape(style: style, inset: 2)
+                shape.fill(
+                    LinearGradient(colors: [Color.white.opacity(0.09), .clear, Color.black.opacity(0.27)],
+                                   startPoint: .top, endPoint: .bottom)
+                )
+                shape.stroke(Color.black.opacity(0.65), lineWidth: 2)
+                ThemePanelShape(style: style, inset: 3.2)
                     .stroke(tint.opacity(0.55), lineWidth: 1)
             }
             PixelGlyph(symbol: symbol, tint: tint, size: size * 0.46)
-                .shadow(color: tint.opacity(UIStyle.isModern ? 0.45 : 0.3), radius: 3)
+                .shadow(color: tint.opacity(UIStyle.isModern ? 0.45 : 0.45), radius: 3)
         }
         .frame(width: size, height: size)
+        .clipShape(shape)
     }
 }
 
@@ -382,9 +435,19 @@ struct PixelBuyButton: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .frame(minWidth: 84)
-                .background(
-                    shape.fill(affordable && enabled ? Color.inkRed : Color.inkPanelHi)
-                )
+                .background {
+                    ZStack {
+                        shape.fill(affordable && enabled ? Color.inkRed : Color.inkPanelHi)
+                        shape.fill(
+                            LinearGradient(colors: [Color.white.opacity(0.15), .clear, Color.black.opacity(0.22)],
+                                           startPoint: .top, endPoint: .bottom)
+                        )
+                        ThemePanelShape(style: style, inset: 2.6)
+                            .stroke(Color.black.opacity(0.32), lineWidth: 1)
+                    }
+                    .clipShape(shape)
+                    .shadow(color: Color.black.opacity(0.4), radius: 0, x: 0, y: 2)
+                }
                 .overlay(ThemeButtonBorder(style: style, modern: false))
                 .contentShape(Rectangle())
             }
