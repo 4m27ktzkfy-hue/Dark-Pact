@@ -11,6 +11,7 @@ struct TempleView: View {
     @State private var showOmen = false
     @State private var showReliquary = false
     @State private var showSacrifice = false
+    @State private var showLivingTemple = false
 
     private let cleanTimer = Timer.publish(every: 0.3, on: .main, in: .common).autoconnect()
 
@@ -32,6 +33,7 @@ struct TempleView: View {
                     altar
                         .frame(maxWidth: .infinity)
                         .frame(height: UIStyle.isModern ? 156 : 184)
+                    livingTempleCard
                     tapInfo
                     incomePanel
                     HStack(spacing: 8) {
@@ -70,6 +72,10 @@ struct TempleView: View {
         .sheet(isPresented: $showSacrifice) {
             SacrificeView()
                 .uiScaleSheet()
+                .presentationBackground(Color.inkBackground)
+        }
+        .sheet(isPresented: $showLivingTemple) {
+            LivingTempleView()
                 .presentationBackground(Color.inkBackground)
         }
         .onReceive(cleanTimer) { _ in
@@ -637,6 +643,81 @@ struct TempleView: View {
         .contentShape(Rectangle())
         .onTapGesture { preach() }
         .accessibilityLabel("Алтарь — проповедь")
+    }
+
+    /// Живое окошко обители: миниатюра храма, по которой видно, что в нём происходит.
+    private var livingTempleCard: some View {
+        Button {
+            showLivingTemple = true
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "eye.fill")
+                            .font(.pixel(10))
+                            .foregroundColor(.inkAmberHi)
+                        Text("ЖИВОЙ ХРАМ")
+                            .font(.pixel(10, weight: .heavy))
+                            .tracking(1.1)
+                            .foregroundColor(.inkBone)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                    }
+                    Text(livingTempleSummary)
+                        .font(.pixel(8, weight: .heavy))
+                        .foregroundColor(.inkAmberHi.opacity(0.92))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 4) {
+                        Text("ЗАГЛЯНУТЬ")
+                            .font(.pixel(8, weight: .heavy))
+                            .tracking(0.8)
+                            .foregroundColor(.inkBone)
+                        Image(systemName: "chevron.right")
+                            .font(.pixel(8))
+                            .foregroundColor(.inkDim)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                LivingTempleDiorama(snapshot: LivingTempleScene.make(for: game, now: Date()),
+                                    selectedID: nil, compact: true)
+                    .frame(width: 80)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black.opacity(0.7), lineWidth: 2))
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.inkAmber.opacity(0.35), lineWidth: 1).padding(2))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity)
+            .background(Color.inkPanel)
+            .cornerRadius(UIStyle.smallRadius)
+            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.7), lineWidth: 2))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PixelPressStyle())
+        .accessibilityLabel("Живой храм")
+    }
+
+    private var livingTempleSummary: String {
+        let people = game.sectPeople.count
+        if people == 0 {
+            return "Обитель пуста. Первые люди поселятся здесь, как только придут в секту."
+        }
+        let word = SectPeopleInfo.peopleWord(people)
+        let away = game.activeAssignmentCount
+        let anxious = game.sectPeople.filter { $0.faith < 30 || $0.cardLoyalty < 35 }.count
+        let affairs = game.activeAffairs.count
+        var parts = ["В обители \(people) \(word)"]
+        if away > 0 { parts.append("\(away) в поручениях") }
+        if affairs > 0 { parts.append("тайных дел: \(affairs)") }
+        if anxious > 0 {
+            parts.append("тревог: \(anxious)")
+        } else if affairs == 0 {
+            parts.append("всё спокойно")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var tapInfo: some View {

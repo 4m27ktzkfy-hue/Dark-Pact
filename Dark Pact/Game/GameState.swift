@@ -560,6 +560,10 @@ private struct SaveData: Codable {
     var nextRewardOfferAt: Date?
     var selectedLeaderID: String?
     var selectedLeaderSkinID: String?
+    // Живой храм
+    var livingTempleNotes: [LivingTempleNote]?
+    var livingTempleCooldowns: [String: Date]?
+    var livingTempleLastVisit: Date?
 }
 
 // MARK: - Количество покупок улучшений за один тап
@@ -844,6 +848,11 @@ final class GameState: ObservableObject {
     @Published private(set) var pendingSectEvent: PendingSectEvent?
     @Published private(set) var faithTaskCooldowns: [String: Date] = [:]
     @Published var faithIncident: FaithIncidentNotice?
+
+    // Живой храм: наблюдения, откаты вмешательств и время прошлого визита
+    @Published private(set) var livingTempleNotes: [LivingTempleNote] = []
+    @Published private(set) var livingTempleCooldowns: [String: Date] = [:]
+    @Published private(set) var livingTempleLastVisit: Date?
 
     private var nextRivalActionAt = Date().addingTimeInterval(120)
     private var nextEventAt = Date().addingTimeInterval(180)
@@ -1384,6 +1393,9 @@ final class GameState: ObservableObject {
             let leader = CharacterCatalog.leaderEntry(data.selectedLeaderID ?? "")
             selectedLeaderID = leader.id
             selectedLeaderSkinID = CharacterCatalog.skin(data.selectedLeaderSkinID, in: leader.skins).id
+            livingTempleNotes = Array((data.livingTempleNotes ?? []).prefix(LivingTempleRule.maxNotes))
+            livingTempleCooldowns = (data.livingTempleCooldowns ?? [:]).filter { $0.value > Date() }
+            livingTempleLastVisit = data.livingTempleLastVisit
         }
         ensureRaidTargets()
         refreshBlackMarketDay()
@@ -6147,6 +6159,9 @@ final class GameState: ObservableObject {
         nextAffairAt = Date().addingTimeInterval(Double.random(in: 120...240))
         faithTaskCooldowns = [:]
         faithIncident = nil
+        livingTempleNotes = []
+        livingTempleCooldowns = [:]
+        livingTempleLastVisit = nil
         pactBlessingEnds = nil
         blackMarketIncomeEnds = nil
         blackMarketRaidEnds = nil
@@ -7325,6 +7340,171 @@ final class GameState: ObservableObject {
         }
     }
 
+    // MARK: Живой храм
+
+    func livingTempleCooldownRemaining(_ key: String, now: Date = Date()) -> TimeInterval {
+        guard let until = livingTempleCooldowns[key] else { return 0 }
+        return max(0, until.timeIntervalSince(now))
+    }
+
+    /// Человек в поручении: его нет в храме, пока он не вернётся.
+    func livingTemplePersonIsAway(_ personID: UUID) -> Bool {
+        assignment(for: personID) != nil
+    }
+
+    func canLivingTempleTalk(_ personID: UUID, now: Date = Date()) -> Bool {
+        sectPeople.contains(where: { $0.id == personID })
+            && !livingTemplePersonIsAway(personID)
+            && livingTempleCooldownRemaining(LivingTempleRule.talkKey(personID), now: now) <= 0
+    }
+
+    func canLivingTempleTeach(_ personID: UUID, now: Date = Date()) -> Bool {
+        sectPeople.contains(where: { $0.id == personID })
+            && !livingTemplePersonIsAway(personID)
+            && livingTempleCooldownRemaining(LivingTempleRule.teachKey(personID), now: now) <= 0
+    }
+
+    func canLivingTempleLightCandles(now: Date = Date()) -> Bool {
+        !sectPeople.isEmpty && livingTempleCooldownRemaining(LivingTempleRule.candlesKey, now: now) <= 0
+    }
+
+    /// Разговор с человеком из храма: возвращает отклик для интерфейса.
+    @discardableResult
+    func livingTempleTalk(_ personID: UUID, now: Date = Date()) -> String? {
+        guard canLivingTempleTalk(personID, now: now),
+              let index = sectPeople.firstIndex(where: { $0.id == personID }) else { return nil }
+        let name = sectPeople[index].name
+        sectPeople[index].loyalty = min(100, sectPeople[index].cardLoyalty + LivingTempleRule.talkLoyaltyGain)
+        sectPeople[index].faith = min(100, sectPeople[index].faith + LivingTempleRule.talkFaithGain)
+        livingTempleCooldowns[LivingTempleRule.talkKey(personID)] = now.addingTimeInterval(LivingTempleRule.talkCooldown)
+        needsSave = true
+        if hapticsOn { Haptics.tapBeat() }
+        return "\(name) выслушан(а): преданность +\(Int(LivingTempleRule.talkLoyaltyGain)), вера +\(Int(LivingTempleRule.talkFaithGain))."
+    }
+
+    /// Наставление: укрепляет веру, но реже разговора.
+    @discardableResult
+    func livingTempleTeach(_ personID: UUID, now: Date = Date()) -> String? {
+        guard canLivingTempleTeach(personID, now: now),
+              let index = sectPeople.firstIndex(where: { $0.id == personID }) else { return nil }
+        let name = sectPeople[index].name
+        sectPeople[index].faith = min(100, sectPeople[index].faith + LivingTempleRule.teachFaithGain)
+        livingTempleCooldowns[LivingTempleRule.teachKey(personID)] = now.addingTimeInterval(LivingTempleRule.teachCooldown)
+        needsSave = true
+        if hapticsOn { Haptics.success() }
+        return "\(name) получил(а) наставление: вера +\(Int(LivingTempleRule.teachFaithGain))."
+    }
+
+    /// Свечи перед алтарём: поднимают дух общины и веру каждого.
+    @discardableResult
+    func livingTempleLightCandles(now: Date = Date()) -> String? {
+        guard canLivingTempleLightCandles(now: now) else { return nil }
+        sectMood = max(0, min(100, sectMood + LivingTempleRule.candlesMoodGain))
+        for index in sectPeople.indices {
+            sectPeople[index].faith = max(0, min(100, sectPeople[index].faith + LivingTempleRule.candlesFaithGain))
+        }
+        livingTempleCooldowns[LivingTempleRule.candlesKey] = now.addingTimeInterval(LivingTempleRule.candlesCooldown)
+        needsSave = true
+        if hapticsOn { Haptics.success() }
+        if effectsOn { SoundManager.shared.playBell() }
+        return "Свечи зажжены: настроение общины +\(Int(LivingTempleRule.candlesMoodGain)), вера всех +\(Int(LivingTempleRule.candlesFaithGain))."
+    }
+
+    func markLivingTempleVisited(now: Date = Date()) {
+        livingTempleLastVisit = now
+        needsSave = true
+    }
+
+    /// Записи летописи после прошлого визита в храм — для сводки «Пока тебя не было».
+    func livingTempleDigest(since date: Date) -> [ChronicleEntry] {
+        Array(chronicle.filter { $0.date > date }.prefix(5))
+    }
+
+    /// Пересобирает сводку наблюдений по настоящему состоянию секты.
+    /// Существующие записи сохраняют id и дату, чтобы список не дёргался.
+    func observeLivingTemple(now: Date = Date()) {
+        var active: [LivingTempleNote] = []
+        let peopleByID = Dictionary(sectPeople.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
+        for person in sectPeople {
+            if person.faith < 30 {
+                active.append(LivingTempleNote(key: "faith_\(person.id.uuidString)", icon: "flame.fill",
+                                               text: "\(person.name) теряет веру: \(Int(person.faith.rounded()))% — сомневается и может уйти",
+                                               personID: person.id))
+            }
+            if person.cardLoyalty < 35 {
+                active.append(LivingTempleNote(key: "loyalty_\(person.id.uuidString)", icon: "heart.fill",
+                                               text: "\(person.name) охладел к Пакту: преданность \(Int(person.cardLoyalty.rounded()))%",
+                                               personID: person.id))
+            }
+        }
+        for affair in activeAffairs {
+            guard let person = peopleByID[affair.personID] else { continue }
+            let title = affair.kind.content(for: person, cost: affair.cost).title
+            active.append(LivingTempleNote(key: "affair_\(affair.id.uuidString)", icon: "eye.fill",
+                                           text: "\(person.name): личное дело «\(title)» ждёт твоего решения",
+                                           personID: person.id))
+        }
+        for training in activeTrainings {
+            guard let person = peopleByID[training.personID] else { continue }
+            active.append(LivingTempleNote(key: "training_\(training.id.uuidString)", icon: "book.fill",
+                                           text: "\(person.name) обучается: \(training.title) — осталось \(Fmt.duration(training.remaining(now: now)))",
+                                           personID: person.id))
+        }
+        for assignment in sectAssignments where assignment.remaining(now: now) > 0 {
+            active.append(LivingTempleNote(key: "assignment_\(assignment.id.uuidString)", icon: assignment.symbol,
+                                           text: "\(assignment.personName) в поручении «\(assignment.title)» — вернётся через \(Fmt.duration(assignment.remaining(now: now)))",
+                                           personID: assignment.personID))
+        }
+        let newestRelationships = relationships.sorted { $0.since > $1.since }.prefix(5)
+        for relationship in newestRelationships {
+            let a = peopleByID[relationship.personA]?.name ?? "Кто-то"
+            let b = peopleByID[relationship.personB]?.name ?? "Кто-то"
+            let text: String
+            switch relationship.kind {
+            case .friendship: text = "\(a) и \(b) сдружились: вместе держат веру крепче"
+            case .rivalry: text = "\(a) и \(b) враждуют: \(relationship.kind.detail.lowercased())"
+            case .mentorship: text = "\(a) наставляет \(b): учёба идёт быстрее"
+            }
+            active.append(LivingTempleNote(key: "rel_\(relationship.id.uuidString)", icon: relationship.kind.symbol,
+                                           text: text, personID: relationship.personB))
+        }
+        for brew in alchemyBrews.prefix(3) where brew.remaining(now: now) > 0 {
+            active.append(LivingTempleNote(key: "brew_\(brew.id.uuidString)", icon: brew.symbol,
+                                           text: "В лаборатории варится «\(brew.name)» — готово через \(Fmt.duration(brew.remaining(now: now)))"))
+        }
+        let buildingStarts = buildingStartDates.sorted { $0.value < $1.value }.prefix(3)
+        for (id, startedAt) in buildingStarts {
+            guard let def = BuildingDef.def(id) else { continue }
+            let progress = def.progressState(startedAt: startedAt, now: now)
+            guard !progress.isComplete else { continue }
+            active.append(LivingTempleNote(key: "build_\(id)", icon: "hammer.fill",
+                                           text: "Идёт стройка: \(def.name) — \(Int((progress.totalFraction * 100).rounded()))%"))
+        }
+
+        var merged: [LivingTempleNote] = []
+        var used = Set<UUID>()
+        for note in active {
+            if let existing = livingTempleNotes.first(where: { $0.key == note.key && !used.contains($0.id) }) {
+                var updated = existing
+                updated.icon = note.icon
+                updated.text = note.text
+                used.insert(existing.id)
+                merged.append(updated)
+            } else {
+                merged.append(note)
+            }
+        }
+        let result = Array(merged.prefix(LivingTempleRule.maxNotes))
+        if result != livingTempleNotes {
+            livingTempleNotes = result
+            needsSave = true
+        }
+        if livingTempleCooldowns.contains(where: { $0.value <= now }) {
+            livingTempleCooldowns = livingTempleCooldowns.filter { $0.value > now }
+        }
+    }
+
     // MARK: Скины персонажей
 
     var selectedLeader: CharacterRosterEntry { CharacterCatalog.leaderEntry(selectedLeaderID) }
@@ -7616,6 +7796,9 @@ final class GameState: ObservableObject {
         nextMoodLeaveCheckAt = Date().addingTimeInterval(Double.random(in: 60...120))
         faithTaskCooldowns = [:]
         faithIncident = nil
+        livingTempleNotes = []
+        livingTempleCooldowns = [:]
+        livingTempleLastVisit = nil
         nextPersonAt = Date().addingTimeInterval(30)
         nextAffairAt = Date().addingTimeInterval(Double.random(in: 120...240))
         nextConflictAt = Date().addingTimeInterval(Double.random(in: 150...300))
@@ -7978,7 +8161,10 @@ final class GameState: ObservableObject {
             rewardIncomeBoostEnds: rewardIncomeBoostEnds,
             nextRewardOfferAt: nextRewardOfferAt,
             selectedLeaderID: selectedLeaderID,
-            selectedLeaderSkinID: selectedLeaderSkinID
+            selectedLeaderSkinID: selectedLeaderSkinID,
+            livingTempleNotes: livingTempleNotes.isEmpty ? nil : livingTempleNotes,
+            livingTempleCooldowns: livingTempleCooldowns.isEmpty ? nil : livingTempleCooldowns,
+            livingTempleLastVisit: livingTempleLastVisit
         )
         if let encoded = try? JSONEncoder().encode(data) {
             try? encoded.write(to: Self.saveURL, options: .atomic)
