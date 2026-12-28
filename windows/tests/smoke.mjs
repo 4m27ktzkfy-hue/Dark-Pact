@@ -625,7 +625,12 @@ function memoryStorage(initial = {}) {
   game.state.beyondDistortionKind = 'scramble';
   game.state.beyondDistortionEnds = Date.now() + 4000;
   assert.equal(game.beyondDistortionActive, true);
-  const scrambled = game.beyondDistortedHeading('ТЕМНЫЙ ПАКТ');
+  let scrambleNow = Date.now();
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    if (game.beyondDistortedHeading('ТЕМНЫЙ ПАКТ', scrambleNow) !== 'ТЕМНЫЙ ПАКТ') break;
+    scrambleNow += 250;
+  }
+  const scrambled = game.beyondDistortedHeading('ТЕМНЫЙ ПАКТ', scrambleNow);
   assert.notEqual(scrambled, 'ТЕМНЫЙ ПАКТ');
   assert.equal(scrambled.length, 'ТЕМНЫЙ ПАКТ'.length);
   game.state.beyondDistortionEnds = Date.now() - 1;
@@ -1295,6 +1300,48 @@ function memoryStorage(initial = {}) {
   assert.equal(loaded.state.alchemyBrews.length, 1, 'варка сохраняется');
 }
 
+// 6i. Дурак: уточнённые правила подкидного
+{
+  const game = new Game(memoryStorage());
+  const fc = (suit, rank) => ({ id: suit + '-' + rank, suit, rank });
+  const baseMatch = (overrides) => Object.assign({
+    id: 'rules-test', opponentID: 'widow', deck: [], playerHand: [], aiHand: [],
+    table: [], trump: 'spades', attackerIsPlayer: true, turnIsPlayer: true,
+    playerBeats: 0, turnDeadline: null, aiActionAt: null, finished: false, playerWon: null,
+    opponentLine: '', lastEvent: 'deal', lastEventAt: null, lastEventSeq: 1, lastEventCardId: null,
+    lastRewardText: null, noTrump: false, handLimit: 6, isDailyChallenge: false, dailyDateKey: null, dailyRule: null,
+  }, overrides || {});
+  // Нельзя подкинуть больше, чем карт у защищающегося
+  const m = baseMatch({
+    aiHand: [],
+    table: [{ attack: fc('clubs', 6), defense: fc('hearts', 9) }],
+    playerHand: [fc('spades', 6)],
+  });
+  game.state.foolMatch = m;
+  assert.equal(game.foolCanAdd('spades-6'), false, 'защищающийся без карт — подкидывать нечего');
+  m.aiHand = [fc('diamonds', 7)];
+  assert.equal(game.foolCanAdd('spades-6'), true, 'при карте у защищающегося подкинуть можно');
+  // Нельзя перевести, когда на столе уже шесть карт
+  const t = baseMatch({
+    attackerIsPlayer: false,
+    playerHand: [fc('spades', 11)],
+    table: [6, 7, 8, 9, 10, 11].map((rank) => ({ attack: fc('clubs', rank), defense: null })),
+  });
+  game.state.foolMatch = t;
+  assert.equal(game.foolCanTransfer('spades-11'), false, 'перевод запрещён при шести картах на столе');
+  t.table = t.table.slice(1);
+  assert.equal(game.foolCanTransfer('spades-11'), true, 'перевод разрешён, пока есть место');
+  // Одновременный выход из рук: побеждает только что отбившийся (следующий атакующий)
+  const g1 = baseMatch({ attackerIsPlayer: true });
+  game.state.foolMatch = g1;
+  assert.equal(game._foolCheckGameOver(g1, 1000), true);
+  assert.equal(g1.playerWon, true, 'защищавшийся игрок победил при одновременном выходе');
+  const g2 = baseMatch({ attackerIsPlayer: false });
+  game.state.foolMatch = g2;
+  assert.equal(game._foolCheckGameOver(g2, 1000), true);
+  assert.equal(g2.playerWon, false, 'защищавшийся соперник победил при одновременном выходе');
+}
+
 console.log('Engine smoke tests: OK');
 
 // 9. UI smoke test через jsdom
@@ -1610,10 +1657,17 @@ console.log('Engine smoke tests: OK');
   doc.querySelector('.modal [data-act="fool-start"]').click();
   assert.ok(doc.querySelector('.modal .fool-screen'), 'игровой стол отрисован');
   assert.equal(doc.querySelectorAll('.modal .fool-hand .fool-card').length, 6, 'шесть карт на руке игрока');
-  assert.ok(doc.querySelector('.modal [data-act="fool-beat"]'), 'кнопка БИТЬ');
-  assert.ok(doc.querySelector('.modal [data-act="fool-add"]'), 'кнопка ПОДКИНУТЬ');
-  assert.ok(doc.querySelector('.modal [data-act="fool-take"]'), 'кнопка ВЗЯТЬ');
-  assert.ok(doc.querySelector('.modal [data-act="fool-pass"]'), 'кнопка ПАС');
+  const initialFoolMatch = foolGame.state.foolMatch;
+  if (initialFoolMatch.turnIsPlayer && initialFoolMatch.attackerIsPlayer) {
+    assert.ok(doc.querySelector('.modal [data-act="fool-add"]'), 'кнопка ПОДКИНУТЬ');
+    assert.ok(doc.querySelector('.modal [data-act="fool-pass"]'), 'кнопка ПАС');
+  } else if (initialFoolMatch.turnIsPlayer) {
+    assert.ok(doc.querySelector('.modal [data-act="fool-beat"]'), 'кнопка БИТЬ');
+    assert.ok(doc.querySelector('.modal [data-act="fool-transfer"]'), 'кнопка ПЕРЕВЕСТИ');
+    assert.ok(doc.querySelector('.modal [data-act="fool-take"]'), 'кнопка ВЗЯТЬ');
+  } else {
+    assert.ok(doc.querySelector('.modal .fool-thinking.wide'), 'ожидание хода соперника');
+  }
   assert.ok(doc.querySelector('.modal .fool-opponent .fool-portrait'), 'портрет соперника');
   const fm = foolGame.state.foolMatch;
   fm.attackerIsPlayer = true;

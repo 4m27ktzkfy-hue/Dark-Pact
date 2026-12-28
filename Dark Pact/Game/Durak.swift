@@ -553,14 +553,15 @@ extension GameState {
               let card = match.playerHand.first(where: { $0.id == cardID })
         else { return false }
         if match.table.isEmpty { return true }
-        guard match.table.allSatisfy({ $0.defense != nil }), match.table.count < 6 else { return false }
+        guard match.table.allSatisfy({ $0.defense != nil }),
+              match.table.count < FoolMatchEngine.maxAttackCards(for: match) else { return false }
         let ranks = FoolMatchEngine.tableRanks(match.table)
         return ranks.contains(card.rank)
     }
 
     func foolCanTransfer(_ cardID: String?) -> Bool {
         guard let cardID, let match = foolMatch, !match.finished, match.turnIsPlayer, !match.attackerIsPlayer,
-              !match.table.isEmpty,
+              !match.table.isEmpty, match.table.count < 6,
               match.table.allSatisfy({ $0.defense == nil }),
               let card = match.playerHand.first(where: { $0.id == cardID })
         else { return false }
@@ -710,7 +711,8 @@ extension GameState {
         else { return false }
         let card = match.playerHand[handIndex]
         if !match.table.isEmpty {
-            guard match.table.allSatisfy({ $0.defense != nil }), match.table.count < 6 else { return false }
+            guard match.table.allSatisfy({ $0.defense != nil }),
+                  match.table.count < FoolMatchEngine.maxAttackCards(for: match) else { return false }
             guard FoolMatchEngine.tableRanks(match.table).contains(card.rank) else { return false }
         }
         match.playerHand.remove(at: handIndex)
@@ -725,7 +727,8 @@ extension GameState {
 
     private func foolPerformTransfer(_ match: inout FoolMatch, cardID: String, now: Date) -> Bool {
         guard match.turnIsPlayer, !match.attackerIsPlayer,
-              !match.table.isEmpty, match.table.allSatisfy({ $0.defense == nil }),
+              !match.table.isEmpty, match.table.count < 6,
+              match.table.allSatisfy({ $0.defense == nil }),
               let handIndex = match.playerHand.firstIndex(where: { $0.id == cardID })
         else { return false }
         let card = match.playerHand[handIndex]
@@ -797,8 +800,9 @@ extension GameState {
     private func checkFoolGameOver(_ match: inout FoolMatch, now: Date) -> Bool {
         guard match.deck.isEmpty else { return false }
         if match.playerHand.isEmpty && match.aiHand.isEmpty {
-            // Оба вышли из рук одновременно — побеждает защищавшийся, только что побивший карту.
-            foolFinishMatch(&match, playerWon: !match.attackerIsPlayer, now: now)
+            // Оба вышли из рук одновременно: после успешной защиты attackerIsPlayer
+            // уже указывает на защищавшегося — он и покинул стол первым.
+            foolFinishMatch(&match, playerWon: match.attackerIsPlayer, now: now)
             return true
         }
         if match.playerHand.isEmpty {
@@ -965,8 +969,11 @@ extension GameState {
                 return true
             }
             let defenderCards = match.playerHand.count
-            if match.table.count < 6,
-               let add = FoolMatchEngine.aiChooseAdd(hand: match.aiHand, table: match.table, trump: match.effectiveTrump, defenderCards: defenderCards, style: character.style) {
+            if match.table.allSatisfy({ $0.defense != nil }),
+               let add = FoolMatchEngine.aiChooseAdd(hand: match.aiHand, table: match.table, trump: match.effectiveTrump,
+                                                     defenderCards: defenderCards,
+                                                     maxAttackCards: FoolMatchEngine.maxAttackCards(for: match),
+                                                     style: character.style) {
                 match.aiHand.removeAll { $0.id == add.id }
                 match.table.append(FoolTableSlot(attack: add, defense: nil))
                 match.lastEvent = "aiAttack"
@@ -1055,6 +1062,17 @@ private enum FoolMatchEngine {
         return ranks
     }
 
+    static func defendedCount(_ table: [FoolTableSlot]) -> Int {
+        table.reduce(0) { $0 + ($1.defense != nil ? 1 : 0) }
+    }
+
+    /// Сколько карт всего можно выложить на стол в этом отбое: не больше шести
+    /// и не больше, чем карт у защищающегося с учётом уже побитых им карт.
+    static func maxAttackCards(for match: FoolMatch) -> Int {
+        let defenderCards = match.attackerIsPlayer ? match.aiHand.count : match.playerHand.count
+        return min(6, defenderCards + defendedCount(match.table))
+    }
+
     static func drawToSix(_ match: inout FoolMatch, attackerWasPlayer: Bool) {
         let limit = match.effectiveHandLimit
         func fillPlayer() {
@@ -1100,8 +1118,8 @@ private enum FoolMatchEngine {
     }
 
     static func aiChooseAdd(hand: [FoolCard], table: [FoolTableSlot], trump: FoolSuit?,
-                            defenderCards: Int, style: FoolAIStyle) -> FoolCard? {
-        guard !table.isEmpty, table.count < 6 else { return nil }
+                            defenderCards: Int, maxAttackCards: Int, style: FoolAIStyle) -> FoolCard? {
+        guard !table.isEmpty, table.count < maxAttackCards else { return nil }
         let ranks = tableRanks(table)
         let candidates = hand.filter { ranks.contains($0.rank) }
             .sorted { $0.strength(trump: trump) < $1.strength(trump: trump) }
@@ -1122,7 +1140,7 @@ private enum FoolMatchEngine {
         let needsTrump = isTrump(best, trump) && !isTrump(attack, trump)
         let trumpCount = hand.filter { isTrump($0, trump) }.count
         let nonTrumpCount = hand.count - trumpCount
-        if needsTrump && trumpCount == 1 && attack.rank <= 8 && hand.count >= 4 && style.trumpUse < 0.5 {
+        if needsTrump && trumpCount == 1 && attack.rank <= 9 && (hand.count >= 4 || style.trumpUse < 0.4) {
             return nil
         }
         if needsTrump && style.trumpUse < 0.25 && attack.rank <= 7 && nonTrumpCount >= 4 {
@@ -1132,7 +1150,8 @@ private enum FoolMatchEngine {
     }
 
     static func aiTransferCard(_ match: FoolMatch, character: FoolCharacter) -> FoolCard? {
-        guard !match.table.isEmpty, match.table.allSatisfy({ $0.defense == nil }) else { return nil }
+        guard !match.table.isEmpty, match.table.count < 6,
+              match.table.allSatisfy({ $0.defense == nil }) else { return nil }
         let ranks = Set(match.table.map { $0.attack.rank })
         guard let sameRank = match.aiHand
             .filter({ ranks.contains($0.rank) })

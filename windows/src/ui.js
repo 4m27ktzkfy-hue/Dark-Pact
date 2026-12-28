@@ -2662,8 +2662,9 @@
 
   function foolCardHtml(card, opts) {
     const o = opts || {};
+    const attrs = o.attrs ? ' ' + o.attrs : '';
     if (o.back) {
-      return '<div class="fool-card back' + (o.cls ? ' ' + o.cls : '') + '"><span class="fc-back-mark">✦</span></div>';
+      return '<div class="fool-card back' + (o.cls ? ' ' + o.cls : '') + '"' + attrs + '><span class="fc-back-mark">✦</span></div>';
     }
     const s = foolSuitInfo(card.suit);
     const rank = foolRankLabel(card.rank);
@@ -2673,7 +2674,6 @@
       '<span class="fc-suit">' + s.glyph + '</span>' +
       '<span class="fc-center">' + s.glyph + '</span>' +
       '<span class="fc-rank bottom">' + rank + '<span class="fc-suit">' + s.glyph + '</span></span>';
-    const attrs = o.attrs ? ' ' + o.attrs : '';
     if (o.button) return '<button class="' + classes + '"' + attrs + '>' + inner + '</button>';
     return '<div class="' + classes + '"' + attrs + '>' + inner + '</div>';
   }
@@ -2814,7 +2814,7 @@
         '</div>' +
         '<div class="panel">' +
           '<div class="small bone">ПРАВИЛА СТОЛА</div>' +
-          '<div class="tiny muted" style="margin-top:4px;line-height:1.45">Козырь — нижняя карта колоды. Бей старшей картой той же масти или козырем. Подкидывай карты в масть стола. Переводи атаку картой того же достоинства. Кто первым остался без карт — победил. На каждый ход даётся 30 секунд.</div>' +
+          '<div class="tiny muted" style="margin-top:4px;line-height:1.45">Козырь — нижняя карта колоды. Бей старшей картой той же масти или козырем. Подкидывай карты в масть стола — не больше шести на столе и не больше, чем карт у защищающегося. Переводи атаку картой того же достоинства, пока стол не побит. Кто первым остался без карт — победил. На каждый ход даётся 30 секунд.</div>' +
         '</div>' +
         dailyHtml +
         '<div class="fool-char-grid">' + cards + '</div>' +
@@ -2842,7 +2842,28 @@
     const noTrump = !!m.noTrump;
 
     const backs = [];
-    for (let i = 0; i < Math.min(8, m.aiHand.length); i += 1) backs.push(foolCardHtml(null, { back: true, cls: 'mini' }));
+    const backCount = Math.min(8, Math.max(1, m.aiHand.length));
+    for (let i = 0; i < backCount; i += 1) {
+      const tilt = (i - (backCount - 1) / 2) * 3.4;
+      const lift = Math.abs(i - (backCount - 1) / 2) * 1.4;
+      backs.push(foolCardHtml(null, { back: true, cls: 'mini', attrs: 'style="transform:rotate(' + tilt.toFixed(1) + 'deg) translateY(' + lift.toFixed(1) + 'px)"' }));
+    }
+    const callouts = {
+      deal: ['РАЗДАЧА', 'neutral'],
+      attack: ['АТАКА', ''],
+      aiAttack: ['СОПЕРНИК АТАКУЕТ', 'red'],
+      beat: ['БИТО!', ''],
+      aiBeat: ['СОПЕРНИК ПОБИЛ', ''],
+      transfer: ['ПЕРЕВОД!', ''],
+      take: ['ВЗЯЛ КАРТЫ', 'red'],
+      aiTake: ['СОПЕРНИК ВЗЯЛ', ''],
+      pass: ['ПАС', 'neutral'],
+      aiPass: ['СОПЕРНИК ПАС', 'neutral'],
+    };
+    const calloutInfo = event && callouts[event] ? callouts[event] : null;
+    const calloutHtml = calloutInfo
+      ? '<div class="fool-callout' + (calloutInfo[1] ? ' ' + calloutInfo[1] : '') + '">' + calloutInfo[0] + '</div>'
+      : '';
     const slots = m.table.map((slot) => {
       const attackCls = event && (event === 'attack' || event === 'aiAttack' || event === 'transfer') && m.lastEventCardId === slot.attack.id ? ' fool-anim-play' : '';
       const defenseCls = event && (event === 'beat' || event === 'aiBeat') && slot.defense && m.lastEventCardId === slot.defense.id ? ' fool-anim-beat' : '';
@@ -2886,15 +2907,24 @@
     }).join('');
     const btn = (act, label, enabled, extra) =>
       '<button class="btn small-btn ' + (extra || '') + '" data-act="' + act + '"' + (enabled ? '' : ' disabled') + '>' + label + '</button>';
-    const actions =
-      btn('fool-beat', 'БИТЬ', canBeat) +
-      (canTransfer ? btn('fool-transfer', 'ПЕРЕВЕСТИ', true, 'fool-transfer-btn') : '<button class="btn small-btn fool-transfer-btn" data-act="fool-transfer" disabled>ПЕРЕВЕСТИ</button>') +
-      btn('fool-add', m.attackerIsPlayer && !m.table.length ? 'ВЫЛОЖИТЬ КАРТУ' : 'ПОДКИНУТЬ', canAdd) +
-      btn('fool-take', 'ВЗЯТЬ', game.foolCanTake()) +
-      btn('fool-pass', 'ПАС', game.foolCanPass());
+    const actions = m.turnIsPlayer
+      ? (m.attackerIsPlayer
+          ? btn('fool-add', m.table.length ? 'ПОДКИНУТЬ' : 'ВЫЛОЖИТЬ КАРТУ', canAdd) +
+            btn('fool-pass', 'ПАС', game.foolCanPass())
+          : btn('fool-beat', 'БИТЬ', canBeat) +
+            btn('fool-transfer', 'ПЕРЕВЕСТИ', canTransfer, 'fool-transfer-btn') +
+            btn('fool-take', 'ВЗЯТЬ', game.foolCanTake()))
+      : '<div class="fool-thinking wide">⏳ ' + esc(foolRoleText(m)) + '</div>';
     const opponentCls = event === 'aiTake' ? ' fool-anim-take' : '';
     const tableCls = event === 'pass' || event === 'aiPass' ? ' fool-anim-pass' : '';
     const handCls = event === 'take' ? ' fool-anim-take' : '';
+    const speechCls = event ? ' fool-anim-speech' : '';
+    const trumpCount = !m.noTrump ? m.playerHand.filter((c) => c.suit === m.trump).length : 0;
+    const handHead =
+      '<div class="fool-hand-head">' +
+        '<span class="tiny muted">ТВОЯ РУКА · ' + m.playerHand.length + '</span>' +
+        (trumpCount > 0 ? '<span class="tiny amber-text">' + foolSuitInfo(m.trump).glyph + ' козырей: ' + trumpCount + '</span>' : '') +
+      '</div>';
     const title = isDaily
       ? 'ДУРАК · ВЫЗОВ ДНЯ · ' + esc(ch.name.toUpperCase())
       : 'ДУРАК · СОПЕРНИК: ' + esc(ch.name.toUpperCase());
@@ -2908,7 +2938,7 @@
             foolPortraitHtml(ch.id, 62) +
             '<div class="grow">' +
               '<div class="row wrap"><span class="small bone">' + esc(ch.name) + '</span><span class="badge">' + esc(ch.style.title.toUpperCase()) + '</span></div>' +
-              '<div class="tiny amber-text fool-speech">' + esc(m.opponentLine || (ch.greetings && ch.greetings[0]) || '') + '</div>' +
+              '<div class="tiny amber-text fool-speech' + speechCls + '">' + esc(m.opponentLine || (ch.greetings && ch.greetings[0]) || '') + '</div>' +
               '<div class="tiny muted">' + esc(ch.title) + '</div>' +
             '</div>' +
           '</div>' +
@@ -2924,6 +2954,7 @@
             '<div class="fool-table">' +
               (slots || '<div class="fool-table-empty"><span>ОТБОЙНАЯ ЗОНА</span><i>♠</i></div>') +
             '</div>' +
+            calloutHtml +
           '</div>' +
           '<div class="fool-actions">' + actions + '</div>' +
         '</div>' +
@@ -2935,6 +2966,7 @@
           '</div>' +
           '<span class="badge fool-role-chip">' + esc(foolRoleText(m)) + '</span>' +
         '</div>' +
+        handHead +
         '<div class="fool-hand' + handCls + '">' + handCards + '</div>' +
         '<div class="fool-footer">' +
           '<span>🔥 Серия: ' + prof.streak + ' · рекорд ' + prof.bestStreak + '</span>' +
@@ -2950,9 +2982,15 @@
     const won = m.playerWon === true;
     const prof = game.state.foolProfile;
     const rw = m.lastRewardText || game.foolRewardPreview(ch.id).text;
+    const sparks = won
+      ? '<div class="fool-result-burst" aria-hidden="true">' + Array.from({ length: 16 }, (_, i) =>
+          '<i style="left:' + ((i * 37 + 11) % 96) + '%;animation-delay:' + ((i * 0.17) % 2.4).toFixed(2) + 's"></i>'
+        ).join('') + '</div>'
+      : '';
     return (
       modalHead(won ? 'ДУРАК · ПОБЕДА' : 'ДУРАК · ПОРАЖЕНИЕ') +
-      '<div class="fool-result">' +
+      '<div class="fool-result ' + (won ? 'win' : 'lose') + '">' +
+        sparks +
         '<div class="fool-result-title ' + (won ? 'win' : 'lose') + '">' + (won ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ') + '</div>' +
         foolPortraitHtml(ch.id, 96) +
         '<div class="small muted">' + esc(ch.name) + ' · ' + esc(ch.title) + '</div>' +
@@ -2964,6 +3002,10 @@
           (won
             ? '<div class="small amber-text" style="font-size:12px">Награда: ' + esc(rw) + '</div>'
             : '<div class="small red-text">Серия побед прервана. Тьма ждёт реванша.</div>') +
+          '<div class="row" style="justify-content:center;gap:14px;margin-top:6px">' +
+            '<span class="tiny muted">Побед подряд: <b class="amber-text">' + prof.streak + '</b></span>' +
+            '<span class="tiny muted">Побито карт: <b class="amber-text">' + (m.playerBeats || 0) + '</b></span>' +
+          '</div>' +
           '<div class="tiny muted" style="margin-top:5px">Серия: ' + prof.streak + ' · рекорд: ' + prof.bestStreak + ' · побед: ' + prof.wins + ' · поражений: ' + prof.losses + '</div>' +
         '</div>' +
         '<button class="btn" data-act="fool-again">ЕЩЁ РАЗ</button>' +

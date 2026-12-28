@@ -104,6 +104,15 @@
     }
     return ranks;
   }
+  function foolDefendedCount(table) {
+    let count = 0;
+    for (const slot of table || []) if (slot && slot.defense) count += 1;
+    return count;
+  }
+  function foolMaxAttackCards(m) {
+    const defenderCards = m.attackerIsPlayer ? (m.aiHand || []).length : (m.playerHand || []).length;
+    return Math.min(6, defenderCards + foolDefendedCount(m.table));
+  }
   function foolPickLine(lines) {
     if (!Array.isArray(lines) || !lines.length) return '';
     return lines[Math.floor(Math.random() * lines.length)];
@@ -4332,13 +4341,13 @@
       const card = m.playerHand.find((c) => c.id === cardId);
       if (!card) return false;
       if (!m.table.length) return true;
-      if (!m.table.every((s) => s.defense) || m.table.length >= 6) return false;
+      if (!m.table.every((s) => s.defense) || m.table.length >= foolMaxAttackCards(m)) return false;
       return foolTableRanks(m.table).has(card.rank);
     }
     foolCanTransfer(cardId) {
       const m = this.state.foolMatch;
       if (!m || m.finished || !m.turnIsPlayer || m.attackerIsPlayer || !cardId) return false;
-      if (!m.table.length || !m.table.every((s) => !s.defense)) return false;
+      if (!m.table.length || m.table.length >= 6 || !m.table.every((s) => !s.defense)) return false;
       const card = m.playerHand.find((c) => c.id === cardId);
       return !!card && m.table.some((s) => s.attack.rank === card.rank);
     }
@@ -4421,7 +4430,7 @@
       if (hi < 0) return false;
       const card = m.playerHand[hi];
       if (m.table.length) {
-        if (!m.table.every((s) => s.defense) || m.table.length >= 6) return false;
+        if (!m.table.every((s) => s.defense) || m.table.length >= foolMaxAttackCards(m)) return false;
         if (!foolTableRanks(m.table).has(card.rank)) return false;
       }
       m.playerHand.splice(hi, 1);
@@ -4435,7 +4444,7 @@
     }
     _foolPerformTransfer(m, cardId, now) {
       if (!m.turnIsPlayer || m.attackerIsPlayer) return false;
-      if (!m.table.length || !m.table.every((s) => !s.defense)) return false;
+      if (!m.table.length || m.table.length >= 6 || !m.table.every((s) => !s.defense)) return false;
       const hi = m.playerHand.findIndex((c) => c.id === cardId);
       if (hi < 0) return false;
       const card = m.playerHand[hi];
@@ -4515,7 +4524,7 @@
     _foolCheckGameOver(m, now) {
       if (m.deck.length) return false;
       if (!m.playerHand.length && !m.aiHand.length) {
-        this._foolFinishMatch(m, !m.attackerIsPlayer, now);
+        this._foolFinishMatch(m, m.attackerIsPlayer, now);
         return true;
       }
       if (!m.playerHand.length) {
@@ -4606,8 +4615,8 @@
       }
       return hand[0];
     }
-    _foolAIChooseAdd(hand, table, trump, defenderCards, style) {
-      if (!table.length || table.length >= 6) return null;
+    _foolAIChooseAdd(hand, table, trump, defenderCards, maxAttackCards, style) {
+      if (!table.length || table.length >= maxAttackCards) return null;
       const ranks = foolTableRanks(table);
       const cands = hand.filter((c) => ranks.has(c.rank))
         .sort((a, b) => foolCardStrength(a, trump) - foolCardStrength(b, trump));
@@ -4625,12 +4634,12 @@
       const needsTrump = best.suit === trump && attack.suit !== trump;
       const trumpCount = hand.filter((c) => c.suit === trump).length;
       const nonTrumpCount = hand.length - trumpCount;
-      if (needsTrump && trumpCount === 1 && attack.rank <= 8 && hand.length >= 4 && style.trumpUse < 0.5) return null;
+      if (needsTrump && trumpCount === 1 && attack.rank <= 9 && (hand.length >= 4 || style.trumpUse < 0.4)) return null;
       if (needsTrump && style.trumpUse < 0.25 && attack.rank <= 7 && nonTrumpCount >= 4) return null;
       return best;
     }
     _foolAITransferCard(m, ch) {
-      if (!m.table.length || !m.table.every((s) => !s.defense)) return null;
+      if (!m.table.length || m.table.length >= 6 || !m.table.every((s) => !s.defense)) return null;
       const ranks = new Set(m.table.map((s) => s.attack.rank));
       const trump = foolMatchTrump(m);
       const same = m.aiHand.filter((c) => ranks.has(c.rank))
@@ -4722,8 +4731,10 @@
         m.opponentLine = foolPickLine(ch.attackLines);
         return true;
       }
-      const add = this._foolAIChooseAdd(m.aiHand, m.table, foolMatchTrump(m), m.playerHand.length, ch.style);
-      if (m.table.length < 6 && add) {
+      const add = m.table.every((s) => s.defense)
+        ? this._foolAIChooseAdd(m.aiHand, m.table, foolMatchTrump(m), m.playerHand.length, foolMaxAttackCards(m), ch.style)
+        : null;
+      if (add) {
         m.aiHand = m.aiHand.filter((c) => c.id !== add.id);
         m.table.push({ attack: add, defense: null });
         m.turnIsPlayer = true;

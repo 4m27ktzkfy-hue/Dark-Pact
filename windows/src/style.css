@@ -1465,26 +1465,42 @@ html[data-divider="wave"] .divider { background: radial-gradient(circle at 50% 0
   margin-top: 4px; padding: 6px 8px; background: rgba(8, 5, 13, 0.55);
   border: 1px solid rgba(250, 173, 46, 0.35); border-radius: 6px; line-height: 1.4;
 }
+.fool-anim-speech { animation: foolSpeech 0.24s ease-out; }
+@keyframes foolSpeech {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
 .fool-opp-hand { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.fool-backs { display: inline-flex; }
+.fool-backs { display: inline-flex; align-items: flex-end; padding: 0 4px; }
 .fool-board { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 .fool-table-zone {
-  background: rgba(0, 0, 0, 0.28); border: 2px solid #000;
-  box-shadow: inset 0 0 0 1px var(--purple); border-radius: 8px;
+  position: relative;
+  background:
+    radial-gradient(circle at 50% 52%, rgba(199, 22, 41, 0.18), transparent 62%),
+    repeating-linear-gradient(45deg, rgba(250, 173, 46, 0.045) 0 1px, transparent 1px 18px),
+    repeating-linear-gradient(-45deg, rgba(250, 173, 46, 0.045) 0 1px, transparent 1px 18px),
+    linear-gradient(180deg, #1e0c19, #0b0610);
+  border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px rgba(250, 173, 46, 0.35), inset 0 0 0 3px rgba(87, 36, 122, 0.32), inset 0 8px 24px rgba(0, 0, 0, 0.55), 0 3px 0 rgba(0, 0, 0, 0.55);
+  border-radius: 8px;
   padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 190px;
 }
 .fool-deck-row { display: flex; align-items: flex-start; gap: 12px; }
 .fool-deck, .fool-trump { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.fool-deck-stack { position: relative; width: 38px; height: 54px; }
+.fool-deck-stack { position: relative; width: 40px; height: 54px; }
 .fool-deck-stack .fool-card.deck-back { position: absolute; top: 0; left: 0; width: 36px; height: 52px; }
 .fool-deck-stack .fool-card.deck-back.offset { left: 3px; top: -2px; opacity: 0.95; }
 .fool-deck-empty {
   width: 36px; height: 52px; border: 1px dashed var(--dim); border-radius: 4px;
   display: flex; align-items: center; justify-content: center; color: var(--dim);
 }
-.fool-trump-card .fool-card.trump-card { width: 36px; height: 52px; }
+.fool-trump-card { width: 54px; height: 54px; display: flex; align-items: center; justify-content: center; }
+.fool-trump-card .fool-card.trump-card {
+  width: 36px; height: 52px; transform: rotate(90deg);
+  box-shadow: 0 0 12px rgba(250, 173, 46, 0.42), 0 3px 6px rgba(0, 0, 0, 0.45);
+}
 .fool-trump-badge {
-  width: 36px; height: 52px; border-radius: 4px; background: var(--panel-hi);
+  width: 38px; height: 54px; border-radius: 4px; background: var(--panel-hi);
   border: 2px solid #000; box-shadow: inset 0 0 0 1px var(--amber);
   display: flex; align-items: center; justify-content: center; font-size: 22px;
 }
@@ -1512,6 +1528,36 @@ html[data-divider="wave"] .divider { background: radial-gradient(circle at 50% 0
 .fool-slot .fool-card.defense { left: 15px; top: 9px; transform: rotate(4deg); }
 .fool-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 6px; }
 .fool-actions .btn { width: 100%; padding: 11px 6px; font-size: 10px; }
+.fool-thinking.wide {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 11px 8px; font-size: 10px; color: var(--dim); letter-spacing: 0.4px;
+  background: rgba(8, 5, 13, 0.45); border: 1px solid var(--purple); border-radius: 8px;
+}
+.fool-thinking.wide::after {
+  content: '•••'; letter-spacing: 2px; color: var(--amber);
+  animation: foolPulse 0.65s ease-in-out infinite alternate;
+}
+.fool-callout {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-4deg);
+  z-index: 6; pointer-events: none; white-space: nowrap;
+  font-size: 20px; font-weight: 900; letter-spacing: 2px;
+  padding: 6px 14px; color: var(--amber-hi);
+  background: rgba(8, 5, 13, 0.82); border: 2px solid currentColor;
+  box-shadow: 0 0 18px rgba(250, 173, 46, 0.35), 0 3px 0 rgba(0, 0, 0, 0.45);
+  animation: foolCallout 0.82s ease-out forwards;
+}
+.fool-callout.red { color: var(--red-bright); box-shadow: 0 0 18px rgba(250, 69, 56, 0.35), 0 3px 0 rgba(0, 0, 0, 0.45); }
+.fool-callout.neutral { color: var(--bone); box-shadow: 0 0 16px rgba(240, 230, 208, 0.22), 0 3px 0 rgba(0, 0, 0, 0.45); }
+@keyframes foolCallout {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-4deg) scale(1.45); }
+  18% { opacity: 1; transform: translate(-50%, -50%) rotate(-4deg) scale(1); }
+  72% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -56%) rotate(-4deg) scale(0.96); }
+}
+.fool-hand-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 0 4px; margin-top: 2px;
+}
 .fool-transfer-btn { background: var(--purple) !important; box-shadow: inset 0 0 0 1px var(--amber) !important; }
 .fool-status {
   display: flex; align-items: center; gap: 7px; padding: 7px 9px;
@@ -1533,10 +1579,32 @@ html[data-divider="wave"] .divider { background: radial-gradient(circle at 50% 0
   display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   font-size: 9px; color: var(--dim); padding: 2px 2px 0;
 }
-.fool-result { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
-.fool-result-title { font-size: 26px; font-weight: 900; letter-spacing: 3px; }
+.fool-result { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; overflow: hidden; }
+.fool-result > *:not(.fool-result-burst) { position: relative; z-index: 1; }
+.fool-result-title {
+  font-size: 26px; font-weight: 900; letter-spacing: 3px;
+  animation: foolResultPop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes foolResultPop {
+  from { transform: scale(0.62); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
 .fool-result-title.win { color: var(--amber-hi); text-shadow: 0 0 16px rgba(250, 173, 46, 0.6); }
 .fool-result-title.lose { color: var(--red-bright); text-shadow: 0 0 16px rgba(250, 69, 56, 0.5); }
+.fool-result-burst { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+.fool-result-burst i {
+  position: absolute; bottom: -12px; width: 4px; height: 4px;
+  background: var(--amber-hi); opacity: 0;
+  box-shadow: 0 0 6px rgba(250, 173, 46, 0.65);
+  animation: foolSpark 2.6s linear infinite;
+}
+.fool-result-burst i:nth-child(3n) { background: var(--red-bright); }
+.fool-result-burst i:nth-child(3n+1) { background: var(--amber); }
+@keyframes foolSpark {
+  0% { transform: translateY(0) scale(1); opacity: 0; }
+  12% { opacity: 0.9; }
+  100% { transform: translateY(-420px) scale(0.5); opacity: 0; }
+}
 .fool-result .panel { width: 100%; }
 .fool-daily.done { box-shadow: inset 0 0 0 1px var(--purple), 0 4px 10px rgba(0, 0, 0, 0.35); }
 .fool-daily-rule {
@@ -1546,27 +1614,43 @@ html[data-divider="wave"] .divider { background: radial-gradient(circle at 50% 0
 .fool-no-trump { font-size: 18px; }
 .fool-card {
   position: relative; width: 50px; height: 72px; border-radius: 5px;
-  border: 2px solid rgba(0, 0, 0, 0.85); background: #f2e6d4; color: #1a121b;
+  border: 2px solid rgba(0, 0, 0, 0.85);
+  background:
+    repeating-linear-gradient(45deg, rgba(70, 45, 15, 0.035) 0 1px, transparent 1px 6px),
+    linear-gradient(145deg, #fbf3e2 0%, #efe2c9 55%, #d9c7a4 100%);
+  color: #1a121b;
   display: inline-flex; flex-direction: column; justify-content: space-between;
   padding: 4px; box-sizing: border-box; font-family: inherit; font-weight: 900;
-  line-height: 1; user-select: none; box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45);
+  line-height: 1; user-select: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 6px rgba(0, 0, 0, 0.45);
   transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+}
+.fool-card::before {
+  content: ""; position: absolute; inset: 3px; border-radius: 3px;
+  border: 1px solid currentColor; opacity: 0.2; pointer-events: none;
 }
 .fool-card.red { color: #b3191f; }
 .fool-card.black { color: #17111a; }
-.fool-card .fc-rank { font-size: 13px; display: flex; align-items: center; gap: 2px; }
+.fool-card .fc-rank { font-size: 13px; display: flex; align-items: center; gap: 2px; position: relative; z-index: 1; }
 .fool-card .fc-suit { font-size: 11px; }
 .fool-card .fc-center {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  font-size: 24px; line-height: 1;
+  font-size: 24px; line-height: 1; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .fool-card .fc-rank.bottom { align-self: flex-end; transform: rotate(180deg); }
 .fool-card.back {
-  background: repeating-linear-gradient(45deg, #7c1835 0 5px, #3d143f 5px 10px);
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 219, 122, 0.16) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, rgba(255, 219, 122, 0.12) 0 1px, transparent 1px 7px),
+    linear-gradient(145deg, #7c1835, #3d143f 55%, #1d0b24);
   color: var(--amber-hi); align-items: center; justify-content: center; border-color: #000;
-  box-shadow: inset 0 0 0 1px rgba(255, 219, 122, 0.55), 0 3px 6px rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 219, 122, 0.55), inset 0 0 0 3px rgba(0, 0, 0, 0.35), 0 3px 6px rgba(0, 0, 0, 0.4);
 }
-.fool-card.back .fc-back-mark { font-size: 16px; text-shadow: 0 0 6px rgba(255, 219, 122, 0.6); }
+.fool-card.back::before { border-color: var(--amber-hi); opacity: 0.32; inset: 3px; }
+.fool-card.back .fc-back-mark {
+  position: relative; z-index: 1; font-size: 16px;
+  text-shadow: 0 0 6px rgba(255, 219, 122, 0.7), 0 1px 0 rgba(0, 0, 0, 0.6);
+}
 .fool-card.mini { width: 22px; height: 32px; padding: 0; border-radius: 3px; margin-left: -8px; }
 .fool-card.mini:first-child { margin-left: 0; }
 .fool-card.mini .fc-back-mark { font-size: 10px; }
