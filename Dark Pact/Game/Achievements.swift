@@ -503,7 +503,7 @@ enum AchievementCatalog {
                          stat: .events,
                          describe: { "Пережить \(pretty($0)) виральных всплесков." })
         list += sequence(.events, prefix: "time", title: "Время тьмы", symbol: "hourglass",
-                         targets: [4 * 3600, 24 * 3600, 7 * 86400],
+                         targets: [4 * 3600.0, 24 * 3600.0, 7 * 86400.0],
                          stat: .playSeconds,
                          describe: { "Провести в секте \(Fmt.duration($0))." })
         list += sequence(.events, prefix: "sacrifices", title: "Дары алтарю", symbol: "flame.fill",

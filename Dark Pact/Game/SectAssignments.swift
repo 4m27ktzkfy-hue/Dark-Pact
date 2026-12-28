@@ -80,7 +80,7 @@ struct SectAssignment: Codable, Equatable, Identifiable {
 
 enum SectAssignmentRule {
     static let maxActive = 3
-    static let durations: [TimeInterval] = [3600, 2 * 3600, 4 * 3600, 8 * 3600]
+    static let durations: [TimeInterval] = [3600, 2.0 * 3600, 4.0 * 3600, 8.0 * 3600]
 
     static func durationTitle(_ seconds: TimeInterval) -> String {
         "\(Int((seconds / 3600).rounded())) ч"
