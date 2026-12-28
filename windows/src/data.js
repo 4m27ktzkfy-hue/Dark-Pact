@@ -2,7 +2,7 @@
 (function (root) {
   const DATA = {};
 
-  DATA.VERSION = '3.0.0';
+  DATA.VERSION = '3.0.1';
 
   // ---------- Дурак: чудаки и незнакомцы за столом ----------
   DATA.FOOL_CHARACTERS = [
