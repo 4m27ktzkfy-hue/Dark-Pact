@@ -663,6 +663,10 @@ struct FoolView: View {
     // MARK: Выбор соперника
 
     private var selectionScreen: some View {
+        FoolLobbyScreen(now: now, onClose: { dismiss() })
+    }
+
+    private var selectionScreenLegacy: some View {
         VStack(spacing: 0) {
             header(title: "ДУРАК", subtitle: "ПОДКИДНОЙ ДУРАК · 36 КАРТ · 6 НА РУКЕ")
             ScrollView(showsIndicators: false) {
@@ -945,6 +949,10 @@ struct FoolView: View {
     // MARK: Стол
 
     private func tableScreen(_ match: FoolMatch) -> some View {
+        FoolTableScreen(match: match, now: now, onClose: { dismiss() })
+    }
+
+    private func tableScreenLegacy(_ match: FoolMatch) -> some View {
         let character = FoolCharacter.def(match.opponentID) ?? FoolCharacter.all[0]
         let validIDs = game.foolValidCardIDs()
         let canBeat = game.foolCanBeat(selectedCardID)
@@ -1482,6 +1490,8 @@ struct FoolView: View {
         let character = FoolCharacter.def(match.opponentID) ?? FoolCharacter.all[0]
         let won = match.playerWon == true
         return ZStack {
+            FoolTableBackdrop()
+                .ignoresSafeArea()
             FoolResultBurst(won: won, animated: !reduceMotion)
                 .ignoresSafeArea()
                 .opacity(0.85)
@@ -1576,6 +1586,7 @@ struct FoolView: View {
                     .padding(14)
                 }
             }
+            FoolFrameMarks()
         }
     }
 }
