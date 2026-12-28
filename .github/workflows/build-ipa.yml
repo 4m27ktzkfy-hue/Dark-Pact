@@ -14,7 +14,11 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -61,7 +65,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Dark-Pact-unsigned-ipa
+          name: Dark-Pact-unsigned-ipa-${{ matrix.runner }}
           path: Dark-Pact-unsigned.ipa
           if-no-files-found: error
 
