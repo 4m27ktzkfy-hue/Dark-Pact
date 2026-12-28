@@ -8,9 +8,13 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -79,4 +83,11 @@ jobs:
             fi
             sleep 4
           done
-          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -q "Dark-Pact-unsigned.ipa"
+          for attempt in 1 2 3 4 5; do
+            if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -q "Dark-Pact-unsigned.ipa"; then
+              exit 0
+            fi
+            sleep 4
+          done
+          echo "IPA asset not found in release v$VERSION" >&2
+          exit 1
