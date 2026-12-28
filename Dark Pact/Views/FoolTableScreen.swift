@@ -20,6 +20,11 @@ struct FoolTableScreen: View {
     @State private var handDealt = false
     @State private var coachHintVisible = true
     @State private var lastEventSeq = 0
+    @State private var showHelp = false
+    @State private var suggestedCardID: String?
+    @State private var suggestedDockAction: String?
+    @State private var hintMessage: String?
+    @State private var hintToken = UUID()
 
     private var character: FoolCharacter {
         FoolCharacter.def(match.opponentID) ?? FoolCharacter.all[0]
@@ -44,7 +49,7 @@ struct FoolTableScreen: View {
                     centralZone(compact: compact)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     bottomZone(width: geo.size.width, compact: compact)
-                        .frame(height: compact ? 176 : 200)
+                        .frame(height: compact ? 186 : 212)
                 }
                 FoolFrameMarks()
                 if let callout {
@@ -53,6 +58,15 @@ struct FoolTableScreen: View {
                         .id(callout.id)
                         .offset(y: -36)
                         .allowsHitTesting(false)
+                }
+                if showHelp {
+                    FoolHelpOverlay(onClose: {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                            showHelp = false
+                        }
+                    })
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .zIndex(200)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -80,6 +94,10 @@ struct FoolTableScreen: View {
             dragTranslation = .zero
             dragOverTable = false
             callout = nil
+            showHelp = false
+            suggestedCardID = nil
+            suggestedDockAction = nil
+            hintMessage = nil
             lastEventSeq = match.lastEventSeq
             startDealAnimation()
         }
@@ -87,6 +105,9 @@ struct FoolTableScreen: View {
             guard newValue != lastEventSeq else { return }
             lastEventSeq = newValue
             selectedCardID = nil
+            suggestedCardID = nil
+            suggestedDockAction = nil
+            hintMessage = nil
             showCallout(for: match)
         }
     }
@@ -184,21 +205,40 @@ struct FoolTableScreen: View {
                 .font(.pixel(7, weight: .heavy))
                 .tracking(1.2)
                 .foregroundColor(game.foolProfile.streak > 0 ? .inkAmberHi : .inkDim)
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .heavy))
-                    .foregroundColor(.inkBone)
-                    .frame(width: compact ? 26 : 28, height: compact ? 26 : 28)
-                    .background(Color.inkBackground.opacity(0.65))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7)
-                            .stroke(Color.inkAmber.opacity(0.55), lineWidth: 1.5)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
+            hudIconButton(systemName: "lightbulb.fill",
+                          tint: match.turnIsPlayer ? .inkAmberHi : .inkDim,
+                          label: "Подсказать ход") {
+                suggestMove()
             }
-            .buttonStyle(FoolDockPressStyle())
-            .accessibilityLabel("Закрыть")
+            .disabled(!match.turnIsPlayer)
+            hudIconButton(systemName: "questionmark", tint: .inkBone, label: "Как играть") {
+                dismissCoachHint()
+                withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.8)) {
+                    showHelp = true
+                }
+            }
+            hudIconButton(systemName: "xmark", tint: .inkBone, label: "Закрыть") {
+                onClose()
+            }
         }
+    }
+
+    private func hudIconButton(systemName: String, tint: Color, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 11, weight: .heavy))
+                .foregroundColor(tint)
+                .frame(width: 31, height: 31)
+                .background(Color.inkBackground.opacity(0.65))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.inkAmber.opacity(0.55), lineWidth: 1.5)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(FoolDockPressStyle())
+        .accessibilityLabel(label)
     }
 
     // MARK: Противник
@@ -535,11 +575,11 @@ struct FoolTableScreen: View {
     // MARK: Нижняя зона: статус, кнопки, рука
 
     private func bottomZone(width: CGFloat, compact: Bool) -> some View {
-        let dockH: CGFloat = compact ? 34 : 38
+        let dockH: CGFloat = compact ? 38 : 42
         let statusH: CGFloat = 16
         let footerH: CGFloat = 12
         let spacing: CGFloat = compact ? 3 : 4
-        let handH = max(76, (compact ? 176 : 200) - dockH - statusH - footerH - spacing * 3 - 4)
+        let handH = max(78, (compact ? 186 : 212) - dockH - statusH - footerH - spacing * 3 - 4)
         return VStack(spacing: spacing) {
             statusLine(compact: compact)
                 .frame(height: statusH)
@@ -570,6 +610,8 @@ struct FoolTableScreen: View {
 
     private func statusLine(compact: Bool) -> some View {
         let coach: String? = {
+            if dragOverTable, dragCardID != nil { return "Отпусти карту — сыграть" }
+            if let hintMessage { return hintMessage }
             guard coachHintVisible, match.turnIsPlayer else { return nil }
             if match.attackerIsPlayer {
                 return match.table.isEmpty ? "Потяни карту на стол или тапни по ней" : "Потяни карту вверх, чтобы подкинуть"
@@ -600,7 +642,8 @@ struct FoolTableScreen: View {
                                        symbol: "arrow.up.doc.fill",
                                        enabled: canAdd,
                                        base: .inkRed,
-                                       height: compact ? 30 : 34) {
+                                       height: compact ? 34 : 38,
+                                       highlighted: suggestedDockAction == "add") {
                             guard let id = selectedCardID else { return }
                             playCard(id)
                         }
@@ -609,7 +652,8 @@ struct FoolTableScreen: View {
                                    symbol: "checkmark.seal.fill",
                                    enabled: game.foolCanPass,
                                    base: .inkAmber.opacity(0.9),
-                                   height: compact ? 30 : 34) {
+                                   height: compact ? 34 : 38,
+                                   highlighted: suggestedDockAction == "pass") {
                         if game.foolPlayerPass(now: Date()) { resetAfterAction() }
                     }
                 } else {
@@ -619,7 +663,8 @@ struct FoolTableScreen: View {
                                    symbol: "shield.lefthalf.filled",
                                    enabled: canBeat,
                                    base: .inkRed,
-                                   height: compact ? 30 : 34) {
+                                   height: compact ? 34 : 38,
+                                   highlighted: suggestedDockAction == "beat") {
                         guard let id = selectedCardID else { return }
                         playCard(id)
                     }
@@ -628,7 +673,8 @@ struct FoolTableScreen: View {
                                        symbol: "arrow.left.arrow.right",
                                        enabled: canTransfer,
                                        base: .inkAmber.opacity(0.9),
-                                       height: compact ? 30 : 34) {
+                                       height: compact ? 34 : 38,
+                                       highlighted: suggestedDockAction == "transfer") {
                             guard let id = selectedCardID else { return }
                             playCard(id)
                         }
@@ -637,7 +683,8 @@ struct FoolTableScreen: View {
                                    symbol: "hand.raised.fill",
                                    enabled: game.foolCanTake,
                                    base: .inkPurple.opacity(0.95),
-                                   height: compact ? 30 : 34) {
+                                   height: compact ? 34 : 38,
+                                   highlighted: suggestedDockAction == "take") {
                         if game.foolPlayerTake(now: Date()) { resetAfterAction() }
                     }
                 }
@@ -746,14 +793,18 @@ struct FoolTableScreen: View {
                                     if dragCardID != card.id {
                                         dragCardID = card.id
                                         selectedCardID = card.id
+                                        suggestedCardID = nil
+                                        suggestedDockAction = nil
+                                        hintMessage = nil
                                         dismissCoachHint()
                                         if game.hapticsOn { Haptics.tapBeat() }
                                     }
                                     dragTranslation = value.translation
-                                    dragOverTable = value.translation.height < -44
+                                    dragOverTable = value.translation.height < -40
                                 }
                                 .onEnded { value in
-                                    let shouldPlay = playable && value.translation.height < -54
+                                    let flickedUp = value.predictedEndTranslation.height < -118
+                                    let shouldPlay = playable && (value.translation.height < -52 || flickedUp)
                                     dragCardID = nil
                                     dragTranslation = .zero
                                     dragOverTable = false
@@ -767,6 +818,9 @@ struct FoolTableScreen: View {
                         .accessibilityHint(playable
                             ? "Нажмите, чтобы выбрать, затем ещё раз, чтобы сыграть, или потяните карту вверх"
                             : "")
+                        .accessibilityAction {
+                            handleCardTap(card, playable: playable)
+                        }
                 }
             }
         }
@@ -776,14 +830,91 @@ struct FoolTableScreen: View {
     // MARK: Действия
 
     private func handleCardTap(_ card: FoolCard, playable: Bool) {
-        guard match.turnIsPlayer, !match.finished, playable else { return }
+        guard !match.finished, match.turnIsPlayer else { return }
+        guard playable else {
+            flashHint("Эта карта сейчас не ходит")
+            if game.hapticsOn { Haptics.warning() }
+            return
+        }
         dismissCoachHint()
+        hintMessage = nil
+        suggestedCardID = nil
+        suggestedDockAction = nil
         if selectedCardID == card.id {
             playCard(card.id)
         } else {
             selectedCardID = card.id
             if game.hapticsOn { Haptics.tapBeat() }
         }
+    }
+
+    private func flashHint(_ text: String) {
+        let token = UUID()
+        hintToken = token
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+            hintMessage = text
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            if hintToken == token {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                    hintMessage = nil
+                }
+            }
+        }
+    }
+
+    // MARK: Подсказка хода
+
+    private func suggestMove() {
+        guard match.turnIsPlayer, !match.finished else { return }
+        dismissCoachHint()
+        suggestedCardID = nil
+        suggestedDockAction = nil
+        selectedCardID = nil
+        if game.hapticsOn { Haptics.tapBeat() }
+        let trump = match.effectiveTrump
+        if match.attackerIsPlayer {
+            let legalAdds = match.playerHand.filter { game.foolCanAdd($0.id) }
+            if let pick = legalAdds.min(by: { $0.strength(trump: trump) < $1.strength(trump: trump) }) {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.8)) {
+                    selectedCardID = pick.id
+                    suggestedCardID = pick.id
+                    suggestedDockAction = "add"
+                }
+                flashHint("Подсказка: \(pick.rankLabel)\(pick.suit.glyph) — можно \(match.table.isEmpty ? "выложить" : "подкинуть")")
+            } else if game.foolCanPass {
+                suggestedDockAction = "pass"
+                flashHint("Подсказка: нажми «Бито»")
+            } else if match.playerHand.isEmpty {
+                flashHint("Карт на руке нет")
+            } else {
+                flashHint("Сейчас нечего подкинуть")
+            }
+            return
+        }
+        if let pending = match.table.first(where: { $0.defense == nil }) {
+            let beaters = match.playerHand.filter { $0.canBeat(pending.attack, trump: trump) }
+            if let pick = beaters.min(by: { $0.strength(trump: trump) < $1.strength(trump: trump) }) {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.8)) {
+                    selectedCardID = pick.id
+                    suggestedCardID = pick.id
+                    suggestedDockAction = "beat"
+                }
+                flashHint("Подсказка: бей \(pick.rankLabel)\(pick.suit.glyph)")
+                return
+            }
+            if let transfer = match.playerHand.first(where: { game.foolCanTransfer($0.id) }) {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.8)) {
+                    selectedCardID = transfer.id
+                    suggestedCardID = transfer.id
+                    suggestedDockAction = "transfer"
+                }
+                flashHint("Подсказка: переведи атаку \(transfer.rankLabel)\(transfer.suit.glyph)")
+                return
+            }
+        }
+        suggestedDockAction = "take"
+        flashHint("Подсказка: возьми карты")
     }
 
     private func playSelectedOnTable() {
@@ -816,6 +947,10 @@ struct FoolTableScreen: View {
         dragCardID = nil
         dragTranslation = .zero
         dragOverTable = false
+        suggestedCardID = nil
+        suggestedDockAction = nil
+        hintMessage = nil
+        hintToken = UUID()
         dismissCoachHint()
     }
 }
@@ -981,16 +1116,17 @@ private struct FoolDockButton: View {
     let symbol: String
     let enabled: Bool
     var base: Color = .inkRed
-    var height: CGFloat = 34
+    var height: CGFloat = 38
+    var highlighted: Bool = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                 Text(title)
-                    .font(.pixel(10, weight: .heavy))
+                    .font(.pixel(11, weight: .heavy))
                     .lineLimit(1)
                     .minimumScaleFactor(0.68)
             }
@@ -1021,6 +1157,13 @@ private struct FoolDockButton: View {
                     .stroke(Color.black.opacity(0.35), lineWidth: 1)
                     .padding(2.4)
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11)
+                    .stroke(Color.inkAmberHi.opacity(highlighted ? 1 : 0), lineWidth: 2.2)
+                    .shadow(color: Color.inkAmber.opacity(highlighted ? 0.8 : 0), radius: highlighted ? 7 : 0)
+            )
+            .scaleEffect(highlighted ? 1.04 : 1)
+            .animation(.easeInOut(duration: 0.2), value: highlighted)
             .contentShape(Rectangle())
         }
         .buttonStyle(FoolDockPressStyle())
@@ -1036,5 +1179,71 @@ struct FoolDockPressStyle: ButtonStyle {
             .offset(y: configuration.isPressed ? 2 : 0)
             .opacity(configuration.isPressed ? 0.9 : 1)
             .animation(.spring(response: 0.26, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// Памятка по управлению столом.
+private struct FoolHelpOverlay: View {
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.66)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onClose)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 6) {
+                    Image(systemName: "suit.spade.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.inkAmberHi)
+                    Text("КАК ИГРАТЬ")
+                        .font(.pixel(12, weight: .heavy))
+                        .tracking(1.4)
+                        .foregroundColor(.inkBone)
+                    Spacer(minLength: 0)
+                }
+                helpRow(icon: "arrow.up.circle.fill",
+                        text: "Потяни карту вверх на стол — сыграешь её сразу. Быстрый жест тоже работает.")
+                helpRow(icon: "hand.tap.fill",
+                        text: "Тап по карте — выбрать, ещё тап или тап по столу — сыграть.")
+                helpRow(icon: "arrow.up.doc.fill",
+                        text: "В атаке подкидывай карты в масть стола и жми «Бито», когда закончишь.")
+                helpRow(icon: "shield.lefthalf.filled",
+                        text: "В защите бей старшей картой той же масти или козырем, переводи равным достоинством или бери карты.")
+                helpRow(icon: "lightbulb.fill",
+                        text: "Лампочка сверху подскажет ход, а «?» откроет эту памятку.")
+                Button(action: onClose) {
+                    Text("ПОНЯТНО")
+                        .font(.pixel(11, weight: .heavy))
+                        .foregroundColor(.inkBone)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(Color.inkRed)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.inkAmber.opacity(0.85), lineWidth: 1.5))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(FoolDockPressStyle())
+                .padding(.top, 2)
+            }
+            .padding(14)
+            .background(Color.inkBackground.opacity(0.96))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.inkAmber.opacity(0.6), lineWidth: 2))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .shadow(color: Color.black.opacity(0.55), radius: 14, x: 0, y: 6)
+            .padding(.horizontal, 24)
+        }
+    }
+
+    private func helpRow(icon: String, text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(.inkAmberHi)
+                .frame(width: 18)
+            Text(text)
+                .font(.pixel(9))
+                .foregroundColor(.inkBone.opacity(0.92))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
