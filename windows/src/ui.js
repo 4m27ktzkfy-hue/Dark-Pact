@@ -446,6 +446,9 @@
     if (game.blackMarketIncomeMultiplier > 1) buffs.push('📈 Печать изобилия ×2 · ' + Fmt.clock((game.state.blackMarketIncomeEnds - now) / 1000));
     if (game.rewardTapActive) buffs.push('🔥 Пламя проповеди ×2 · ' + Fmt.clock((game.state.rewardTapBoostEnds - now) / 1000));
     if (game.rewardIncomeActive) buffs.push('📈 Волна изобилия ×2 · ' + Fmt.clock((game.state.rewardIncomeBoostEnds - now) / 1000));
+    if (game.alchemyTapActive) buffs.push('⚡ Эликсир ярости ×3 · ' + Fmt.clock(game.alchemyTapRemaining));
+    if (game.alchemyIncomeActive) buffs.push('💵 Эликсир казны ×2 · ' + Fmt.clock(game.alchemyIncomeRemaining));
+    if (game.alchemyFaithActive) buffs.push('🔥 Эликсир веры ×2 · ' + Fmt.clock(game.alchemyFaithRemaining));
     if (game.beyondIncomeMultiplier !== 1) {
       const pct = Math.round((game.beyondIncomeMultiplier - 1) * 100);
       buffs.push('👁 Взгляд извне ' + (pct >= 0 ? '+' : '−') + Math.abs(pct) + '% · ' + Fmt.clock(game.beyondIncomeRemaining(now)));
@@ -901,6 +904,7 @@
       moreNav('achievements', '🏆', 'ДОСТИЖЕНИЯ', 'Взято: ' + s.claimedAchievements.length + ' из ' + DATA.ACHIEVEMENTS.length) +
       moreNav('chronicle', '📜', 'ЛЕТОПИСЬ', 'Последние события мира и секты') +
       moreNav('market', '⚖', 'ЧЁРНЫЙ РЫНОК', 'Ежедневные лоты за USDT и влияние') +
+      moreNav('alchemy', '⚗', 'АЛХИМИЧЕСКАЯ ЛАБОРАТОРИЯ', 'Слотов открыто: ' + game.alchemySlotCount() + ' из ' + DATA.ALCHEMY_RULES.slots + ' · варка идёт: ' + (s.alchemyBrews || []).length) +
       moreNav('inquisition', '🔎', 'ДЕЛА ИНКВИЗИЦИИ', 'Ересь в обращённых странах · дел: ' + s.heresyCases.length) +
       moreNav('settings', '⚙', 'НАСТРОЙКИ', 'Темы, звук, разрешение и полноэкранный режим') +
       '</div>'
@@ -2141,6 +2145,96 @@
     );
   }
 
+  function modalAlchemy() {
+    const s = game.state;
+    const now = Date.now();
+    const slotPanels = [];
+    for (let slot = 0; slot < DATA.ALCHEMY_RULES.slots; slot += 1) {
+      if (slot === 1 && !s.alchemySecondSlotUnlocked) {
+        slotPanels.push(
+          '<div class="panel">' +
+            '<div class="row"><span style="font-size:18px">🔒</span><div class="grow">' +
+              '<div class="small muted">СЛОТ 2 · ЗАКРЫТ</div>' +
+              '<div class="tiny muted">Открой второй слот за ' + Fmt.rate(DATA.ALCHEMY_RULES.secondSlotCost) + ' USDT в панели выше.</div>' +
+            '</div></div>' +
+          '</div>'
+        );
+        continue;
+      }
+      const brew = game.alchemyBrewInSlot(slot);
+      if (!brew) {
+        slotPanels.push(
+          '<div class="panel">' +
+            '<div class="row"><span style="font-size:18px">⚗</span><div class="grow">' +
+              '<div class="small bone">СЛОТ ' + (slot + 1) + ' · СВОБОДЕН</div>' +
+              '<div class="tiny muted">Выбери рецепт ниже, чтобы начать варку.</div>' +
+            '</div></div>' +
+          '</div>'
+        );
+        continue;
+      }
+      const def = DATA.ALCHEMY_ELIXIR_BY_ID[brew.elixir] || { name: 'Эликсир', icon: '⚗', effectText: '' };
+      const left = Math.max(0, (brew.endsAt - now) / 1000);
+      const total = Math.max(1, (brew.endsAt - brew.startedAt) / 1000);
+      const progress = Math.max(0, Math.min(100, (1 - left / total) * 100));
+      slotPanels.push(
+        '<div class="panel amber">' +
+          '<div class="row"><span style="font-size:18px">' + def.icon + '</span><div class="grow">' +
+            '<div class="tiny amber-text">СЛОТ ' + (slot + 1) + ' · ВАРКА ИДЁТ</div>' +
+            '<div class="small bone">' + esc(def.name) + '</div>' +
+            '<div class="tiny amber-text">' + esc(def.effectText) + '</div>' +
+          '</div></div>' +
+          '<div class="bar"><i style="width:' + progress.toFixed(0) + '%"></i></div>' +
+          '<div class="row between"><span class="tiny amber-text">Осталось: ' + Fmt.clock(left) + '</span><span class="tiny muted">' + Math.round(progress) + '%</span></div>' +
+        '</div>'
+      );
+    }
+    const effects = [
+      [game.alchemyTapActive, '⚡', 'Ярость: сила проповеди ×3', game.alchemyTapRemaining],
+      [game.alchemyIncomeActive, '💵', 'Казна: весь доход USDT ×2', game.alchemyIncomeRemaining],
+      [game.alchemyFaithActive, '🔥', 'Вера людей секты ×2', game.alchemyFaithRemaining],
+    ].filter((e) => e[0]).map((e) => (
+      '<div class="panel"><div class="row"><span>' + e[1] + '</span><div class="grow small bone">' + esc(e[2]) + '</div><span class="small amber-text">ещё ' + Fmt.clock(e[3]) + '</span></div></div>'
+    )).join('');
+    const recipes = DATA.ALCHEMY_ELIXIRS.map((def) => {
+      const affordable = def.pay === 'usdt' ? (s.usdt || 0) >= def.price : s.influence >= def.price;
+      const slotButtons = [0, 1].map((slot) => {
+        const unlocked = game.alchemySlotUnlocked(slot);
+        const busy = !!game.alchemyBrewInSlot(slot);
+        const can = game.canStartAlchemy(def.id, slot);
+        const label = !unlocked ? 'закрыт' : busy ? 'занят' : 'свободен';
+        return '<button class="btn small-btn flex-btn" data-act="alchemy-start" data-id="' + def.id + '" data-slot="' + slot + '"' + (can ? '' : ' disabled') + '>СЛОТ ' + (slot + 1) + '<span class="sub">' + label + '</span></button>';
+      }).join('');
+      return (
+        '<div class="card">' +
+          '<div class="row"><span style="font-size:20px">' + def.icon + '</span><div class="grow"><div class="small bone">' + esc(def.name) + '</div><div class="tiny muted">' + esc(def.desc) + '</div></div></div>' +
+          '<div class="tiny amber-text">' + esc(def.effectText) + '</div>' +
+          '<div class="tiny ' + (affordable ? 'amber-text' : 'red-text') + '">Варка: ' + Fmt.duration(def.brewSeconds) + ' · Цена: ' + Fmt.n(def.price) + (def.pay === 'usdt' ? ' USDT' : ' влияния') + '</div>' +
+          '<div class="row" style="gap:4px">' + slotButtons + '</div>' +
+        '</div>'
+      );
+    }).join('');
+    return (
+      modalHead('АЛХИМИЧЕСКАЯ ЛАБОРАТОРИЯ') +
+      '<div class="panel amber">' +
+        '<div class="row"><span style="font-size:20px">⚗</span><div class="grow">' +
+          '<div class="small amber-text">USDT: ' + Fmt.rate(s.usdt || 0) + ' · Влияние: ' + Fmt.n(s.influence) + '</div>' +
+          '<div class="tiny muted">Открыто слотов: ' + game.alchemySlotCount() + ' из ' + DATA.ALCHEMY_RULES.slots + '. Цены фиксированные и не зависят от дохода.</div>' +
+        '</div></div>' +
+        (!s.alchemySecondSlotUnlocked
+          ? '<button class="btn small-btn" style="margin-top:6px" data-act="alchemy-unlock"' + (game.canUnlockAlchemySecondSlot() ? '' : ' disabled') + '>ОТКРЫТЬ ВТОРОЙ СЛОТ<span class="sub">' + Fmt.rate(DATA.ALCHEMY_RULES.secondSlotCost) + ' USDT</span></button>'
+          : '') +
+      '</div>' +
+      (effects ? '<div class="tiny amber-text" style="text-align:center;margin-top:6px">АКТИВНЫЕ ЭЛИКСИРЫ</div>' + effects : '') +
+      '<div class="tiny amber-text" style="margin-top:8px">СЛОТЫ ВАРКИ</div>' +
+      slotPanels.join('') +
+      '<div class="tiny amber-text" style="margin-top:8px">РЕЦЕПТЫ</div>' +
+      '<div class="tiny muted" style="margin-bottom:6px">Готовый эликсир приходит в уведомление с кнопкой «ЗАБРАТЬ» и применяется сразу.</div>' +
+      recipes +
+      modalClose()
+    );
+  }
+
   function modalInquisition() {
     const s = game.state;
     const now = Date.now();
@@ -2904,6 +2998,7 @@
       case 'crypt': return modalCrypt();
       case 'treasury': return modalTreasury();
       case 'market': return modalMarket();
+      case 'alchemy': return modalAlchemy();
       case 'inquisition': return modalInquisition();
       case 'familiars': return modalFamiliars();
       case 'achievements': return modalAchievements();
@@ -3670,7 +3765,7 @@
     const offer = offers[0];
     if (!offer) { root.innerHTML = ''; return; }
     const count = offers.length;
-    const icons = { influence: '🔥', usdt: '💵', followers: '👥', relic: '📦', tapBoost: '🔥', incomeBoost: '📈', sectFaith: '❤️' };
+    const icons = { influence: '🔥', usdt: '💵', followers: '👥', relic: '📦', tapBoost: '🔥', incomeBoost: '📈', sectFaith: '❤️', elixir: '⚗' };
     root.innerHTML =
       '<div class="reward-banner">' +
         '<div class="row">' +
@@ -3800,6 +3895,15 @@
         break;
       case 'claim-reward':
         if (game.claimRewardOffer(el.dataset.id)) { soundBell(); toast('Награда получена'); render(); }
+        break;
+      case 'alchemy-start': {
+        const elixirId = el.dataset.id;
+        const alchemySlot = Number(el.dataset.slot);
+        if (game.startAlchemy(elixirId, alchemySlot)) { soundTap(); toast('Варка начата'); render(); }
+        break;
+      }
+      case 'alchemy-unlock':
+        if (game.unlockAlchemySecondSlot()) { soundBell(); toast('Второй слот открыт'); render(); }
         break;
       case 'person-stage':
         if (game.trainPersonStage(el.dataset.id)) { soundTap(); toast('Ступень повышена'); render(); }

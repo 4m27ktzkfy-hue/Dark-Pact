@@ -161,6 +161,7 @@
       this.refreshThemes(false);
       this.refreshRelics(true);
       this.refreshAssignments(nowMs());
+      this.refreshAlchemy(nowMs());
       this.refreshBadges();
       this.refreshRewardOffers(nowMs(), true);
     }
@@ -276,6 +277,11 @@
         rewardTapBoostEnds: 0,
         rewardIncomeBoostEnds: 0,
         nextRewardOfferAt: now + Math.floor(rand(90, 150)) * 1000,
+        alchemyBrews: [],
+        alchemySecondSlotUnlocked: false,
+        alchemyTapBoostEnds: 0,
+        alchemyIncomeBoostEnds: 0,
+        alchemyFaithBoostEnds: 0,
         selectedLeaderId: 'leader_matryona',
         selectedLeaderSkinId: 'leader_matryona_s0',
         durakSkins: {},
@@ -441,6 +447,27 @@
       s.rewardTapBoostEnds = Number(s.rewardTapBoostEnds) || 0;
       s.rewardIncomeBoostEnds = Number(s.rewardIncomeBoostEnds) || 0;
       s.nextRewardOfferAt = Number(s.nextRewardOfferAt) || (nowMs() + Math.floor(rand(240, 420)) * 1000);
+      s.alchemySecondSlotUnlocked = !!s.alchemySecondSlotUnlocked;
+      if (!Array.isArray(s.alchemyBrews)) s.alchemyBrews = [];
+      {
+        const maxAlchemySlots = s.alchemySecondSlotUnlocked ? DATA.ALCHEMY_RULES.slots : 1;
+        const seenAlchemySlots = new Set();
+        s.alchemyBrews = s.alchemyBrews.filter((b) => {
+          if (!b || typeof b !== 'object' || !DATA.ALCHEMY_ELIXIR_BY_ID[b.elixir]) return false;
+          const slot = Number(b.slot);
+          if (!Number.isInteger(slot) || slot < 0 || slot >= maxAlchemySlots || seenAlchemySlots.has(slot)) return false;
+          if (!Number.isFinite(Number(b.startedAt)) || !Number.isFinite(Number(b.endsAt))) return false;
+          if (Number(b.endsAt) <= Number(b.startedAt)) return false;
+          seenAlchemySlots.add(slot);
+          b.slot = slot;
+          b.startedAt = Number(b.startedAt);
+          b.endsAt = Number(b.endsAt);
+          return true;
+        });
+      }
+      s.alchemyTapBoostEnds = Number(s.alchemyTapBoostEnds) || 0;
+      s.alchemyIncomeBoostEnds = Number(s.alchemyIncomeBoostEnds) || 0;
+      s.alchemyFaithBoostEnds = Number(s.alchemyFaithBoostEnds) || 0;
       if (typeof s.selectedLeaderId !== 'string') s.selectedLeaderId = 'leader_matryona';
       if (typeof s.selectedLeaderSkinId !== 'string') s.selectedLeaderSkinId = 'leader_matryona_s0';
       if (!s.durakSkins || typeof s.durakSkins !== 'object') s.durakSkins = {};
@@ -1593,6 +1620,16 @@
     get rewardTapMultiplier() { return this.rewardTapActive ? 2.0 : 1.0; }
     get rewardIncomeMultiplier() { return this.rewardIncomeActive ? 2.0 : 1.0; }
 
+    get alchemyTapActive() { return (this.state.alchemyTapBoostEnds || 0) > nowMs(); }
+    get alchemyIncomeActive() { return (this.state.alchemyIncomeBoostEnds || 0) > nowMs(); }
+    get alchemyFaithActive() { return (this.state.alchemyFaithBoostEnds || 0) > nowMs(); }
+    get alchemyTapRemaining() { return Math.max(0, ((this.state.alchemyTapBoostEnds || 0) - nowMs()) / 1000); }
+    get alchemyIncomeRemaining() { return Math.max(0, ((this.state.alchemyIncomeBoostEnds || 0) - nowMs()) / 1000); }
+    get alchemyFaithRemaining() { return Math.max(0, ((this.state.alchemyFaithBoostEnds || 0) - nowMs()) / 1000); }
+    get alchemyTapMultiplier() { return this.alchemyTapActive ? 3.0 : 1.0; }
+    get alchemyIncomeMultiplier() { return this.alchemyIncomeActive ? 2.0 : 1.0; }
+    get alchemyFaithMultiplier() { return this.alchemyFaithActive ? 2.0 : 1.0; }
+
     get tapValue() {
       // Все прежние военные бонусы перекованы в пламя проповеди.
       const repurposed = (1 + this.raidPowerUpgradeAdd)
@@ -1610,7 +1647,7 @@
         * this.sacrificeTapMultiplier
         * (1 + this.familiarBonus('tap')) * this.streetsSphereMultiplier
         * this.buildingsTapMultiplier * this.raidRewardTapMultiplier
-        * this.rewardTapMultiplier * repurposed * this.peopleBonusMultiplier;
+        * this.rewardTapMultiplier * this.alchemyTapMultiplier * repurposed * this.peopleBonusMultiplier;
     }
 
     get commonIncomeBuff() {
@@ -1678,10 +1715,10 @@
     get incomePerSecond() {
       return (this.followerIncomePerSecond + this.countryIncomePerSecond
         + this.mediaIncomePerSecond + this.acolyteIncomePerSecond)
-        * this.beyondIncomeMultiplier * this.rewardIncomeMultiplier * this.sacrificeIncomeMultiplier;
+        * this.beyondIncomeMultiplier * this.rewardIncomeMultiplier * this.sacrificeIncomeMultiplier * this.alchemyIncomeMultiplier;
     }
     incomeBreakdown() {
-      const mult = this.beyondIncomeMultiplier * this.rewardIncomeMultiplier * this.sacrificeIncomeMultiplier;
+      const mult = this.beyondIncomeMultiplier * this.rewardIncomeMultiplier * this.sacrificeIncomeMultiplier * this.alchemyIncomeMultiplier;
       return [
         { label: 'Ученики', value: this.followerIncomePerSecond * mult },
         { label: 'Страны', value: this.countryIncomePerSecond * mult },
@@ -2138,7 +2175,7 @@
       let bonus = 0;
       for (const p of (this.state.sectPeople || [])) {
         if (busy.has(p.id)) continue;
-        const faithMult = 0.5 + 0.5 * this.personFaith(p) / 100;
+        const faithMult = (0.5 + 0.5 * this.personFaith(p) / 100) * this.alchemyFaithMultiplier;
         bonus += (0.01 * (p.stage || 0) + 0.005 * (p.skillLevel || 0)) * faithMult;
       }
       return 1 + bonus;
@@ -3837,6 +3874,7 @@
       this.refreshThemes(false);
       this.refreshRewardOffers(now || nowMs(), false);
       this.refreshAssignments(now || nowMs());
+      this.refreshAlchemy(now || nowMs());
       this.refreshBadges(now);
       this._saveAccum += dt;
       if (this._saveAccum >= 5) {
@@ -3977,6 +4015,10 @@
         case 'tapBoost': return 'Пламя проповеди';
         case 'incomeBoost': return 'Волна изобилия';
         case 'sectFaith': return 'Общее попечение';
+        case 'elixir': {
+          const elixirDef = DATA.ALCHEMY_ELIXIR_BY_ID[offer.payload];
+          return elixirDef ? elixirDef.name : 'Готовый эликсир';
+        }
         default: return 'Награда';
       }
     }
@@ -3992,6 +4034,10 @@
         case 'tapBoost': return '×2 к силе проповеди на ' + Fmt.duration(offer.amount);
         case 'incomeBoost': return '×2 ко всему доходу на ' + Fmt.duration(offer.amount);
         case 'sectFaith': return '+' + Fmt.n(offer.amount) + ' преданности всем остальным людям секты';
+        case 'elixir': {
+          const elixirDef = DATA.ALCHEMY_ELIXIR_BY_ID[offer.payload];
+          return elixirDef ? elixirDef.effectText : 'Эликсир готов';
+        }
         default: return '';
       }
     }
@@ -4014,10 +4060,97 @@
           if (p.id === offer.payload) continue;
           p.faith = clamp(this.personFaith(p) + offer.amount, 0, 100);
         }
+      } else if (offer.kind === 'elixir') {
+        if (offer.payload) this._applyElixir(offer.payload, now);
       }
       this.addChronicle('Награда получена: «' + this.rewardOfferTitle(offer) + '» — ' + this.rewardOfferDetail(offer), '🎁');
       this.save();
       return true;
+    }
+
+    // ---------- Алхимическая лаборатория ----------
+    alchemySlotCount() {
+      return (this.state.alchemySecondSlotUnlocked ? DATA.ALCHEMY_RULES.slots : 1);
+    }
+    alchemySlotUnlocked(slot) {
+      return slot === 0 || !!this.state.alchemySecondSlotUnlocked;
+    }
+    alchemyBrewInSlot(slot) {
+      return (this.state.alchemyBrews || []).find((b) => b.slot === slot) || null;
+    }
+    canAffordAlchemy(id) {
+      const def = DATA.ALCHEMY_ELIXIR_BY_ID[id];
+      if (!def) return false;
+      return def.pay === 'usdt' ? (this.state.usdt || 0) >= def.price : this.state.influence >= def.price;
+    }
+    canUnlockAlchemySecondSlot() {
+      return !this.state.alchemySecondSlotUnlocked && (this.state.usdt || 0) >= DATA.ALCHEMY_RULES.secondSlotCost;
+    }
+    unlockAlchemySecondSlot() {
+      if (!this.canUnlockAlchemySecondSlot()) return false;
+      this.state.usdt = (this.state.usdt || 0) - DATA.ALCHEMY_RULES.secondSlotCost;
+      this.state.alchemySecondSlotUnlocked = true;
+      this.addChronicle('Алхимическая лаборатория: открыт второй слот варки', '⚗');
+      this.save();
+      return true;
+    }
+    canStartAlchemy(id, slot) {
+      const def = DATA.ALCHEMY_ELIXIR_BY_ID[id];
+      if (!def) return false;
+      if (!this.alchemySlotUnlocked(slot)) return false;
+      if (this.alchemyBrewInSlot(slot)) return false;
+      return this.canAffordAlchemy(id);
+    }
+    startAlchemy(id, slot, now = nowMs()) {
+      const def = DATA.ALCHEMY_ELIXIR_BY_ID[id];
+      if (!def || !this.canStartAlchemy(id, slot)) return false;
+      if (def.pay === 'usdt') this.state.usdt = (this.state.usdt || 0) - def.price;
+      else this.state.influence -= def.price;
+      if (!Array.isArray(this.state.alchemyBrews)) this.state.alchemyBrews = [];
+      this.state.alchemyBrews.push({
+        id: 'brew_' + now + '_' + Math.floor(Math.random() * 1e6),
+        slot,
+        elixir: id,
+        startedAt: now,
+        endsAt: now + def.brewSeconds * 1000,
+      });
+      this.addChronicle('В лаборатории начата варка: «' + def.name + '»', def.icon);
+      this.save();
+      return true;
+    }
+    refreshAlchemy(now = nowMs()) {
+      const list = this.state.alchemyBrews || [];
+      if (!list.length) return;
+      const due = list.filter((b) => now >= b.endsAt).sort((a, b) => a.endsAt - b.endsAt);
+      if (!due.length) return;
+      this.state.alchemyBrews = list.filter((b) => now < b.endsAt);
+      for (const b of due) {
+        this._grantRewardOffer({
+          id: 'offer_' + now + '_' + Math.floor(Math.random() * 1e6),
+          kind: 'elixir',
+          amount: 0,
+          payload: b.elixir,
+          createdAt: now,
+        });
+        const def = DATA.ALCHEMY_ELIXIR_BY_ID[b.elixir];
+        if (def) this.addChronicle('Эликсир готов: «' + def.name + '» — забери в уведомлении', def.icon);
+      }
+      this.save();
+    }
+    _applyElixir(id, now = nowMs()) {
+      const def = DATA.ALCHEMY_ELIXIR_BY_ID[id];
+      if (!def) return;
+      if (id === 'fury') {
+        this.state.alchemyTapBoostEnds = Math.max(this.state.alchemyTapBoostEnds || 0, now + def.effectSeconds * 1000);
+      } else if (id === 'treasury') {
+        this.state.alchemyIncomeBoostEnds = Math.max(this.state.alchemyIncomeBoostEnds || 0, now + def.effectSeconds * 1000);
+      } else if (id === 'faith') {
+        this.state.alchemyFaithBoostEnds = Math.max(this.state.alchemyFaithBoostEnds || 0, now + def.effectSeconds * 1000);
+      } else if (id === 'devotion') {
+        for (const p of (this.state.sectPeople || [])) {
+          p.faith = clamp(this.personFaith(p) + DATA.ALCHEMY_RULES.loyaltyGain, 0, 100);
+        }
+      }
     }
 
     // ---------- Дурак ----------

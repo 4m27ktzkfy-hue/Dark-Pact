@@ -547,6 +547,12 @@ private struct SaveData: Codable {
     var appearanceReduceMotion: Bool?
     var interfaceScale: Double?
     var compactInterface: Bool?
+    // Алхимическая лаборатория
+    var alchemyBrews: [AlchemyBrew]?
+    var alchemySecondSlotUnlocked: Bool?
+    var alchemyTapBoostEnds: Date?
+    var alchemyIncomeBoostEnds: Date?
+    var alchemyFaithBoostEnds: Date?
     // Уведомления-награды и выбранные скины
     var rewardOffers: [RewardOffer]?
     var rewardTapBoostEnds: Date?
@@ -613,6 +619,11 @@ final class GameState: ObservableObject {
     @Published private(set) var rewardOffers: [RewardOffer] = []
     @Published private(set) var rewardTapBoostEnds: Date?
     @Published private(set) var rewardIncomeBoostEnds: Date?
+    @Published private(set) var alchemyBrews: [AlchemyBrew] = []
+    @Published private(set) var alchemySecondSlotUnlocked = false
+    @Published private(set) var alchemyTapBoostEnds: Date?
+    @Published private(set) var alchemyIncomeBoostEnds: Date?
+    @Published private(set) var alchemyFaithBoostEnds: Date?
     @Published var selectedLeaderID: String = CharacterCatalog.leaders[0].id
     @Published var selectedLeaderSkinID: String = CharacterCatalog.leaders[0].skins[0].id
     private var nextRewardOfferAt = Date().addingTimeInterval(Double.random(in: 90...150))
@@ -1021,6 +1032,17 @@ final class GameState: ObservableObject {
             reduceMotionEnabled = data.appearanceReduceMotion ?? false
             interfaceScale = min(1.30, max(0.85, data.interfaceScale ?? 1.0))
             compactInterface = data.compactInterface ?? false
+            alchemySecondSlotUnlocked = data.alchemySecondSlotUnlocked ?? false
+            let alchemyMaxSlot = alchemySecondSlotUnlocked ? AlchemyRule.slots : 1
+            var seenAlchemySlots = Set<Int>()
+            alchemyBrews = (data.alchemyBrews ?? []).filter { brew in
+                brew.slot >= 0 && brew.slot < alchemyMaxSlot
+                    && brew.endsAt > brew.startedAt
+                    && seenAlchemySlots.insert(brew.slot).inserted
+            }
+            alchemyTapBoostEnds = data.alchemyTapBoostEnds
+            alchemyIncomeBoostEnds = data.alchemyIncomeBoostEnds
+            alchemyFaithBoostEnds = data.alchemyFaithBoostEnds
             rivalFeed = data.rivalFeed ?? []
             attackBoostEnds = data.attackBoostEnds
             rivalArchetype = data.rivalArchetype.flatMap(RivalArchetype.init(rawValue:)) ?? .prophets
@@ -1770,7 +1792,7 @@ final class GameState: ObservableObject {
 
     /// Сила проповеди: все «военные» бонусы перекованы в пламя проповеди.
     var tapValue: Double {
-        tapAddTotal * tapMultTotal * globalMult * tapBoost * prestigeTapMultiplier * orderTapMultiplier * orderRaidMultiplier * festivalTapMultiplier * peopleTapMultiplier * peopleRaidMultiplier * familiarTapMultiplier * omenTapMultiplier * sacrificeTapMultiplier * streetsSphereMultiplier * powerSphereMultiplier * preacherPositionMultiplier * buildingsTapMultiplier * buildingsRaidMultiplier * cathedralRaidMultiplier * reliquaryRaidMultiplier * warPrestigeMultiplier * raidRitualBoost * worldEraRaidMultiplier * raidRewardTapMultiplier * rewardTapMultiplier
+        tapAddTotal * tapMultTotal * globalMult * tapBoost * prestigeTapMultiplier * orderTapMultiplier * orderRaidMultiplier * festivalTapMultiplier * peopleTapMultiplier * peopleRaidMultiplier * familiarTapMultiplier * omenTapMultiplier * sacrificeTapMultiplier * streetsSphereMultiplier * powerSphereMultiplier * preacherPositionMultiplier * buildingsTapMultiplier * buildingsRaidMultiplier * cathedralRaidMultiplier * reliquaryRaidMultiplier * warPrestigeMultiplier * raidRitualBoost * worldEraRaidMultiplier * raidRewardTapMultiplier * rewardTapMultiplier * alchemyTapMultiplier
     }
 
     var mediaOutletIncomeBase: Double {
@@ -1855,11 +1877,12 @@ final class GameState: ObservableObject {
             * beyondIncomeMultiplier
             * rewardIncomeMultiplier
             * sacrificeIncomeMultiplier
+            * alchemyIncomeMultiplier
     }
 
     /// Источники дохода для разбивки в статистике.
     var incomeBreakdown: [(label: String, value: Double)] {
-        let mult = sectLifeIncomeMultiplier * raidRewardIncomeMultiplier * beyondIncomeMultiplier * rewardIncomeMultiplier * sacrificeIncomeMultiplier
+        let mult = sectLifeIncomeMultiplier * raidRewardIncomeMultiplier * beyondIncomeMultiplier * rewardIncomeMultiplier * sacrificeIncomeMultiplier * alchemyIncomeMultiplier
         return [
             ("Ученики", followerIncomePerSecond * mult),
             ("Страны", countryIncomePerSecond * mult),
@@ -4525,7 +4548,7 @@ final class GameState: ObservableObject {
     // MARK: Люди секты
 
     func personFaithFactor(_ person: SectPerson) -> Double {
-        0.5 + 0.5 * min(100, max(0, person.faith)) / 100
+        (0.5 + 0.5 * min(100, max(0, person.faith)) / 100) * alchemyFaithMultiplier
     }
 
     /// Дар человека в долях (0.03 = +3%) с учётом веры, черт, ступени и навыков.
@@ -6556,7 +6579,7 @@ final class GameState: ObservableObject {
     }
 
     private func trackWeeklyIncome(_ dt: Double) {
-        let mult = sectLifeIncomeMultiplier * raidRewardIncomeMultiplier
+        let mult = sectLifeIncomeMultiplier * raidRewardIncomeMultiplier * alchemyIncomeMultiplier
         let parts: [(String, Double)] = [
             ("followers", followerIncomePerSecond * mult),
             ("countries", countryIncomePerSecond * mult),
@@ -7141,6 +7164,8 @@ final class GameState: ObservableObject {
             return RewardOffer(kind: kind, amount: RewardOfferRule.boostDuration, createdAt: now)
         case .sectFaith:
             return nil
+        case .elixir:
+            return nil
         }
     }
 
@@ -7189,12 +7214,115 @@ final class GameState: ObservableObject {
             for index in sectPeople.indices where sectPeople[index].id != excluded {
                 sectPeople[index].faith = min(100, sectPeople[index].faith + offer.amount)
             }
+        case .elixir:
+            if let def = offer.elixir {
+                applyElixir(def, now: now)
+            }
         }
         needsSave = true
         addChronicle("Награда получена: «\(offer.title)» — \(offer.detail)", icon: offer.symbol)
         if effectsOn { SoundManager.shared.playBell() }
         if hapticsOn { Haptics.success() }
         return true
+    }
+
+    // MARK: Алхимическая лаборатория
+
+    var alchemySlotCount: Int { alchemySecondSlotUnlocked ? AlchemyRule.slots : 1 }
+
+    var alchemyTapActive: Bool { (alchemyTapBoostEnds ?? .distantPast) > Date() }
+    var alchemyIncomeActive: Bool { (alchemyIncomeBoostEnds ?? .distantPast) > Date() }
+    var alchemyFaithActive: Bool { (alchemyFaithBoostEnds ?? .distantPast) > Date() }
+    var alchemyTapRemaining: TimeInterval { max(0, (alchemyTapBoostEnds ?? .distantPast).timeIntervalSinceNow) }
+    var alchemyIncomeRemaining: TimeInterval { max(0, (alchemyIncomeBoostEnds ?? .distantPast).timeIntervalSinceNow) }
+    var alchemyFaithRemaining: TimeInterval { max(0, (alchemyFaithBoostEnds ?? .distantPast).timeIntervalSinceNow) }
+    var alchemyTapMultiplier: Double { alchemyTapActive ? 3.0 : 1.0 }
+    var alchemyIncomeMultiplier: Double { alchemyIncomeActive ? 2.0 : 1.0 }
+    var alchemyFaithMultiplier: Double { alchemyFaithActive ? 2.0 : 1.0 }
+
+    func alchemySlotUnlocked(_ slot: Int) -> Bool {
+        slot == 0 || alchemySecondSlotUnlocked
+    }
+
+    func alchemyBrew(in slot: Int) -> AlchemyBrew? {
+        alchemyBrews.first(where: { $0.slot == slot })
+    }
+
+    func canAffordAlchemy(_ id: AlchemyElixirID) -> Bool {
+        switch id.priceKind {
+        case .usdt: return usdt >= id.price
+        case .influence: return influence >= id.price
+        }
+    }
+
+    func canUnlockAlchemySecondSlot() -> Bool {
+        !alchemySecondSlotUnlocked && usdt >= AlchemyRule.secondSlotCost
+    }
+
+    @discardableResult
+    func unlockAlchemySecondSlot() -> Bool {
+        guard canUnlockAlchemySecondSlot() else { return false }
+        usdt -= AlchemyRule.secondSlotCost
+        alchemySecondSlotUnlocked = true
+        needsSave = true
+        addChronicle("Алхимическая лаборатория: открыт второй слот варки", icon: "testtube.2")
+        if hapticsOn { Haptics.purchase() }
+        return true
+    }
+
+    func canStartAlchemy(_ id: AlchemyElixirID, slot: Int) -> Bool {
+        guard alchemySlotUnlocked(slot), alchemyBrew(in: slot) == nil else { return false }
+        return canAffordAlchemy(id)
+    }
+
+    @discardableResult
+    func startAlchemy(_ id: AlchemyElixirID, slot: Int, now: Date = Date()) -> Bool {
+        guard canStartAlchemy(id, slot: slot) else { return false }
+        switch id.priceKind {
+        case .usdt: usdt -= id.price
+        case .influence: influence -= id.price
+        }
+        alchemyBrews.append(AlchemyBrew(slot: slot, elixir: id,
+                                        startedAt: now,
+                                        endsAt: now.addingTimeInterval(id.brewDuration)))
+        needsSave = true
+        addChronicle("В лаборатории начата варка: «\(id.name)»", icon: id.symbol)
+        if hapticsOn { Haptics.purchase() }
+        return true
+    }
+
+    /// Завершает варки, срок которых уже вышел (в том числе офлайн), и кладёт
+    /// готовый эликсир в очередь уведомлений с кнопкой «Забрать».
+    func refreshAlchemy(now: Date = Date()) {
+        guard !alchemyBrews.isEmpty else { return }
+        let due = alchemyBrews.filter { now >= $0.endsAt }.sorted { $0.endsAt < $1.endsAt }
+        guard !due.isEmpty else { return }
+        alchemyBrews.removeAll { now >= $0.endsAt }
+        for brew in due {
+            enqueueRewardOffer(RewardOffer(kind: .elixir, amount: 0,
+                                           payload: brew.elixir.rawValue, createdAt: now))
+            addChronicle("Эликсир готов: «\(brew.name)» — забери в уведомлении", icon: brew.symbol)
+        }
+        needsSave = true
+        if hapticsOn { Haptics.success() }
+    }
+
+    private func applyElixir(_ id: AlchemyElixirID, now: Date) {
+        switch id {
+        case .fury:
+            alchemyTapBoostEnds = max(alchemyTapBoostEnds ?? .distantPast,
+                                      now.addingTimeInterval(id.effectDuration))
+        case .treasury:
+            alchemyIncomeBoostEnds = max(alchemyIncomeBoostEnds ?? .distantPast,
+                                         now.addingTimeInterval(id.effectDuration))
+        case .faith:
+            alchemyFaithBoostEnds = max(alchemyFaithBoostEnds ?? .distantPast,
+                                        now.addingTimeInterval(id.effectDuration))
+        case .devotion:
+            for index in sectPeople.indices {
+                sectPeople[index].loyalty = min(100, sectPeople[index].cardLoyalty + AlchemyRule.loyaltyGain)
+            }
+        }
     }
 
     // MARK: Скины персонажей
@@ -7304,6 +7432,7 @@ final class GameState: ObservableObject {
         refreshPositionAssignments()
         refreshTrainings()
         refreshAssignments()
+        refreshAlchemy()
         refreshSectLife(dt: dt)
         refreshBlackMarketDay()
         refreshOmens()
@@ -7508,6 +7637,11 @@ final class GameState: ObservableObject {
         rewardTapBoostEnds = nil
         rewardIncomeBoostEnds = nil
         nextRewardOfferAt = Date().addingTimeInterval(Double.random(in: 90...150))
+        alchemyBrews = []
+        alchemySecondSlotUnlocked = false
+        alchemyTapBoostEnds = nil
+        alchemyIncomeBoostEnds = nil
+        alchemyFaithBoostEnds = nil
         selectedLeaderID = CharacterCatalog.leaders[0].id
         selectedLeaderSkinID = CharacterCatalog.leaders[0].skins[0].id
         theme = .crimsonPact
@@ -7625,6 +7759,7 @@ final class GameState: ObservableObject {
         refreshBuildings(now: now)
         refreshBranchStructures(now: now)
         refreshAssignments(now: now)
+        refreshAlchemy(now: now)
         let raw = now.timeIntervalSince(lastSaved)
         guard raw > 60 else {
             lastSaved = now
@@ -7833,6 +7968,11 @@ final class GameState: ObservableObject {
             appearanceReduceMotion: reduceMotionEnabled,
             interfaceScale: interfaceScale,
             compactInterface: compactInterface,
+            alchemyBrews: alchemyBrews.isEmpty ? nil : alchemyBrews,
+            alchemySecondSlotUnlocked: alchemySecondSlotUnlocked,
+            alchemyTapBoostEnds: alchemyTapBoostEnds,
+            alchemyIncomeBoostEnds: alchemyIncomeBoostEnds,
+            alchemyFaithBoostEnds: alchemyFaithBoostEnds,
             rewardOffers: rewardOffers.isEmpty ? nil : rewardOffers,
             rewardTapBoostEnds: rewardTapBoostEnds,
             rewardIncomeBoostEnds: rewardIncomeBoostEnds,

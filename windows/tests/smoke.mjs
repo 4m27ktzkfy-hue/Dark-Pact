@@ -1236,6 +1236,65 @@ function memoryStorage(initial = {}) {
   assert.equal(gm.state.sectAssignments.some((a) => a.personId === mentor.id), false, 'поручение ушедшего человека снимается');
 }
 
+// 6h. Алхимическая лаборатория
+{
+  const storage = memoryStorage();
+  const game = new Game(storage);
+  assert.equal(DATA.ALCHEMY_ELIXIRS.length, 4, 'четыре эликсира');
+  assert.ok(DATA.ALCHEMY_ELIXIRS.every((e) => e.brewSeconds >= 5 * 60 && e.brewSeconds <= 30 * 60), 'варка 5–30 минут');
+  game.state.usdt = 10000;
+  game.state.influence = 10000;
+  game.state.followers = 1000;
+  game.state.sectPeople = [{ id: 'p1', name: 'Иван', joinedAt: 0, stage: 1, skillLevel: 1, skinId: '', faith: 20 }];
+  game.state.rewardOffers = [];
+  const now = 1000;
+  const usdtBefore = game.state.usdt;
+  assert.ok(game.startAlchemy('fury', 0, now), 'варка в первом слоте начинается');
+  assert.equal(game.state.usdt, usdtBefore - DATA.ALCHEMY_ELIXIR_BY_ID.fury.price, 'фиксированная цена списывается');
+  assert.equal(game.startAlchemy('treasury', 1, now), false, 'второй слот закрыт до покупки');
+  assert.equal(game.unlockAlchemySecondSlot(), true, 'второй слот открывается за USDT');
+  assert.equal(game.alchemySlotCount(), 2);
+  assert.ok(game.startAlchemy('treasury', 1, now), 'варка во втором слоте');
+  assert.equal(game.startAlchemy('faith', 0, now), false, 'занятый слот не принимает вторую варку');
+  game.refreshAlchemy(now + DATA.ALCHEMY_ELIXIR_BY_ID.fury.brewSeconds * 1000);
+  assert.equal(game.state.alchemyBrews.length, 1, 'готовая варка уходит из слота');
+  const furyOffer = game.state.rewardOffers.find((o) => o.kind === 'elixir' && o.payload === 'fury');
+  assert.ok(furyOffer, 'готовый эликсир приходит уведомлением');
+  assert.ok(game.rewardOfferTitle(furyOffer).length > 0 && game.rewardOfferDetail(furyOffer).length > 0);
+  const tapBefore = game.tapValue;
+  assert.ok(game.claimRewardOffer(furyOffer.id), 'эликсир забирается кнопкой');
+  assert.ok(game.alchemyTapActive);
+  assert.ok(Math.abs(game.tapValue / tapBefore - 3) < 0.01, 'эликсир ярости утраивает клик');
+  game.refreshAlchemy(now + DATA.ALCHEMY_ELIXIR_BY_ID.treasury.brewSeconds * 1000);
+  const treasuryOffer = game.state.rewardOffers.find((o) => o.kind === 'elixir' && o.payload === 'treasury');
+  assert.ok(treasuryOffer, 'эликсир казны готов');
+  const incomeBefore = game.incomePerSecond;
+  assert.ok(game.claimRewardOffer(treasuryOffer.id));
+  assert.ok(Math.abs(game.incomePerSecond / incomeBefore - 2) < 0.01, 'эликсир казны удваивает доход');
+  const peopleBefore = game.peopleBonusMultiplier;
+  game.state.usdt = 10000;
+  assert.ok(game.startAlchemy('faith', 0, now + 10000));
+  game.refreshAlchemy(now + 10000 + DATA.ALCHEMY_ELIXIR_BY_ID.faith.brewSeconds * 1000);
+  const faithOffer = game.state.rewardOffers.find((o) => o.kind === 'elixir' && o.payload === 'faith');
+  assert.ok(faithOffer, 'эликсир веры готов');
+  assert.ok(game.claimRewardOffer(faithOffer.id));
+  assert.ok(game.peopleBonusMultiplier > peopleBefore, 'эликсир веры усиливает веру людей');
+  game.state.influence = 10000;
+  assert.ok(game.startAlchemy('devotion', 0, now + 20000));
+  game.refreshAlchemy(now + 20000 + DATA.ALCHEMY_ELIXIR_BY_ID.devotion.brewSeconds * 1000);
+  const devOffer = game.state.rewardOffers.find((o) => o.kind === 'elixir' && o.payload === 'devotion');
+  assert.ok(devOffer, 'эликсир преданности готов');
+  assert.ok(game.claimRewardOffer(devOffer.id));
+  assert.equal(game.state.sectPeople[0].faith, 40, 'преданность выросла на 20');
+  game.state.usdt = 5000;
+  assert.ok(game.startAlchemy('fury', 0, Date.now()));
+  game.save();
+  const loaded = new Game(storage);
+  assert.equal(loaded.loadedFromSave, true);
+  assert.equal(loaded.state.alchemySecondSlotUnlocked, true, 'открытый слот сохраняется');
+  assert.equal(loaded.state.alchemyBrews.length, 1, 'варка сохраняется');
+}
+
 console.log('Engine smoke tests: OK');
 
 // 9. UI smoke test через jsdom
@@ -1655,6 +1714,32 @@ console.log('Engine smoke tests: OK');
   assert.ok(sectRewardBanner && sectRewardBanner.querySelector('[data-act="claim-reward"]'), 'награда поручения приходит с кнопкой ЗАБРАТЬ');
   sectRewardBanner.querySelector('[data-act="claim-reward"]').click();
   assert.equal(sectAssignGame.state.rewardOffers.length, 0, 'награда поручения забирается из уведомления');
+  // Алхимическая лаборатория из интерфейса
+  const alchemyGame = w.__darkPactGame;
+  alchemyGame.state.usdt = 10000;
+  alchemyGame.state.influence = 10000;
+  alchemyGame.state.alchemyBrews = [];
+  alchemyGame.state.alchemySecondSlotUnlocked = false;
+  alchemyGame.state.rewardOffers = [];
+  doc.querySelector('[data-act="tab"][data-tab="more"]').click();
+  const alchemyOpenBtn = doc.querySelector('.tab-view [data-act="open"][data-modal="alchemy"]');
+  assert.ok(alchemyOpenBtn, 'кнопка лаборатории в разделе Ещё');
+  alchemyOpenBtn.click();
+  assert.ok(doc.querySelector('.modal [data-act="alchemy-unlock"]'), 'кнопка открытия второго слота');
+  const alchemyStartBtn = doc.querySelector('.modal [data-act="alchemy-start"][data-id="fury"][data-slot="0"]');
+  assert.ok(alchemyStartBtn, 'кнопка варки эликсира');
+  alchemyStartBtn.click();
+  assert.equal(alchemyGame.state.alchemyBrews.length, 1, 'варка начинается из интерфейса');
+  alchemyGame.state.alchemyBrews[0].endsAt = Date.now() - 1;
+  alchemyGame.refreshAlchemy(Date.now());
+  doc.querySelector('.modal [data-act="close-modal"]').click();
+  doc.querySelector('[data-act="tab"][data-tab="temple"]').click();
+  doc.querySelector('[data-act="tab"][data-tab="more"]').click();
+  const alchemyBanner = doc.querySelector('#reward-banner-root');
+  assert.ok(alchemyBanner && alchemyBanner.querySelector('[data-act="claim-reward"]'), 'готовый эликсир приходит с кнопкой ЗАБРАТЬ');
+  alchemyBanner.querySelector('[data-act="claim-reward"]').click();
+  assert.equal(alchemyGame.state.rewardOffers.length, 0, 'эликсир забирается из уведомления');
+  assert.equal(alchemyGame.alchemyTapActive, true, 'эффект эликсира применяется сразу');
   assert.deepEqual(errors, [], 'нет ошибок в window');
   dom.window.close();
 }

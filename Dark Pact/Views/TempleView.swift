@@ -417,8 +417,11 @@ struct TempleView: View {
         let omenTap = game.omenTapActive
         let rewardTap = game.rewardTapBoostActive
         let rewardIncome = game.rewardIncomeBoostActive
+        let alchemyTap = game.alchemyTapActive
+        let alchemyIncome = game.alchemyIncomeActive
+        let alchemyFaith = game.alchemyFaithActive
         let beyondIncome = game.beyondIncomeMultiplier != 1
-        if !actives.isEmpty || warBoost > 1 || omenIncome || omenTap || rewardTap || rewardIncome || beyondIncome {
+        if !actives.isEmpty || warBoost > 1 || omenIncome || omenTap || rewardTap || rewardIncome || beyondIncome || alchemyTap || alchemyIncome || alchemyFaith {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(actives) { def in
@@ -507,6 +510,54 @@ struct TempleView: View {
                                     .font(.pixel(9))
                                     .foregroundColor(.inkAmberHi)
                                 Text("Волна изобилия ×2 · \(Fmt.clock(game.rewardIncomeBoostRemaining))")
+                                    .font(.pixel(9, weight: .heavy))
+                                    .foregroundColor(.inkAmberHi)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Color.inkPurple.opacity(0.8))
+                            .cornerRadius(2)
+                        }
+                    }
+                    if alchemyTap {
+                        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                            HStack(spacing: 4) {
+                                Image(systemName: "bolt.fill")
+                                    .font(.pixel(9))
+                                    .foregroundColor(.inkRedBright)
+                                Text("Эликсир ярости ×3 · \(Fmt.clock(game.alchemyTapRemaining))")
+                                    .font(.pixel(9, weight: .heavy))
+                                    .foregroundColor(.inkRedBright)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Color.inkPurple.opacity(0.8))
+                            .cornerRadius(2)
+                        }
+                    }
+                    if alchemyIncome {
+                        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                            HStack(spacing: 4) {
+                                Image(systemName: "dollarsign.circle.fill")
+                                    .font(.pixel(9))
+                                    .foregroundColor(.inkUsdt)
+                                Text("Эликсир казны ×2 · \(Fmt.clock(game.alchemyIncomeRemaining))")
+                                    .font(.pixel(9, weight: .heavy))
+                                    .foregroundColor(.inkUsdt)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Color.inkPurple.opacity(0.8))
+                            .cornerRadius(2)
+                        }
+                    }
+                    if alchemyFaith {
+                        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                            HStack(spacing: 4) {
+                                Image(systemName: "flame.fill")
+                                    .font(.pixel(9))
+                                    .foregroundColor(.inkAmberHi)
+                                Text("Эликсир веры ×2 · \(Fmt.clock(game.alchemyFaithRemaining))")
                                     .font(.pixel(9, weight: .heavy))
                                     .foregroundColor(.inkAmberHi)
                             }

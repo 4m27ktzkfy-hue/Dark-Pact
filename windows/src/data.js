@@ -816,6 +816,17 @@
   DATA.SECT_ASSIGNMENT_DURATIONS = [1, 2, 4, 8];
   DATA.SECT_ASSIGNMENT_MAX_ACTIVE = 3;
 
+  // ---------- Алхимическая лаборатория ----------
+  DATA.ALCHEMY_ELIXIRS = [
+    { id: 'fury', name: 'Эликсир ярости', icon: '⚡', desc: 'Алая настойка из жгучих трав. Каждое касание алтаря бьёт втрое сильнее.', effectText: 'Сила проповеди ×3 на 10 минут', brewSeconds: 10 * 60, effectSeconds: 10 * 60, pay: 'usdt', price: 250 },
+    { id: 'treasury', name: 'Эликсир казны', icon: '💵', desc: 'Густая золотая жидкость. Казна Пакта удваивается на четверть часа.', effectText: 'Весь доход USDT ×2 на 15 минут', brewSeconds: 30 * 60, effectSeconds: 15 * 60, pay: 'usdt', price: 500 },
+    { id: 'faith', name: 'Эликсир веры', icon: '🔥', desc: 'Дымчатый настой. Дары каждого члена секты усиливаются вдвое на четверть часа.', effectText: 'Вера людей секты ×2 на 15 минут', brewSeconds: 15 * 60, effectSeconds: 15 * 60, pay: 'usdt', price: 300 },
+    { id: 'devotion', name: 'Эликсир преданности', icon: '❤️', desc: 'Сладкая приманка для верных. Все члены секты привязываются к Пакту крепче.', effectText: '+20 преданности всей секте', brewSeconds: 5 * 60, effectSeconds: 0, pay: 'influence', price: 1500 },
+  ];
+  DATA.ALCHEMY_ELIXIR_BY_ID = {};
+  DATA.ALCHEMY_ELIXIRS.forEach((e) => { DATA.ALCHEMY_ELIXIR_BY_ID[e.id] = e; });
+  DATA.ALCHEMY_RULES = { slots: 2, secondSlotCost: 1200, loyaltyGain: 20 };
+
   DATA.BUILDING_EFFECT_TEXT = {
     followerIncome: (v) => '+' + Math.round(v * 100) + '% к доходу учеников',
     followerRate: (v) => '+' + Math.round(v * 100) + '% к притоку учеников',

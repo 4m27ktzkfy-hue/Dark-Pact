@@ -13,12 +13,12 @@ struct RewardOfferView: View {
             HStack(alignment: .top, spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                        .fill(offer.kind.tint.opacity(0.18))
+                        .fill(offer.tint.opacity(0.18))
                     RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-                        .stroke(offer.kind.tint.opacity(0.85), lineWidth: 2)
+                        .stroke(offer.tint.opacity(0.85), lineWidth: 2)
                     Image(systemName: offer.symbol)
                         .font(.pixel(18))
-                        .foregroundColor(offer.kind.tint)
+                        .foregroundColor(offer.tint)
                         .scaleEffect(pulse ? 1.08 : 1.0)
                 }
                 .frame(width: 46, height: 46)
@@ -41,7 +41,7 @@ struct RewardOfferView: View {
                     }
                     Text(offer.detail)
                         .font(.pixel(10, weight: .heavy))
-                        .foregroundColor(offer.kind.tint)
+                        .foregroundColor(offer.tint)
                         .lineLimit(2)
                         .minimumScaleFactor(0.75)
                         .fixedSize(horizontal: false, vertical: true)
@@ -75,8 +75,8 @@ struct RewardOfferView: View {
         .background(Color.inkPanel)
         .cornerRadius(UIStyle.smallRadius)
         .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius)
-            .stroke(offer.kind.tint.opacity(0.85), lineWidth: 2))
-        .shadow(color: offer.kind.tint.opacity(0.35), radius: 10, x: 0, y: 4)
+            .stroke(offer.tint.opacity(0.85), lineWidth: 2))
+        .shadow(color: offer.tint.opacity(0.35), radius: 10, x: 0, y: 4)
         .onAppear {
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
                 pulse = true

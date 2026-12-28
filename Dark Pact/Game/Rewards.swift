@@ -12,6 +12,7 @@ enum RewardOfferKind: String, Codable, CaseIterable {
     case tapBoost
     case incomeBoost
     case sectFaith
+    case elixir
 
     var title: String {
         switch self {
@@ -22,6 +23,7 @@ enum RewardOfferKind: String, Codable, CaseIterable {
         case .tapBoost: return "Пламя проповеди"
         case .incomeBoost: return "Волна изобилия"
         case .sectFaith: return "Общее попечение"
+        case .elixir: return "Готовый эликсир"
         }
     }
 
@@ -34,6 +36,7 @@ enum RewardOfferKind: String, Codable, CaseIterable {
         case .tapBoost: return "Сила проповеди ×2 на 10 минут."
         case .incomeBoost: return "Весь доход ×2 на 10 минут."
         case .sectFaith: return "Вера людей секты укрепляется."
+        case .elixir: return "Сваренный в лаборатории эликсир ждёт, когда его заберут."
         }
     }
 
@@ -46,6 +49,7 @@ enum RewardOfferKind: String, Codable, CaseIterable {
         case .tapBoost: return "hand.tap.fill"
         case .incomeBoost: return "chart.line.uptrend.xyaxis"
         case .sectFaith: return "heart.fill"
+        case .elixir: return "testtube.2"
         }
     }
 
@@ -58,6 +62,7 @@ enum RewardOfferKind: String, Codable, CaseIterable {
         case .tapBoost: return .inkRedBright
         case .incomeBoost: return .inkAmberHi
         case .sectFaith: return .inkAmberHi
+        case .elixir: return .inkAmberHi
         }
     }
 }
@@ -78,8 +83,14 @@ struct RewardOffer: Codable, Identifiable, Equatable {
         self.createdAt = createdAt
     }
 
-    var title: String { kind.title }
-    var symbol: String { kind.symbol }
+    var elixir: AlchemyElixirID? {
+        guard kind == .elixir, let payload else { return nil }
+        return AlchemyElixirID(rawValue: payload)
+    }
+
+    var title: String { elixir?.name ?? kind.title }
+    var symbol: String { elixir?.symbol ?? kind.symbol }
+    var tint: Color { elixir?.tint ?? kind.tint }
 
     var detail: String {
         switch kind {
@@ -100,6 +111,9 @@ struct RewardOffer: Codable, Identifiable, Equatable {
             return "×2 ко всему доходу на \(Fmt.duration(amount))"
         case .sectFaith:
             return "+\(Fmt.n(amount)) веры всем остальным людям секты"
+        case .elixir:
+            if let def = elixir { return def.effectText }
+            return "Эликсир готов"
         }
     }
 }

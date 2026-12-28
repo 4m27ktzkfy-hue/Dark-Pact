@@ -7,6 +7,7 @@ struct MoreView: View {
     @State private var showStats = false
     @State private var showInquisition = false
     @State private var showBlackMarket = false
+    @State private var showAlchemy = false
     @State private var showAchievements = false
     @State private var showFool = false
     @State private var showCharacters = false
@@ -21,6 +22,7 @@ struct MoreView: View {
                     foolButton
                     inquisitionButton
                     blackMarketButton
+                    alchemyButton
                     ledgerSection
                     themesSection
                     weeklySection
@@ -51,6 +53,11 @@ struct MoreView: View {
         }
         .sheet(isPresented: $showBlackMarket) {
             BlackMarketView()
+                .uiScaleSheet()
+                .presentationBackground(Color.inkBackground)
+        }
+        .sheet(isPresented: $showAlchemy) {
+            AlchemyView()
                 .uiScaleSheet()
                 .presentationBackground(Color.inkBackground)
         }
@@ -228,6 +235,43 @@ struct MoreView: View {
         }
         .buttonStyle(PixelPressStyle())
         .notifBadge(game.badgeCount(.moreMarket))
+    }
+
+    private var alchemyStatusText: String {
+        let brewing = game.alchemyBrews.count
+        if brewing > 0 {
+            return "Слотов открыто: \(game.alchemySlotCount) из \(AlchemyRule.slots) · варится: \(brewing)"
+        }
+        return "Слотов открыто: \(game.alchemySlotCount) из \(AlchemyRule.slots) · четыре эликсира за фиксированную цену"
+    }
+
+    private var alchemyButton: some View {
+        Button {
+            showAlchemy = true
+        } label: {
+            HStack(spacing: 12) {
+                PixelIconBox(symbol: "testtube.2", tint: .inkAmberHi, size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("АЛХИМИЧЕСКАЯ ЛАБОРАТОРИЯ")
+                        .font(.pixel(13, weight: .heavy))
+                        .foregroundColor(.inkBone)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(alchemyStatusText)
+                        .font(.pixel(10))
+                        .foregroundColor(.inkDim)
+                        .lineLimit(2)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.pixel(12))
+                    .foregroundColor(.inkDim)
+            }
+            .padding(10)
+            .pixelPanel(border: .inkAmber.opacity(0.65))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PixelPressStyle())
     }
 
     private var ledgerSection: some View {
