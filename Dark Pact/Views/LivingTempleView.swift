@@ -386,7 +386,8 @@ enum LivingTempleScene {
             let room: TempleRoom = unlocks.isUnlocked(.library) ? .library : .chapel
             return LivingTempleAssignment(room: room, duty: .mentoring, thought: .book, praying: false)
         }
-        if linkedPerson(for: person, kind: .rivalry, in: game) != nil {
+        // В коридоре стоят только те, чья вражда уже переросла в открытый конфликт.
+        if game.activeConflicts.contains(where: { $0.personA == person.id || $0.personB == person.id }) {
             return LivingTempleAssignment(room: .corridor, duty: .arguing, thought: .bolt, praying: false)
         }
         if linkedPerson(for: person, kind: .friendship, in: game) != nil {
@@ -445,10 +446,8 @@ enum LivingTempleScene {
     /// Тайные мысли и черты: по ним видно, что человек скрывает.
     static func insightLine(for person: SectPerson, game: GameState, now: Date) -> String? {
         var lines: [String] = []
-        if let affair = game.activeAffair(for: person) {
-            let title = affair.kind.content(for: person, cost: affair.cost).title
-            lines.append("На душе тайное дело: «\(title)» — ждёт твоего решения.")
-        } else if let training = game.activeTraining(for: person) {
+        // Личное дело показывается отдельным блоком с кнопками решения.
+        if game.activeAffair(for: person) == nil, let training = game.activeTraining(for: person) {
             lines.append("Учится: \(training.title) — осталось \(Fmt.duration(training.remaining(now: now))).")
         }
         if let relation = game.relationships.first(where: { $0.personA == person.id || $0.personB == person.id }) {
@@ -458,7 +457,7 @@ enum LivingTempleScene {
                 case .friendship:
                     lines.append("Дружит с \(other.name): рядом с ним вера крепче.")
                 case .rivalry:
-                    lines.append("Враждует с \(other.name): в коридоре не уступает дороги.")
+                    lines.append("Враждует с \(other.name): того и гляди вспыхнет открытый конфликт.")
                 case .mentorship:
                     if relation.personB == person.id {
                         lines.append("Учится у \(other.name): наставник ускоряет обучение.")
@@ -750,7 +749,6 @@ struct LivingTempleView: View {
                             digestCard
                             if game.sectPeople.isEmpty { emptyCard }
                             dioramaCard(snapshot: snapshot)
-                            feedbackBanner
                             inspectorSection(proxy: proxy)
                             candlesCard
                             notesCard(proxy: proxy)
@@ -762,6 +760,14 @@ struct LivingTempleView: View {
                 }
             }
             FoolFrameMarks()
+            if let feedback {
+                feedbackToast(feedback)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 18)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(10)
+            }
         }
         .preferredColorScheme(.dark)
         .onAppear {
@@ -980,34 +986,34 @@ struct LivingTempleView: View {
 
     // MARK: Обратная связь
 
-    @ViewBuilder
-    private var feedbackBanner: some View {
-        if let feedback {
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.pixel(10))
-                    .foregroundColor(.inkAmberHi)
-                Text(feedback)
-                    .font(.pixel(9, weight: .heavy))
-                    .foregroundColor(.inkBone)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity)
-            .background(Color.inkBackground.opacity(0.7))
-            .cornerRadius(UIStyle.smallRadius)
-            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.6), lineWidth: 1.5))
-            .transition(.opacity)
+    /// Всплывающая плашка с исходом решения: показывается поверх экрана и гаснет сама.
+    private func feedbackToast(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.pixel(11))
+                .foregroundColor(.inkAmberHi)
+            Text(message)
+                .font(.pixel(9, weight: .heavy))
+                .foregroundColor(.inkBone)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity)
+        .background(Color.inkBackground.opacity(0.94))
+        .cornerRadius(UIStyle.smallRadius)
+        .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.8), lineWidth: 2))
+        .shadow(color: Color.black.opacity(0.55), radius: 8, x: 0, y: 4)
+        .allowsHitTesting(false)
     }
 
     private func showFeedback(_ message: String) {
         let token = UUID()
         feedbackToken = token
         withAnimation(.easeOut(duration: 0.2)) { feedback = message }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.5) {
             if feedbackToken == token {
                 withAnimation(.easeOut(duration: 0.3)) { feedback = nil }
             }
@@ -1087,6 +1093,13 @@ struct LivingTempleView: View {
                 .cornerRadius(UIStyle.smallRadius)
                 .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmber.opacity(0.3), lineWidth: 1))
             }
+            if let affair = game.activeAffair(for: person) {
+                affairBlock(person: person, affair: affair)
+            }
+            let conflicts = game.activeConflicts.filter { $0.personA == person.id || $0.personB == person.id }
+            ForEach(conflicts) { conflict in
+                conflictBlock(conflict)
+            }
             HStack(spacing: 8) {
                 actionButton(title: "ПОГОВОРИТЬ",
                              caption: away ? "Человека нет в храме"
@@ -1165,6 +1178,139 @@ struct LivingTempleView: View {
         }
         .buttonStyle(PixelPressStyle())
         .disabled(!enabled)
+    }
+
+    // MARK: Решение дел на месте
+
+    private func affairBlock(person: SectPerson, affair: PersonalAffair) -> some View {
+        let content = affair.kind.content(for: person, cost: affair.cost)
+        let affordable = game.influence >= affair.cost
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: "scroll.fill")
+                    .font(.pixel(9))
+                    .foregroundColor(.inkAmberHi)
+                Text("ЛИЧНОЕ ДЕЛО")
+                    .font(.pixel(9, weight: .heavy))
+                    .tracking(1.1)
+                    .foregroundColor(.inkAmberHi)
+                Spacer(minLength: 4)
+            }
+            Text(content.title)
+                .font(.pixel(11, weight: .heavy))
+                .foregroundColor(.inkBone)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(content.text)
+                .font(.pixel(9, weight: .heavy))
+                .foregroundColor(.inkDim)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+            HStack(spacing: 8) {
+                Button {
+                    decideAffair(affair, fulfill: true)
+                } label: {
+                    Text("ДАТЬ \(Fmt.n(affair.cost)) ВЛИЯНИЯ")
+                        .font(.pixel(10, weight: .heavy))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(PixelButtonStyle(base: affordable ? .inkRed : .inkPanelHi,
+                                              text: affordable ? .inkBone : .inkDim))
+                .disabled(!affordable)
+                Button {
+                    decideAffair(affair, fulfill: false)
+                } label: {
+                    Text("ОТКАЗАТЬ")
+                        .font(.pixel(10, weight: .heavy))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(PixelButtonStyle(base: .inkPanelHi))
+            }
+            if !affordable {
+                Text("Не хватает влияния на просьбу.")
+                    .font(.pixel(8, weight: .heavy))
+                    .foregroundColor(.inkRedBright.opacity(0.95))
+            }
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.inkBackground.opacity(0.5))
+        .cornerRadius(UIStyle.smallRadius)
+        .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkAmberHi.opacity(0.6), lineWidth: 1.5))
+    }
+
+    @ViewBuilder
+    private func conflictBlock(_ conflict: PersonConflict) -> some View {
+        if let a = game.sectPeople.first(where: { $0.id == conflict.personA }),
+           let b = game.sectPeople.first(where: { $0.id == conflict.personB }) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 6) {
+                    Image(systemName: "bolt.fill")
+                        .font(.pixel(9))
+                        .foregroundColor(.inkRedBright)
+                    Text("ОТКРЫТЫЙ КОНФЛИКТ В КОРИДОРЕ")
+                        .font(.pixel(9, weight: .heavy))
+                        .tracking(0.9)
+                        .foregroundColor(.inkRedBright)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                    Spacer(minLength: 2)
+                }
+                Text("\(a.name) и \(b.name) поссорились и не уступают друг другу дороги. Кого поддержать?")
+                    .font(.pixel(9, weight: .heavy))
+                    .foregroundColor(.inkBone.opacity(0.9))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                HStack(spacing: 8) {
+                    supportButton(name: a.name) {
+                        decideConflict(conflict, supporting: conflict.personA)
+                    }
+                    supportButton(name: b.name) {
+                        decideConflict(conflict, supporting: conflict.personB)
+                    }
+                }
+            }
+            .padding(9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.inkBackground.opacity(0.5))
+            .cornerRadius(UIStyle.smallRadius)
+            .overlay(RoundedRectangle(cornerRadius: UIStyle.smallRadius).stroke(Color.inkRedBright.opacity(0.65), lineWidth: 1.5))
+        }
+    }
+
+    private func supportButton(name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 1) {
+                Text("ПОДДЕРЖАТЬ")
+                    .font(.pixel(7, weight: .heavy))
+                    .opacity(0.82)
+                Text(name.uppercased())
+                    .font(.pixel(10, weight: .heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+            }
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(PixelButtonStyle(base: .inkRed, text: .inkBone))
+    }
+
+    /// Личное дело решается теми же правилами и ценой, что и в карточке человека.
+    private func decideAffair(_ affair: PersonalAffair, fulfill: Bool) {
+        guard let result = game.resolvePersonalAffair(affair.id, fulfill: fulfill) else { return }
+        if let id = selectedPersonID, !game.sectPeople.contains(where: { $0.id == id }) {
+            selectedPersonID = nil
+        }
+        showFeedback(result)
+    }
+
+    /// Выбор стороны сразу закрывает конфликт: поддержанный остаётся с верой и преданностью,
+    /// другой затаивает обиду, а оба тут же покидают коридор.
+    private func decideConflict(_ conflict: PersonConflict, supporting personID: UUID) {
+        guard let result = game.resolveConflict(conflict.id, supporting: personID) else { return }
+        showFeedback(result)
     }
 
     // MARK: Культ свечей
